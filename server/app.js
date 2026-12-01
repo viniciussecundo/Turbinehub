@@ -369,17 +369,18 @@ app.get('/tudo', async (c) => {
   const db = c.env.DB
   const perms = c.get('permissoes')
   const pode = (a) => perms.includes(a)
-  const [perfis, tags, clientes, conteudos, atividades, comentarios] = await Promise.all([
+  const [perfis, tags, clientes, conteudos, atividades, comentarios, eventos] = await Promise.all([
     db.prepare('SELECT * FROM perfis ORDER BY created').all(),
     listarTags(db),
     pode('clientes')
       ? db.prepare('SELECT * FROM clientes ORDER BY empresa COLLATE NOCASE').all()
-      : pode('conteudos')
+      : pode('conteudos') || pode('agenda') || pode('financeiro')
         ? db.prepare('SELECT id, empresa, cor, status FROM clientes ORDER BY empresa COLLATE NOCASE').all()
         : { results: [] },
     pode('conteudos') ? db.prepare('SELECT * FROM conteudos ORDER BY data_publicacao').all() : { results: [] },
     pode('conteudos') ? db.prepare('SELECT * FROM atividades ORDER BY created DESC LIMIT 30').all() : { results: [] },
     pode('conteudos') ? db.prepare('SELECT conteudo, COUNT(*) AS n FROM comentarios GROUP BY conteudo').all() : { results: [] },
+    pode('agenda') ? db.prepare('SELECT * FROM eventos ORDER BY data, hora').all() : { results: [] },
   ])
   const versao = await db.prepare("SELECT valor FROM meta WHERE chave = 'versao'").first()
   return c.json({
@@ -391,6 +392,7 @@ app.get('/tudo', async (c) => {
     conteudos: conteudos.results,
     atividades: atividades.results,
     comentarios: Object.fromEntries(comentarios.results.map((r) => [r.conteudo, r.n])),
+    eventos: eventos.results,
   })
 })
 
@@ -551,6 +553,47 @@ app.post('/atividades', async (c) => {
 })
 
 // ---------------------------------------------------------------------------
+// Agenda — compromissos da equipe (reuniões, entregas, prazos)
+// ---------------------------------------------------------------------------
+const SPEC_EVENTO = {
+  titulo: { tipo: 'texto', max: 200, obrigatorio: true, nome: 'Título' },
+  tipo: { tipo: 'opcao', opcoes: ['reuniao', 'entrega', 'gravacao', 'prazo', 'outro'] },
+  data: { tipo: 'data', obrigatorio: true, nome: 'Data' },
+  hora: { tipo: 'texto', max: 5 },
+  cliente: { tipo: 'texto', max: 20 },
+  responsavel: { tipo: 'texto', max: 20 },
+  descricao: { tipo: 'texto', max: 2000 },
+  link: { tipo: 'url', max: 500, nome: 'Link' },
+}
+
+async function salvarEvento(c, id) {
+  exigir(c, 'agenda')
+  const db = c.env.DB
+  const atual = id ? await db.prepare('SELECT * FROM eventos WHERE id = ?').bind(id).first() : null
+  if (id && !atual) throw erro(404, 'Compromisso não encontrado.')
+  const d = limpar(SPEC_EVENTO, await lerCorpo(c), { criando: !id })
+  if (d.hora && !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.hora)) throw erro(400, 'Horário inválido (use HH:MM).')
+  const t = agora()
+  const reg = id ? { ...atual, ...d, updated: t } : { tipo: 'reuniao', ...d, id: novoId(), autor: c.get('perfil').id, created: t, updated: t }
+  const cols = Object.keys(SPEC_EVENTO).filter((k) => !id || k in d).concat('updated', ...(id ? [] : ['id', 'autor', 'created']))
+  const sql = id
+    ? `UPDATE eventos SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`
+    : `INSERT INTO eventos (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
+  await db.batch([db.prepare(sql).bind(...cols.map((k) => reg[k] ?? ''), ...(id ? [id] : [])), bumpVersao(db)])
+  return c.json(reg)
+}
+app.post('/eventos', (c) => salvarEvento(c, null))
+app.patch('/eventos/:id', (c) => salvarEvento(c, c.req.param('id')))
+app.delete('/eventos/:id', async (c) => {
+  exigir(c, 'agenda')
+  const db = c.env.DB
+  const r = await db.prepare('SELECT id FROM eventos WHERE id = ?').bind(c.req.param('id')).first()
+  if (!r) throw erro(404, 'Compromisso não encontrado.')
+  await db.batch([db.prepare('DELETE FROM eventos WHERE id = ?').bind(r.id), bumpVersao(db)])
+  return c.body(null, 204)
+})
+
+// ---------------------------------------------------------------------------
 // Financeiro — só quem tem tag que libera "financeiro" (CEOs sempre)
 // ---------------------------------------------------------------------------
 const FIN = {
@@ -646,7 +689,7 @@ app.get('/backup', async (c) => {
   exigirCEO(c)
   const db = c.env.DB
   const out = { gerado_em: agora(), versao_app: 1 }
-  for (const t of ['perfis', 'tags', 'clientes', 'conteudos', 'comentarios', 'atividades', 'cobrancas', 'recibos']) {
+  for (const t of ['perfis', 'tags', 'clientes', 'conteudos', 'comentarios', 'atividades', 'eventos', 'cobrancas', 'recibos']) {
     out[t] = (await db.prepare(`SELECT * FROM ${t}`).all()).results
   }
   const dia = agora().slice(0, 10)

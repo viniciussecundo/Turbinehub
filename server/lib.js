@@ -2,7 +2,7 @@
 import { HTTPException } from 'hono/http-exception'
 import { MIGRACOES } from './migracoes.js'
 
-export const AREAS = ['conteudos', 'clientes', 'financeiro']
+export const AREAS = ['conteudos', 'clientes', 'financeiro', 'agenda']
 export const MAX_CEOS = 3
 export const SESSAO_DIAS = 30
 

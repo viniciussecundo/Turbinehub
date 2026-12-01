@@ -68,7 +68,7 @@ ok((await conta.ok('/api/perfis')).length === 0, 'banco começa sem perfis')
 const tags0 = await conta.ok('/api/tags')
 const tagTodos = tags0.find((t) => t.base)
 const tagDesign = tags0.find((t) => t.nome === 'Design')
-ok(tagTodos && tagDesign && tagTodos.permissoes.join() === 'conteudos', 'tags padrão criadas sozinhas (@todos libera só Conteúdos)')
+ok(tagTodos && tagDesign && tagTodos.permissoes.join() === 'conteudos,agenda', 'tags padrão criadas sozinhas (@todos libera Conteúdos e Agenda)')
 
 // --- Perfis e CEO
 ok((await conta.status('/api/perfis', { metodo: 'POST', corpo: { nome: 'X', codigo: '12' } })) === 400, 'código curto é recusado')
@@ -84,7 +84,7 @@ const ana = await conta.ok('/api/perfis', {
   corpo: { nome: 'Ana', cor: '#0ea5e9', codigo: '1234', tags: [tagDesign.id, tagTodos.id, 'naoexiste'], autorizacao: { perfil: bia.id, codigo: '987654' } },
 })
 ok(ana.ceo === false && ana.tags.join() === tagDesign.id, 'CEO autoriza perfil com tag (inválidas e @todos ignoradas)')
-ok(ana.permissoes.join() === 'conteudos,clientes', 'permissões = @todos + tags do perfil')
+ok(ana.permissoes.join() === 'conteudos,clientes,agenda', 'permissões = @todos + tags do perfil')
 ok((await conta.ok('/api/perfis')).every((p) => p.codigo_hash === undefined), 'lista de perfis não expõe códigos')
 
 // sessões: cada pessoa num "navegador"
@@ -162,7 +162,22 @@ ok((await sEva.status(`/api/clientes/${cli.id}`, { metodo: 'PATCH', corpo: { cid
 await sBia.ok(`/api/tags/${tagTodos.id}`, { metodo: 'PATCH', corpo: { permissoes: [] } })
 ok((await sEva.status('/api/conteudos', { metodo: 'POST', corpo: { titulo: 'x', cliente: cli.id } })) === 403, 'sem nenhuma área: não cria conteúdo')
 ok((await sEva.ok('/api/tudo')).conteudos.length === 0, 'sem nenhuma área: não recebe conteúdos')
+await sBia.ok(`/api/tags/${tagTodos.id}`, { metodo: 'PATCH', corpo: { permissoes: ['conteudos', 'agenda'] } })
+
+// --- Agenda
+const ev = await sEva.ok('/api/eventos', { metodo: 'POST', corpo: { titulo: 'Reunião de pauta', tipo: 'reuniao', data: '2026-12-10', hora: '10:00', cliente: cli.id, link: 'https://meet.google.com/abc' } })
+ok(ev.id && ev.autor === eva.id, 'compromisso marcado na agenda (autor = perfil da sessão)')
+ok((await sEva.status('/api/eventos', { metodo: 'POST', corpo: { titulo: 'x', data: '2026-12-10', hora: '25:99' } })) === 400, 'horário inválido é recusado')
+ok((await sEva.status('/api/eventos', { metodo: 'POST', corpo: { titulo: 'x', data: '2026-12-10', tipo: 'festa' } })) === 400, 'tipo inválido é recusado')
+const evEd = await sAna.ok(`/api/eventos/${ev.id}`, { metodo: 'PATCH', corpo: { hora: '15:30' } })
+ok(evEd.hora === '15:30' && evEd.titulo === 'Reunião de pauta', 'compromisso editado sem perder dados')
+ok((await sEva.ok('/api/tudo')).eventos.length === 1, 'agenda aparece para quem tem a área')
 await sBia.ok(`/api/tags/${tagTodos.id}`, { metodo: 'PATCH', corpo: { permissoes: ['conteudos'] } })
+ok((await sEva.ok('/api/tudo')).eventos.length === 0, 'sem a área Agenda não recebe compromissos')
+ok((await sEva.status(`/api/eventos/${ev.id}`, { metodo: 'DELETE' })) === 403, 'sem a área Agenda não exclui compromisso')
+await sBia.ok(`/api/tags/${tagTodos.id}`, { metodo: 'PATCH', corpo: { permissoes: ['conteudos', 'agenda'] } })
+await sEva.ok(`/api/eventos/${ev.id}`, { metodo: 'DELETE' })
+ok((await sEva.ok('/api/tudo')).eventos.length === 0, 'compromisso excluído')
 
 // --- Financeiro
 ok((await sAna.status('/api/fin/cobrancas')) === 403, 'financeiro sem a tag que libera: recusado')
@@ -209,7 +224,7 @@ await sBia.ok(`/api/conteudos/${post.id}`, { metodo: 'PATCH', corpo: { legenda: 
 ok((await sAna.ok('/api/versao')).versao > v1, 'versão muda a cada alteração (as telas se atualizam)')
 ok((await sAna.status('/api/backup')) === 403, 'backup só para CEO')
 const bk = await sBia.req('/api/backup')
-ok(bk.status === 200 && bk.dados.clientes.length === 1 && bk.dados.perfis.length > 0, 'CEO baixa o backup completo')
+ok(bk.status === 200 && bk.dados.clientes.length === 1 && bk.dados.perfis.length > 0 && Array.isArray(bk.dados.eventos), 'CEO baixa o backup completo (com a agenda)')
 
 // --- Sair
 await sAna.ok('/api/perfis/sair', { metodo: 'POST' })

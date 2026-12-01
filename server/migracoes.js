@@ -129,4 +129,27 @@ export const MIGRACOES = [
       `CREATE INDEX IF NOT EXISTS idx_recibos_data ON recibos (data)`,
     ],
   },
+  {
+    id: '0002_agenda',
+    sql: [
+      // Compromissos da equipe (as datas do varejo são calculadas no app, não ficam no banco)
+      `CREATE TABLE IF NOT EXISTS eventos (
+        id TEXT PRIMARY KEY,
+        titulo TEXT NOT NULL,
+        tipo TEXT NOT NULL DEFAULT 'reuniao',
+        data TEXT NOT NULL,
+        hora TEXT NOT NULL DEFAULT '',
+        cliente TEXT NOT NULL DEFAULT '',
+        responsavel TEXT NOT NULL DEFAULT '',
+        descricao TEXT NOT NULL DEFAULT '',
+        link TEXT NOT NULL DEFAULT '',
+        autor TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL,
+        updated TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_eventos_data ON eventos (data)`,
+      // A @todos passa a liberar a Agenda (os CEOs podem tirar depois em Equipe)
+      `UPDATE tags SET permissoes = json_insert(permissoes, '$[#]', 'agenda') WHERE id = 'todos' AND permissoes NOT LIKE '%"agenda"%'`,
+    ],
+  },
 ]
