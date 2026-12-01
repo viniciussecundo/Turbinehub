@@ -1,0 +1,16 @@
+{
+  "name": "turbine-hub",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "npm --prefix frontend ci && npm --prefix frontend run build",
+    "dev": "wrangler pages dev frontend/dist --d1 DB=turbinehub --r2 ARQUIVOS=turbinehub --binding SESSION_SECRET=dev-segredo-local-123456 TURBINE_EMAILS=agencia@teste.local DEV_LOGIN=1 --port 8788",
+    "test": "node tests/integracao.mjs"
+  },
+  "dependencies": {
+    "hono": "^4.7.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

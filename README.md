@@ -1,100 +1,62 @@
 # Turbine Hub
 
-App interno de organização da Turbine Tech. Back-end em [PocketBase](https://pocketbase.io) (open source, MIT) e front-end próprio em React + Tailwind.
+App interno de organização da Turbine Tech. Roda **100% grátis no Cloudflare**: site no **Pages**, API em **Pages Functions** (Hono), banco no **D1** e arquivos no **R2**. Front-end próprio em React + Tailwind.
 
-**Acesso:** só a conta Google da agência entra. Depois, cada pessoa escolhe seu perfil (estilo Netflix) e digita o código interno. Configuração: [docs/LOGIN-GOOGLE.md](docs/LOGIN-GOOGLE.md).
+**Colocar no ar:** [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md), um passo a passo só pelo navegador.
 
-**Módulos prontos**
-- **Conteúdos** — Kanban (Ideia → Criação → Revisão interna → Agendado → Postado), Calendário, Lista, comentários da equipe e feed "quem fez o quê".
-- **Clientes** — ficha completa (contato, WhatsApp, Instagram, serviços, responsável, observações) e atalho para a **pasta de mídias no Google Drive** de cada cliente.
-- **Equipe e tags (estilo Discord)** — CEOs criam tags (nome, cor e quais áreas do app liberam) e distribuem para a equipe. O acesso de cada pessoa é a soma das tags dela + a tag base **@todos**. Muda na hora, sem precisar sair do perfil.
-- **Financeiro** — recebimentos por cliente (em aberto / pago / atrasado), comprovantes, "repetir mês anterior" para mensalidades, e arquivo de recibos e despesas da agência. Resumo do mês: previsto, recebido, a receber, atrasado, despesas e saldo.
+## Módulos
+- **Conteúdos**: Kanban (Ideia → Criação → Revisão interna → Agendado → Postado), Calendário, Lista, artes, comentários e o feed "quem fez o quê".
+- **Clientes**: ficha completa (contato, WhatsApp, Instagram, serviços, responsável, observações) e atalho para a **pasta de mídias no Google Drive** de cada cliente.
+- **Financeiro**: recebimentos por cliente (em aberto, pago, atrasado) com comprovante, "repetir mês anterior" para mensalidades, recibos e despesas da agência, e o resumo do mês.
+- **Equipe e tags (estilo Discord)**: CEOs criam tags (nome, cor e áreas liberadas) e distribuem para a equipe.
 
-**Próximos:** Agenda (datas do varejo, renovações, reuniões), Contratos, painel "o que é meu hoje".
+**Próximos:** Agenda (datas do varejo, renovações, reuniões), Contratos.
 
-**CEO e tags:** a tag 👑 **CEO** tem **3 vagas**, vê tudo e é a única que cria tags, dá/tira tags e autoriza novos perfis. O primeiro perfil criado vira CEO. Áreas que uma tag pode liberar hoje: Conteúdos, Clientes e Financeiro (novos módulos entram nessa lista). Tags que já vêm criadas: Design, Social media, Tráfego pago e Atendimento (Conteúdos + Clientes); a @todos começa liberando só Conteúdos. A área **Equipe** é visível para todos (quem é quem), mas só CEOs editam.
+## Acesso
+1. **Conta Google da agência**: só os e-mails de `TURBINE_EMAILS` entram.
+2. **Perfil + código** (estilo Netflix): cada pessoa tem o seu.
+3. **Tags**: a 👑 **CEO** tem **3 vagas**, vê tudo e é a única que cria e distribui tags e autoriza novos perfis. O primeiro perfil criado vira CEO. Cada pessoa vê o que a tag base **@todos** libera, mais o que as tags dela liberam.
 
-**Vídeos e mídias pesadas** ficam no Google Drive da agência; o Hub guarda o link da pasta de cada cliente (e de cada conteúdo). Comprovantes e recibos (PDF/imagem até 10 MB) ficam no próprio Hub, protegidos.
+**Tudo é conferido no servidor:**
+- Quem não tem a tag de uma área não recebe os dados dela pela API (Conteúdos, Clientes e Financeiro).
+- Artes e comprovantes só abrem com a sessão certa.
+- Os códigos dos perfis são guardados com hash (HMAC), e 5 códigos errados bloqueiam o perfil por 5 minutos.
+- As sessões ficam em cookies `httpOnly` assinados.
 
----
+**Vídeos e mídias pesadas** ficam no Google Drive da agência; o Hub guarda o link das pastas.
 
-## Jeito 1 — Testar já com a equipe (sem programar)
+## Desenvolvimento
 
-1. Vá em **Actions → "Pacote pronto para rodar" → Run workflow**.
-2. Ao terminar, abra **Releases** e baixe `turbine-hub-windows_amd64.zip` (ou o do seu sistema).
-3. Extraia, crie o `config.bat` (chaves do Google) e dê dois cliques em `iniciar.bat`. O resto está no `LEIA-ME.txt` do pacote.
-
-O login Google funciona em `http://localhost:8090` (no próprio PC). Para a equipe acessar de outros computadores, use o Jeito 2.
-
-## Jeito 2 — Servidor (para a equipe usar de qualquer lugar)
-
-Passo a passo para quem nunca contratou uma VPS: [docs/VPS.md](docs/VPS.md).
-
-Em uma VPS com Docker (ou Coolify, apontando para este repositório):
+Requer Node.js 22+.
 
 ```bash
-git clone https://github.com/viniciussecundo/turbinehub.git
-cd turbinehub
-export PB_ADMIN_EMAIL=voce@turbine.tech PB_ADMIN_PASSWORD='uma-senha-forte'
-export GOOGLE_CLIENT_ID=xxx.apps.googleusercontent.com GOOGLE_CLIENT_SECRET=xxx
-export TURBINE_EMAILS=agencia.turbinetech@gmail.com
-docker compose up -d --build
+npm install                 # raiz: API (hono) + wrangler
+npm run build               # monta o site em frontend/dist
+npm run dev                 # site + API em http://127.0.0.1:8788 (D1/R2 simulados em .wrangler/)
+npm test                    # teste de integração (rode com o banco vazio: apague .wrangler/state antes)
 ```
 
-- O app abre em `http://IP-DA-VPS:8090` e o painel admin em `/_/`.
-- O banco e os arquivos ficam em `./pb_data`. Faça backup diário dessa pasta.
-- Com domínio + HTTPS, o Coolify (ou um Caddy/Nginx na frente) faz o proxy para a porta 8090.
-- No Google Cloud, adicione `https://SEU-DOMINIO/api/oauth2-redirect` como URI de redirecionamento.
-
-## Jeito 3 — Desenvolvimento (para mexer no código)
-
-Requer Node.js 20+ e o PocketBase ([download](https://pocketbase.io/docs/), v0.40.x) dentro de `backend/`.
-
-```bash
-# terminal 1 — back-end
-cd backend
-./pocketbase serve            # aplica pb_migrations/ e carrega pb_hooks/ sozinho
-
-# terminal 2 — front-end
-cd frontend
-npm install
-cp .env.example .env          # VITE_PB_URL=http://127.0.0.1:8090
-npm run dev                   # http://localhost:5173
-```
-
-Sem o `.env`, o front-end roda em **modo demo**, com dados de exemplo salvos só no navegador.
-
-### Acesso e equipe
-- **users** = conta(s) Google da agência. Ninguém se cadastra sozinho: só entram os e-mails de `TURBINE_EMAILS` (ou cadastrados no painel `/_/`).
-- **perfis** = pessoas da equipe, criadas na tela "Quem está usando?" → *Adicionar perfil*. O código nunca sai do servidor (rotas em `backend/pb_hooks/turbine.pb.js`).
-- Ao entrar no perfil, o servidor devolve uma sessão assinada (header `X-Perfil`). As coleções `cobrancas` e `recibos` não têm regra de acesso e só saem pelas rotas `/api/turbine/fin/*`, que conferem se as tags do perfil liberam "financeiro". Tags só mudam pelas rotas `/api/turbine/tags*` (exigem CEO).
-- **Limite atual:** o bloqueio por tag vale no servidor para o **Financeiro** e para a gestão de tags/perfis. Conteúdos e Clientes são escondidos na tela, mas quem tem a conta Google da agência ainda consegue lê-los pela API. Se precisarem desse isolamento também, o próximo passo é login individual por pessoa.
-- Excluir perfil: *Gerenciar perfis* → perfil → *Excluir este perfil* (com o código de um CEO).
-
----
+- Para mexer nas telas com recarregamento automático, deixe `npm run dev` rodando e, em outro terminal, rode `cd frontend && npm run dev`. O Vite (porta 5173) manda `/api` para o wrangler.
+- No `npm run dev`, o login Google é trocado por um login de teste: `POST /api/auth/dev` com `DEV_LOGIN=1`. **Nunca** configure `DEV_LOGIN` no Cloudflare.
+- Para ver só as telas com dados de exemplo, sem servidor: `cd frontend && VITE_DEMO=1 npm run dev`. Código de todos os perfis: `1234`.
 
 ## Estrutura
-
 ```
-backend/pb_migrations/   estrutura do banco (coleções, campos, permissões)
-backend/pb_hooks/        regras do servidor (perfis/código, sessão, financeiro, config do Google)
-frontend/src/            app React
-  App.jsx                layout + tela de Conteúdos
-  components/            Kanban, Calendário, Lista, Clientes, Financeiro, Equipe, Perfis, Login, Atividade
-  lib/                   api (PocketBase ou demo), constantes (etapas, formatos)
-frontend/tests/          teste de integração (roda no GitHub Actions)
-Dockerfile               imagem única: PocketBase servindo o app
-.github/workflows/       CI (build + teste com PocketBase real) e pacotes prontos
+functions/api/[[rota]].js   entrada do Cloudflare Pages (/api/*)
+server/app.js               rotas da API (login, perfis, tags, conteúdos, clientes, financeiro, backup)
+server/lib.js               sessões, hash de códigos, validação, arquivos no R2
+server/migracoes.js         estrutura do banco D1 (roda sozinha no primeiro acesso)
+frontend/src/               app React (components/, lib/cfStore.js = cliente da API, lib/demoStore.js = modo demo)
+tests/integracao.mjs        teste de integração (roda no GitHub Actions)
+docs/CLOUDFLARE.md          como publicar
 ```
 
 ## Personalizar
-
 - **Cores da marca:** `frontend/src/index.css` (bloco `@theme`).
-- **Etapas e formatos:** `frontend/src/lib/constants.js`. Se mudar as etapas, crie também uma nova migração ajustando os `values` do campo `status`.
-- **Mudanças no banco:** nunca edite uma migração que já rodou. Crie um arquivo novo em `backend/pb_migrations/` (ex.: `1765000000_contratos.js`).
+- **Etapas e formatos dos conteúdos:** `frontend/src/lib/constants.js` e `SPEC_CONTEUDO` em `server/app.js`.
+- **Mudanças no banco:** nunca edite uma migração que já rodou. Adicione uma nova no fim da lista em `server/migracoes.js`.
+- **Nova área liberável por tag:** inclua o nome em `AREAS` (`server/lib.js` e `frontend/src/lib/constants.js`).
 
-## Fluxo de trabalho em equipe
-
-1. Cada pessoa cria uma branch (`git checkout -b contratos`).
-2. Abre um Pull Request. O CI builda o app e testa contra um PocketBase real.
-3. CI verde → merge na `main` → o Coolify faz o deploy sozinho (se configurado).
+## Fluxo de trabalho
+1. Crie uma branch e abra um Pull Request. O CI builda o site e testa a API num Cloudflare local.
+2. CI verde → merge na `main` → o Cloudflare Pages publica sozinho.

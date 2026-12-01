@@ -1,0 +1,132 @@
+// Turbine Hub — estrutura do banco (Cloudflare D1 / SQLite)
+// As migrações rodam sozinhas no primeiro acesso de cada versão (ver db.js).
+// REGRA: nunca edite uma migração que já rodou; crie uma nova no fim da lista.
+
+export const MIGRACOES = [
+  {
+    id: '0001_inicial',
+    sql: [
+      `CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor INTEGER NOT NULL DEFAULT 0)`,
+      `INSERT OR IGNORE INTO meta (chave, valor) VALUES ('versao', 1)`,
+
+      // Perfis da equipe (estilo Netflix). codigo_hash = HMAC do código (nunca sai do servidor)
+      `CREATE TABLE IF NOT EXISTS perfis (
+        id TEXT PRIMARY KEY,
+        nome TEXT NOT NULL,
+        cor TEXT NOT NULL DEFAULT '#ff6b1a',
+        codigo_hash TEXT NOT NULL,
+        ceo INTEGER NOT NULL DEFAULT 0,
+        tags TEXT NOT NULL DEFAULT '[]',
+        falhas INTEGER NOT NULL DEFAULT 0,
+        bloqueado_ate TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL,
+        updated TEXT NOT NULL
+      )`,
+
+      // Tags (estilo Discord). base = @todos
+      `CREATE TABLE IF NOT EXISTS tags (
+        id TEXT PRIMARY KEY,
+        nome TEXT NOT NULL,
+        cor TEXT NOT NULL DEFAULT '#64748b',
+        permissoes TEXT NOT NULL DEFAULT '[]',
+        base INTEGER NOT NULL DEFAULT 0,
+        ordem INTEGER NOT NULL DEFAULT 0,
+        created TEXT NOT NULL,
+        updated TEXT NOT NULL
+      )`,
+      `INSERT OR IGNORE INTO tags (id, nome, cor, permissoes, base, ordem, created, updated) VALUES
+        ('todos', 'todos', '#64748b', '["conteudos"]', 1, 0, datetime('now'), datetime('now')),
+        ('design', 'Design', '#a855f7', '["conteudos","clientes"]', 0, 1, datetime('now'), datetime('now')),
+        ('social', 'Social media', '#0ea5e9', '["conteudos","clientes"]', 0, 2, datetime('now'), datetime('now')),
+        ('trafego', 'Tráfego pago', '#22c55e', '["conteudos","clientes"]', 0, 3, datetime('now'), datetime('now')),
+        ('atendimento', 'Atendimento', '#eab308', '["conteudos","clientes"]', 0, 4, datetime('now'), datetime('now'))`,
+
+      `CREATE TABLE IF NOT EXISTS clientes (
+        id TEXT PRIMARY KEY,
+        empresa TEXT NOT NULL,
+        cor TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'Ativo',
+        responsavel TEXT NOT NULL DEFAULT '',
+        segmento TEXT NOT NULL DEFAULT '',
+        cidade TEXT NOT NULL DEFAULT '',
+        contato_nome TEXT NOT NULL DEFAULT '',
+        whatsapp TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL DEFAULT '',
+        instagram TEXT NOT NULL DEFAULT '',
+        servicos TEXT NOT NULL DEFAULT '',
+        inicio TEXT NOT NULL DEFAULT '',
+        link_drive TEXT NOT NULL DEFAULT '',
+        observacoes TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL,
+        updated TEXT NOT NULL
+      )`,
+
+      `CREATE TABLE IF NOT EXISTS conteudos (
+        id TEXT PRIMARY KEY,
+        titulo TEXT NOT NULL,
+        cliente TEXT NOT NULL,
+        formato TEXT NOT NULL DEFAULT 'Feed',
+        status TEXT NOT NULL DEFAULT 'ideia',
+        responsavel TEXT NOT NULL DEFAULT '',
+        data_publicacao TEXT NOT NULL DEFAULT '',
+        legenda TEXT NOT NULL DEFAULT '',
+        arte TEXT NOT NULL DEFAULT '',
+        link_drive TEXT NOT NULL DEFAULT '',
+        link_canva TEXT NOT NULL DEFAULT '',
+        link_post TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL,
+        updated TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_conteudos_data ON conteudos (data_publicacao)`,
+
+      `CREATE TABLE IF NOT EXISTS comentarios (
+        id TEXT PRIMARY KEY,
+        conteudo TEXT NOT NULL,
+        autor TEXT NOT NULL DEFAULT '',
+        texto TEXT NOT NULL,
+        created TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_comentarios_conteudo ON comentarios (conteudo)`,
+
+      `CREATE TABLE IF NOT EXISTS atividades (
+        id TEXT PRIMARY KEY,
+        autor TEXT NOT NULL DEFAULT '',
+        acao TEXT NOT NULL,
+        descricao TEXT NOT NULL DEFAULT '',
+        conteudo TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_atividades_created ON atividades (created)`,
+
+      // Financeiro (só quem tem tag que libera "financeiro")
+      `CREATE TABLE IF NOT EXISTS cobrancas (
+        id TEXT PRIMARY KEY,
+        cliente TEXT NOT NULL,
+        descricao TEXT NOT NULL DEFAULT '',
+        valor REAL NOT NULL DEFAULT 0,
+        vencimento TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'aberto',
+        pago_em TEXT NOT NULL DEFAULT '',
+        forma TEXT NOT NULL DEFAULT '',
+        comprovante TEXT NOT NULL DEFAULT '',
+        obs TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL,
+        updated TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_cobrancas_venc ON cobrancas (vencimento)`,
+
+      `CREATE TABLE IF NOT EXISTS recibos (
+        id TEXT PRIMARY KEY,
+        descricao TEXT NOT NULL,
+        categoria TEXT NOT NULL DEFAULT '',
+        valor REAL NOT NULL DEFAULT 0,
+        data TEXT NOT NULL,
+        arquivo TEXT NOT NULL DEFAULT '',
+        obs TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL,
+        updated TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_recibos_data ON recibos (data)`,
+    ],
+  },
+]

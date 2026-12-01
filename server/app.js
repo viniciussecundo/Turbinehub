@@ -1,0 +1,660 @@
+// Turbine Hub — API (Hono) rodando no Cloudflare Pages Functions
+//
+// Acesso em 2 etapas:
+//   1) conta Google da agência  -> cookie "th_conta"  (só e-mails de TURBINE_EMAILS)
+//   2) perfil da pessoa + código -> cookie "th_perfil" (estilo Netflix)
+// O que cada perfil vê depende das tags (estilo Discord). CEO (máx. 3) vê tudo.
+//
+// Bindings (Cloudflare > Pages > Settings): DB (D1), ARQUIVOS (R2)
+// Variáveis: SESSION_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TURBINE_EMAILS
+import { Hono } from 'hono'
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
+import { HTTPException } from 'hono/http-exception'
+import {
+  AREAS, MAX_CEOS, SESSAO_DIAS, MIME_DOC, MIME_IMAGEM,
+  agora, assinar, bumpVersao, codigoValido, confereCodigo, erro, garantirBanco, hashCodigo,
+  json, lerCorpo, limpar, novoId, salvarArquivo, servirArquivo, verificar,
+} from './lib.js'
+
+const app = new Hono().basePath('/api')
+
+// ---------------------------------------------------------------------------
+// Infra
+// ---------------------------------------------------------------------------
+app.onError((e, c) => {
+  if (e instanceof HTTPException) return e.getResponse()
+  console.error(e)
+  return c.json({ message: 'Erro no servidor. Tente de novo.' }, 500)
+})
+
+app.use('*', async (c, next) => {
+  if (!c.env.DB) throw erro(500, 'Banco D1 não está ligado ao projeto (binding "DB").')
+  await garantirBanco(c.env.DB)
+  await next()
+})
+
+const seguro = (c) => new URL(c.req.url).protocol === 'https:'
+const cookieOpts = (c, dias = SESSAO_DIAS) => ({ path: '/', httpOnly: true, secure: seguro(c), sameSite: 'Lax', maxAge: dias * 86400 })
+const emailsAutorizados = (env) =>
+  String(env.TURBINE_EMAILS || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s.includes('@'))
+
+app.get('/saude', (c) => c.json({ ok: true }))
+
+// ---------------------------------------------------------------------------
+// 1) Conta Google da agência
+// ---------------------------------------------------------------------------
+app.get('/auth/google', async (c) => {
+  if (!c.env.GOOGLE_CLIENT_ID) return c.redirect('/?erro=google')
+  const state = novoId() + novoId()
+  setCookie(c, 'th_state', state, cookieOpts(c, 1 / 144)) // 10 min
+  const url = new URL('https://accounts.google.com/o/oauth2/v2/auth')
+  url.search = new URLSearchParams({
+    client_id: c.env.GOOGLE_CLIENT_ID,
+    redirect_uri: new URL('/api/auth/callback', c.req.url).toString(),
+    response_type: 'code',
+    scope: 'openid email',
+    state,
+    prompt: 'select_account',
+  })
+  return c.redirect(url.toString())
+})
+
+app.get('/auth/callback', async (c) => {
+  const { code, state } = c.req.query()
+  const esperado = getCookie(c, 'th_state')
+  deleteCookie(c, 'th_state', { path: '/' })
+  if (!code || !state || state !== esperado) return c.redirect('/?erro=login')
+
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code,
+      client_id: c.env.GOOGLE_CLIENT_ID,
+      client_secret: c.env.GOOGLE_CLIENT_SECRET,
+      redirect_uri: new URL('/api/auth/callback', c.req.url).toString(),
+      grant_type: 'authorization_code',
+    }),
+  })
+  if (!r.ok) return c.redirect('/?erro=login')
+  const { id_token } = await r.json()
+  // O id_token veio direto do Google por HTTPS (troca do código), então basta ler o conteúdo
+  let dados = {}
+  try {
+    dados = JSON.parse(atob(id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+  } catch {}
+  const email = String(dados.email || '').toLowerCase()
+  if (!dados.email_verified || dados.aud !== c.env.GOOGLE_CLIENT_ID || !emailsAutorizados(c.env).includes(email)) {
+    return c.redirect('/?erro=acesso')
+  }
+  setCookie(c, 'th_conta', await assinar(c.env.SESSION_SECRET, { t: 'conta', email }), cookieOpts(c))
+  return c.redirect('/')
+})
+
+// Login de desenvolvimento/teste (só existe com DEV_LOGIN=1; nunca ligue em produção)
+app.post('/auth/dev', async (c) => {
+  if (c.env.DEV_LOGIN !== '1') throw erro(404, 'Não encontrado.')
+  const { email } = await lerCorpo(c)
+  if (!emailsAutorizados(c.env).includes(String(email || '').toLowerCase())) throw erro(403, 'E-mail sem acesso.')
+  setCookie(c, 'th_conta', await assinar(c.env.SESSION_SECRET, { t: 'conta', email: String(email).toLowerCase() }), cookieOpts(c))
+  return c.json({ email })
+})
+
+app.post('/auth/sair', (c) => {
+  deleteCookie(c, 'th_conta', { path: '/' })
+  deleteCookie(c, 'th_perfil', { path: '/' })
+  return c.json({ ok: true })
+})
+
+// Daqui para baixo: exige a conta Google da agência
+app.use('*', async (c, next) => {
+  const s = await verificar(c.env.SESSION_SECRET, getCookie(c, 'th_conta'))
+  if (!s || s.t !== 'conta' || !emailsAutorizados(c.env).includes(s.email)) throw erro(401, 'Entre com a conta Google da agência.', 'conta')
+  c.set('conta', s.email)
+  await next()
+})
+
+app.get('/conta', (c) => c.json({ email: c.get('conta') }))
+
+// ---------------------------------------------------------------------------
+// Perfis, CEO e tags
+// ---------------------------------------------------------------------------
+const publico = (p) => ({ id: p.id, nome: p.nome, cor: p.cor, ceo: Boolean(p.ceo), tags: json(p.tags) })
+
+async function listarTags(db) {
+  const { results } = await db.prepare('SELECT * FROM tags ORDER BY ordem, created').all()
+  return results.map((t) => ({ ...t, base: Boolean(t.base), permissoes: json(t.permissoes) }))
+}
+
+async function permissoesDe(db, perfil) {
+  if (perfil.ceo) return AREAS.slice()
+  const meus = json(perfil.tags)
+  const ativas = (await listarTags(db)).filter((t) => t.base || meus.includes(t.id))
+  return AREAS.filter((a) => ativas.some((t) => t.permissoes.includes(a)))
+}
+
+const acharPerfil = (db, id) => db.prepare('SELECT * FROM perfis WHERE id = ?').bind(String(id || '')).first()
+const totalCEOs = async (db) => (await db.prepare('SELECT COUNT(*) AS n FROM perfis WHERE ceo = 1').first()).n
+
+async function perfilDaSessao(c) {
+  const s = await verificar(c.env.SESSION_SECRET, getCookie(c, 'th_perfil'))
+  if (!s || s.t !== 'perfil') return null
+  return acharPerfil(c.env.DB, s.id)
+}
+
+// Autorização de CEO: pela sessão ou por { perfil, codigo } de um CEO
+async function ceoAutorizou(c, body) {
+  const sessao = await perfilDaSessao(c)
+  if (sessao?.ceo) return sessao
+  const a = body?.autorizacao
+  if (!a?.perfil) return null
+  const p = await acharPerfil(c.env.DB, a.perfil)
+  if (p?.ceo && (await confereCodigo(c.env.SESSION_SECRET, String(a.codigo || ''), p.codigo_hash))) return p
+  return null
+}
+
+async function tagsValidas(db, lista) {
+  if (!Array.isArray(lista)) return []
+  const validas = new Set((await listarTags(db)).filter((t) => !t.base).map((t) => t.id))
+  return [...new Set(lista.map(String).filter((id) => validas.has(id)))]
+}
+
+async function definirCEO(db, perfil, quer) {
+  const total = await totalCEOs(db)
+  if (quer && !perfil.ceo && total >= MAX_CEOS) throw erro(400, `As ${MAX_CEOS} vagas de CEO já estão ocupadas.`)
+  if (!quer && perfil.ceo && total <= 1) throw erro(400, 'Precisa existir pelo menos um CEO.')
+  perfil.ceo = quer ? 1 : 0
+}
+
+app.get('/perfis', async (c) => {
+  const { results } = await c.env.DB.prepare('SELECT * FROM perfis ORDER BY created').all()
+  return c.json(results.map(publico))
+})
+
+app.get('/tags', async (c) => c.json(await listarTags(c.env.DB)))
+
+// Entrar no perfil (com proteção contra chute de código: 5 erros = 5 minutos bloqueado)
+app.post('/perfis/entrar', async (c) => {
+  const db = c.env.DB
+  const body = await lerCorpo(c)
+  const p = await acharPerfil(db, body.perfil)
+  if (!p) throw erro(404, 'Perfil não encontrado.')
+  if (p.bloqueado_ate && p.bloqueado_ate > agora()) throw erro(429, 'Muitas tentativas. Espere 5 minutos e tente de novo.')
+  if (!(await confereCodigo(c.env.SESSION_SECRET, String(body.codigo || ''), p.codigo_hash))) {
+    const falhas = p.falhas + 1
+    const bloqueio = falhas >= 5 ? new Date(Date.now() + 5 * 60e3).toISOString() : ''
+    await db.prepare('UPDATE perfis SET falhas = ?, bloqueado_ate = ? WHERE id = ?').bind(bloqueio ? 0 : falhas, bloqueio, p.id).run()
+    throw erro(400, 'Código incorreto.')
+  }
+  await db.prepare("UPDATE perfis SET falhas = 0, bloqueado_ate = '' WHERE id = ?").bind(p.id).run()
+  setCookie(c, 'th_perfil', await assinar(c.env.SESSION_SECRET, { t: 'perfil', id: p.id }), cookieOpts(c))
+  return c.json({ ...publico(p), permissoes: await permissoesDe(db, p) })
+})
+
+app.post('/perfis/sair', (c) => {
+  deleteCookie(c, 'th_perfil', { path: '/' })
+  return c.json({ ok: true })
+})
+
+app.post('/perfis', async (c) => {
+  const db = c.env.DB
+  const body = await lerCorpo(c)
+  const nome = String(body.nome || '').trim()
+  if (!nome || nome.length > 40) throw erro(400, 'Informe o nome do perfil (até 40 letras).')
+  if (!codigoValido(body.codigo)) throw erro(400, 'O código deve ter de 4 a 8 números.')
+  const primeiro = (await totalCEOs(db)) === 0
+  if (!primeiro && !(await ceoAutorizou(c, body))) throw erro(403, 'Para criar um perfil, um CEO precisa autorizar com o código dele.')
+
+  const p = {
+    id: novoId(),
+    nome,
+    cor: String(body.cor || '#ff6b1a').slice(0, 9),
+    codigo_hash: await hashCodigo(c.env.SESSION_SECRET, String(body.codigo)),
+    ceo: primeiro ? 1 : 0,
+    tags: JSON.stringify(await tagsValidas(db, body.tags)),
+  }
+  if (!primeiro && body.ceo) await definirCEO(db, p, true)
+  const t = agora()
+  await db.batch([
+    db.prepare('INSERT INTO perfis (id, nome, cor, codigo_hash, ceo, tags, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(p.id, p.nome, p.cor, p.codigo_hash, p.ceo, p.tags, t, t),
+    bumpVersao(db),
+  ])
+  return c.json({ ...publico(p), permissoes: await permissoesDe(db, p) })
+})
+
+// Editar perfil: a própria pessoa (código atual) muda nome, cor e código;
+// um CEO também muda tags, CEO e redefine código esquecido.
+app.patch('/perfis/:id', async (c) => {
+  const db = c.env.DB
+  const body = await lerCorpo(c)
+  const p = await acharPerfil(db, c.req.param('id'))
+  if (!p) throw erro(404, 'Perfil não encontrado.')
+  const donoOk = await confereCodigo(c.env.SESSION_SECRET, String(body.codigo_atual || ''), p.codigo_hash)
+  const ceo = (await ceoAutorizou(c, body)) || (donoOk && p.ceo ? p : null)
+  if (!donoOk && !ceo) throw erro(400, 'Código atual incorreto.')
+
+  if (body.nome !== undefined) {
+    const nome = String(body.nome).trim()
+    if (!nome || nome.length > 40) throw erro(400, 'Informe o nome do perfil (até 40 letras).')
+    p.nome = nome
+  }
+  if (body.cor !== undefined) p.cor = String(body.cor).slice(0, 9)
+  if (Array.isArray(body.tags)) {
+    const novas = await tagsValidas(db, body.tags)
+    const antes = json(p.tags)
+    if (novas.length !== antes.length || novas.some((t) => !antes.includes(t))) {
+      if (!ceo) throw erro(403, 'Só um CEO pode dar ou tirar tags.')
+      p.tags = JSON.stringify(novas)
+    }
+  }
+  if (body.ceo !== undefined && Boolean(body.ceo) !== Boolean(p.ceo)) {
+    if (!ceo) throw erro(403, 'Só um CEO pode dar ou tirar a tag de CEO.')
+    await definirCEO(db, p, Boolean(body.ceo))
+  }
+  if (body.codigo_novo) {
+    if (!codigoValido(body.codigo_novo)) throw erro(400, 'O código deve ter de 4 a 8 números.')
+    p.codigo_hash = await hashCodigo(c.env.SESSION_SECRET, String(body.codigo_novo))
+  }
+  await db.batch([
+    db.prepare('UPDATE perfis SET nome = ?, cor = ?, codigo_hash = ?, ceo = ?, tags = ?, updated = ? WHERE id = ?')
+      .bind(p.nome, p.cor, p.codigo_hash, p.ceo, p.tags, agora(), p.id),
+    bumpVersao(db),
+  ])
+  return c.json({ ...publico(p), permissoes: await permissoesDe(db, p) })
+})
+
+app.delete('/perfis/:id', async (c) => {
+  const db = c.env.DB
+  const body = await lerCorpo(c)
+  if (!(await ceoAutorizou(c, body))) throw erro(403, 'Só um CEO pode excluir perfis.')
+  const p = await acharPerfil(db, c.req.param('id'))
+  if (!p) throw erro(404, 'Perfil não encontrado.')
+  if (p.ceo && (await totalCEOs(db)) <= 1) throw erro(400, 'Precisa existir pelo menos um CEO.')
+  await db.batch([
+    db.prepare('DELETE FROM perfis WHERE id = ?').bind(p.id),
+    db.prepare("UPDATE conteudos SET responsavel = '' WHERE responsavel = ?").bind(p.id),
+    db.prepare("UPDATE clientes SET responsavel = '' WHERE responsavel = ?").bind(p.id),
+    bumpVersao(db),
+  ])
+  return c.body(null, 204)
+})
+
+// ---------------------------------------------------------------------------
+// Daqui para baixo: exige estar dentro de um perfil
+// ---------------------------------------------------------------------------
+app.use('*', async (c, next) => {
+  const p = await perfilDaSessao(c)
+  if (!p) throw erro(403, 'Entre de novo no seu perfil.', 'perfil')
+  c.set('perfil', p)
+  c.set('permissoes', await permissoesDe(c.env.DB, p))
+  await next()
+})
+
+const exigir = (c, ...areas) => {
+  if (!areas.some((a) => c.get('permissoes').includes(a))) throw erro(403, 'Suas tags não liberam esta área. Fale com um CEO.')
+}
+const exigirCEO = (c) => {
+  if (!c.get('perfil').ceo) throw erro(403, 'Somente CEOs gerenciam tags e equipe.')
+}
+
+app.get('/perfis/eu', (c) => c.json({ ...publico(c.get('perfil')), permissoes: c.get('permissoes') }))
+
+app.get('/versao', async (c) => {
+  const v = await c.env.DB.prepare("SELECT valor FROM meta WHERE chave = 'versao'").first()
+  return c.json({ versao: v?.valor || 0 })
+})
+
+// Tags — só CEOs
+const nomeTag = (n) => {
+  const nome = String(n || '').trim().replace(/^@/, '')
+  if (!nome || nome.length > 32) throw erro(400, 'Dê um nome para a tag (até 32 letras).')
+  if (['ceo', 'todos'].includes(nome.toLowerCase())) throw erro(400, 'Esse nome é reservado.')
+  return nome
+}
+const permsValidas = (l) => (Array.isArray(l) ? [...new Set(l.filter((p) => AREAS.includes(p)))] : [])
+
+app.post('/tags', async (c) => {
+  exigirCEO(c)
+  const db = c.env.DB
+  const body = await lerCorpo(c)
+  const t = agora()
+  const tag = { id: novoId(), nome: nomeTag(body.nome), cor: String(body.cor || '#64748b').slice(0, 9), permissoes: permsValidas(body.permissoes) }
+  const ordem = (await db.prepare('SELECT COUNT(*) AS n FROM tags').first()).n
+  await db.batch([
+    db.prepare('INSERT INTO tags (id, nome, cor, permissoes, base, ordem, created, updated) VALUES (?, ?, ?, ?, 0, ?, ?, ?)')
+      .bind(tag.id, tag.nome, tag.cor, JSON.stringify(tag.permissoes), ordem, t, t),
+    bumpVersao(db),
+  ])
+  return c.json({ ...tag, base: false, ordem })
+})
+
+app.patch('/tags/:id', async (c) => {
+  exigirCEO(c)
+  const db = c.env.DB
+  const body = await lerCorpo(c)
+  const tag = await db.prepare('SELECT * FROM tags WHERE id = ?').bind(c.req.param('id')).first()
+  if (!tag) throw erro(404, 'Tag não encontrada.')
+  if (body.nome !== undefined && !tag.base) tag.nome = nomeTag(body.nome)
+  if (body.cor !== undefined) tag.cor = String(body.cor).slice(0, 9)
+  if (Array.isArray(body.permissoes)) tag.permissoes = JSON.stringify(permsValidas(body.permissoes))
+  await db.batch([
+    db.prepare('UPDATE tags SET nome = ?, cor = ?, permissoes = ?, updated = ? WHERE id = ?').bind(tag.nome, tag.cor, tag.permissoes, agora(), tag.id),
+    bumpVersao(db),
+  ])
+  return c.json({ ...tag, base: Boolean(tag.base), permissoes: json(tag.permissoes) })
+})
+
+app.delete('/tags/:id', async (c) => {
+  exigirCEO(c)
+  const db = c.env.DB
+  const tag = await db.prepare('SELECT * FROM tags WHERE id = ?').bind(c.req.param('id')).first()
+  if (!tag) throw erro(404, 'Tag não encontrada.')
+  if (tag.base) throw erro(400, 'A tag @todos não pode ser excluída.')
+  const { results } = await db.prepare('SELECT id, tags FROM perfis').all()
+  const ajustes = results
+    .filter((p) => json(p.tags).includes(tag.id))
+    .map((p) => db.prepare('UPDATE perfis SET tags = ? WHERE id = ?').bind(JSON.stringify(json(p.tags).filter((t) => t !== tag.id)), p.id))
+  await db.batch([db.prepare('DELETE FROM tags WHERE id = ?').bind(tag.id), ...ajustes, bumpVersao(db)])
+  return c.body(null, 204)
+})
+
+// ---------------------------------------------------------------------------
+// Tudo de uma vez (1 requisição para montar a tela)
+// ---------------------------------------------------------------------------
+app.get('/tudo', async (c) => {
+  const db = c.env.DB
+  const perms = c.get('permissoes')
+  const pode = (a) => perms.includes(a)
+  const [perfis, tags, clientes, conteudos, atividades, comentarios] = await Promise.all([
+    db.prepare('SELECT * FROM perfis ORDER BY created').all(),
+    listarTags(db),
+    pode('clientes')
+      ? db.prepare('SELECT * FROM clientes ORDER BY empresa COLLATE NOCASE').all()
+      : pode('conteudos')
+        ? db.prepare('SELECT id, empresa, cor, status FROM clientes ORDER BY empresa COLLATE NOCASE').all()
+        : { results: [] },
+    pode('conteudos') ? db.prepare('SELECT * FROM conteudos ORDER BY data_publicacao').all() : { results: [] },
+    pode('conteudos') ? db.prepare('SELECT * FROM atividades ORDER BY created DESC LIMIT 30').all() : { results: [] },
+    pode('conteudos') ? db.prepare('SELECT conteudo, COUNT(*) AS n FROM comentarios GROUP BY conteudo').all() : { results: [] },
+  ])
+  const versao = await db.prepare("SELECT valor FROM meta WHERE chave = 'versao'").first()
+  return c.json({
+    versao: versao?.valor || 0,
+    perfil: { ...publico(c.get('perfil')), permissoes: perms },
+    usuarios: perfis.results.map(publico),
+    tags,
+    clientes: clientes.results,
+    conteudos: conteudos.results,
+    atividades: atividades.results,
+    comentarios: Object.fromEntries(comentarios.results.map((r) => [r.conteudo, r.n])),
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Clientes
+// ---------------------------------------------------------------------------
+const SPEC_CLIENTE = {
+  empresa: { tipo: 'texto', max: 120, obrigatorio: true, nome: 'Nome do cliente' },
+  cor: { tipo: 'texto', max: 9 },
+  status: { tipo: 'opcao', opcoes: ['Ativo', 'Pausado', 'Cancelado'] },
+  responsavel: { tipo: 'texto', max: 20 },
+  segmento: { tipo: 'texto', max: 60 },
+  cidade: { tipo: 'texto', max: 80 },
+  contato_nome: { tipo: 'texto', max: 80 },
+  whatsapp: { tipo: 'texto', max: 30 },
+  email: { tipo: 'email', max: 120 },
+  instagram: { tipo: 'texto', max: 60 },
+  servicos: { tipo: 'texto', max: 200 },
+  inicio: { tipo: 'data' },
+  link_drive: { tipo: 'url', max: 500, nome: 'Pasta do Drive' },
+  observacoes: { tipo: 'texto', max: 5000 },
+}
+
+app.post('/clientes', async (c) => {
+  exigir(c, 'clientes', 'conteudos') // cadastro rápido também pelo Kanban
+  const db = c.env.DB
+  const d = limpar(SPEC_CLIENTE, await lerCorpo(c), { criando: true })
+  const t = agora()
+  const reg = { status: 'Ativo', ...d, id: novoId(), created: t, updated: t }
+  const cols = Object.keys(reg)
+  await db.batch([
+    db.prepare(`INSERT INTO clientes (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...cols.map((k) => reg[k])),
+    bumpVersao(db),
+  ])
+  return c.json(reg)
+})
+
+app.patch('/clientes/:id', async (c) => {
+  exigir(c, 'clientes')
+  const db = c.env.DB
+  const atual = await db.prepare('SELECT * FROM clientes WHERE id = ?').bind(c.req.param('id')).first()
+  if (!atual) throw erro(404, 'Cliente não encontrado.')
+  const d = limpar(SPEC_CLIENTE, await lerCorpo(c))
+  if (d.empresa === '') throw erro(400, 'Informe o nome do cliente.')
+  const reg = { ...atual, ...d, updated: agora() }
+  const cols = Object.keys(d).concat('updated')
+  await db.batch([
+    db.prepare(`UPDATE clientes SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).bind(...cols.map((k) => reg[k]), atual.id),
+    bumpVersao(db),
+  ])
+  return c.json(reg)
+})
+
+// ---------------------------------------------------------------------------
+// Conteúdos, comentários e atividades
+// ---------------------------------------------------------------------------
+const SPEC_CONTEUDO = {
+  titulo: { tipo: 'texto', max: 200, obrigatorio: true, nome: 'Título' },
+  cliente: { tipo: 'texto', max: 20, obrigatorio: true, nome: 'Cliente' },
+  formato: { tipo: 'opcao', opcoes: ['Feed', 'Carrossel', 'Story', 'Reels', 'Encarte', 'Outro'] },
+  status: { tipo: 'opcao', opcoes: ['ideia', 'criacao', 'revisao', 'agendado', 'postado'] },
+  responsavel: { tipo: 'texto', max: 20 },
+  data_publicacao: { tipo: 'data' },
+  legenda: { tipo: 'texto', max: 5000 },
+  link_drive: { tipo: 'url', max: 500, nome: 'Link do Drive' },
+  link_canva: { tipo: 'url', max: 500, nome: 'Link do Canva' },
+  link_post: { tipo: 'url', max: 500, nome: 'Link do post' },
+}
+
+async function salvarConteudo(c, id) {
+  exigir(c, 'conteudos')
+  const db = c.env.DB
+  const body = await lerCorpo(c)
+  const atual = id ? await db.prepare('SELECT * FROM conteudos WHERE id = ?').bind(id).first() : null
+  if (id && !atual) throw erro(404, 'Conteúdo não encontrado.')
+  const d = limpar(SPEC_CONTEUDO, body, { criando: !id })
+  if (d.cliente && !(await db.prepare('SELECT id FROM clientes WHERE id = ?').bind(d.cliente).first())) throw erro(400, 'Cliente não encontrado.')
+  const t = agora()
+  const reg = id ? { ...atual, ...d, updated: t } : { formato: 'Feed', status: 'ideia', ...d, id: novoId(), arte: '', created: t, updated: t }
+
+  const novaArte = await salvarArquivo(c.env.ARQUIVOS, 'artes', reg.id, body.arte, { tipos: MIME_IMAGEM, maxMB: 15 })
+  const antiga = atual?.arte
+  if (novaArte) reg.arte = novaArte
+  else if (String(body.remover_arte || '') === 'true') reg.arte = ''
+
+  const cols = Object.keys(SPEC_CONTEUDO).filter((k) => !id || k in d).concat('arte', 'updated', ...(id ? [] : ['id', 'created']))
+  const sql = id
+    ? `UPDATE conteudos SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`
+    : `INSERT INTO conteudos (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
+  await db.batch([db.prepare(sql).bind(...cols.map((k) => reg[k] ?? ''), ...(id ? [id] : [])), bumpVersao(db)])
+  if (antiga && antiga !== reg.arte) await c.env.ARQUIVOS?.delete(antiga)
+  return c.json(reg)
+}
+app.post('/conteudos', (c) => salvarConteudo(c, null))
+app.patch('/conteudos/:id', (c) => salvarConteudo(c, c.req.param('id')))
+
+app.delete('/conteudos/:id', async (c) => {
+  exigir(c, 'conteudos')
+  const db = c.env.DB
+  const atual = await db.prepare('SELECT * FROM conteudos WHERE id = ?').bind(c.req.param('id')).first()
+  if (!atual) throw erro(404, 'Conteúdo não encontrado.')
+  await db.batch([
+    db.prepare('DELETE FROM conteudos WHERE id = ?').bind(atual.id),
+    db.prepare('DELETE FROM comentarios WHERE conteudo = ?').bind(atual.id),
+    bumpVersao(db),
+  ])
+  if (atual.arte) await c.env.ARQUIVOS?.delete(atual.arte)
+  return c.body(null, 204)
+})
+
+app.get('/conteudos/:id/arte', async (c) => {
+  exigir(c, 'conteudos')
+  const r = await c.env.DB.prepare('SELECT arte FROM conteudos WHERE id = ?').bind(c.req.param('id')).first()
+  return servirArquivo(c.env.ARQUIVOS, r?.arte)
+})
+
+app.get('/conteudos/:id/comentarios', async (c) => {
+  exigir(c, 'conteudos')
+  const { results } = await c.env.DB.prepare('SELECT * FROM comentarios WHERE conteudo = ? ORDER BY created').bind(c.req.param('id')).all()
+  return c.json(results)
+})
+
+app.post('/conteudos/:id/comentarios', async (c) => {
+  exigir(c, 'conteudos')
+  const db = c.env.DB
+  const texto = String((await lerCorpo(c)).texto || '').trim()
+  if (!texto || texto.length > 2000) throw erro(400, 'Escreva o comentário (até 2000 letras).')
+  if (!(await db.prepare('SELECT id FROM conteudos WHERE id = ?').bind(c.req.param('id')).first())) throw erro(404, 'Conteúdo não encontrado.')
+  const reg = { id: novoId(), conteudo: c.req.param('id'), autor: c.get('perfil').id, texto, created: agora() }
+  await db.batch([
+    db.prepare('INSERT INTO comentarios (id, conteudo, autor, texto, created) VALUES (?, ?, ?, ?, ?)').bind(reg.id, reg.conteudo, reg.autor, reg.texto, reg.created),
+    bumpVersao(db),
+  ])
+  return c.json(reg)
+})
+
+// Feed "quem fez o quê" — o autor é sempre o perfil da sessão
+app.post('/atividades', async (c) => {
+  exigir(c, 'conteudos', 'clientes')
+  const db = c.env.DB
+  const b = await lerCorpo(c)
+  const reg = {
+    id: novoId(),
+    autor: c.get('perfil').id,
+    acao: String(b.acao || '').slice(0, 80),
+    descricao: String(b.descricao || '').slice(0, 200),
+    conteudo: String(b.conteudo || '').slice(0, 20),
+    created: agora(),
+  }
+  if (!reg.acao) throw erro(400, 'Ação vazia.')
+  await db.batch([
+    db.prepare('INSERT INTO atividades (id, autor, acao, descricao, conteudo, created) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(reg.id, reg.autor, reg.acao, reg.descricao, reg.conteudo, reg.created),
+    db.prepare("DELETE FROM atividades WHERE id NOT IN (SELECT id FROM atividades ORDER BY created DESC LIMIT 500)"),
+    bumpVersao(db),
+  ])
+  return c.json(reg)
+})
+
+// ---------------------------------------------------------------------------
+// Financeiro — só quem tem tag que libera "financeiro" (CEOs sempre)
+// ---------------------------------------------------------------------------
+const FIN = {
+  cobrancas: {
+    arquivo: 'comprovante',
+    ordem: 'vencimento DESC',
+    spec: {
+      cliente: { tipo: 'texto', max: 20, obrigatorio: true, nome: 'Cliente' },
+      descricao: { tipo: 'texto', max: 200 },
+      valor: { tipo: 'numero', obrigatorio: true, nome: 'Valor' },
+      vencimento: { tipo: 'data', obrigatorio: true, nome: 'Vencimento' },
+      status: { tipo: 'opcao', opcoes: ['aberto', 'pago', 'cancelado'] },
+      pago_em: { tipo: 'data' },
+      forma: { tipo: 'opcao', opcoes: ['Pix', 'Boleto', 'Transferência', 'Cartão', 'Dinheiro'] },
+      obs: { tipo: 'texto', max: 1000 },
+    },
+  },
+  recibos: {
+    arquivo: 'arquivo',
+    ordem: 'data DESC',
+    spec: {
+      descricao: { tipo: 'texto', max: 200, obrigatorio: true, nome: 'Descrição' },
+      categoria: {
+        tipo: 'opcao',
+        opcoes: ['Ferramentas e assinaturas', 'Impostos', 'Pró-labore', 'Equipe / freelas', 'Equipamentos', 'Anúncios (verba própria)', 'Outros'],
+      },
+      valor: { tipo: 'numero', obrigatorio: true, nome: 'Valor' },
+      data: { tipo: 'data', obrigatorio: true, nome: 'Data' },
+      obs: { tipo: 'texto', max: 1000 },
+    },
+  },
+}
+const fin = (c) => {
+  exigir(c, 'financeiro')
+  const cfg = FIN[c.req.param('col')]
+  if (!cfg) throw erro(404, 'Não encontrado.')
+  return { nome: c.req.param('col'), ...cfg }
+}
+
+app.get('/fin/:col', async (c) => {
+  const f = fin(c)
+  const { results } = await c.env.DB.prepare(`SELECT * FROM ${f.nome} ORDER BY ${f.ordem}`).all()
+  return c.json(results)
+})
+
+async function salvarFin(c, id) {
+  const f = fin(c)
+  const db = c.env.DB
+  const body = await lerCorpo(c)
+  const atual = id ? await db.prepare(`SELECT * FROM ${f.nome} WHERE id = ?`).bind(id).first() : null
+  if (id && !atual) throw erro(404, 'Registro não encontrado.')
+  const d = limpar(f.spec, body, { criando: !id })
+  const t = agora()
+  const reg = id ? { ...atual, ...d, updated: t } : { ...(f.nome === 'cobrancas' ? { status: 'aberto' } : {}), ...d, id: novoId(), [f.arquivo]: '', created: t, updated: t }
+  if (f.nome === 'cobrancas' && reg.cliente && !(await db.prepare('SELECT id FROM clientes WHERE id = ?').bind(reg.cliente).first())) {
+    throw erro(400, 'Cliente não encontrado.')
+  }
+  const novo = await salvarArquivo(c.env.ARQUIVOS, f.nome, reg.id, body[f.arquivo] || body.arquivo_novo, { tipos: MIME_DOC, maxMB: 10 })
+  const antigo = atual?.[f.arquivo]
+  if (novo) reg[f.arquivo] = novo
+  else if (String(body.remover_arquivo || '') === 'true') reg[f.arquivo] = ''
+
+  const cols = Object.keys(f.spec).filter((k) => !id || k in d).concat(f.arquivo, 'updated', ...(id ? [] : ['id', 'created']))
+  const sql = id
+    ? `UPDATE ${f.nome} SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`
+    : `INSERT INTO ${f.nome} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
+  await db.prepare(sql).bind(...cols.map((k) => reg[k] ?? ''), ...(id ? [id] : [])).run()
+  if (antigo && antigo !== reg[f.arquivo]) await c.env.ARQUIVOS?.delete(antigo)
+  return c.json(reg)
+}
+app.post('/fin/:col', (c) => salvarFin(c, null))
+app.patch('/fin/:col/:id', (c) => salvarFin(c, c.req.param('id')))
+
+app.delete('/fin/:col/:id', async (c) => {
+  const f = fin(c)
+  const atual = await c.env.DB.prepare(`SELECT * FROM ${f.nome} WHERE id = ?`).bind(c.req.param('id')).first()
+  if (!atual) throw erro(404, 'Registro não encontrado.')
+  await c.env.DB.prepare(`DELETE FROM ${f.nome} WHERE id = ?`).bind(atual.id).run()
+  if (atual[f.arquivo]) await c.env.ARQUIVOS?.delete(atual[f.arquivo])
+  return c.body(null, 204)
+})
+
+app.get('/fin/:col/:id/arquivo', async (c) => {
+  const f = fin(c)
+  const r = await c.env.DB.prepare(`SELECT ${f.arquivo} AS k FROM ${f.nome} WHERE id = ?`).bind(c.req.param('id')).first()
+  return servirArquivo(c.env.ARQUIVOS, r?.k)
+})
+
+// ---------------------------------------------------------------------------
+// Backup completo do banco (JSON) — só CEOs. Guarde no Google Drive da agência.
+// ---------------------------------------------------------------------------
+app.get('/backup', async (c) => {
+  exigirCEO(c)
+  const db = c.env.DB
+  const out = { gerado_em: agora(), versao_app: 1 }
+  for (const t of ['perfis', 'tags', 'clientes', 'conteudos', 'comentarios', 'atividades', 'cobrancas', 'recibos']) {
+    out[t] = (await db.prepare(`SELECT * FROM ${t}`).all()).results
+  }
+  const dia = agora().slice(0, 10)
+  return new Response(JSON.stringify(out, null, 1), {
+    headers: { 'Content-Type': 'application/json', 'Content-Disposition': `attachment; filename="turbine-hub-backup-${dia}.json"` },
+  })
+})
+
+app.notFound((c) => c.json({ message: 'Não encontrado.' }, 404))
+
+export default app

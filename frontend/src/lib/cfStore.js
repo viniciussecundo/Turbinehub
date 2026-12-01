@@ -1,0 +1,156 @@
+// Modo real: conversa com a API no Cloudflare (/api, mesmo endereço do site).
+// As sessões ficam em cookies seguros (httpOnly): conta Google + perfil.
+// Mesma interface do demoStore.
+
+let versaoConhecida = 0
+
+async function req(caminho, { metodo = 'GET', corpo } = {}) {
+  const op = { method: metodo, credentials: 'same-origin', headers: {} }
+  if (corpo instanceof FormData) op.body = corpo
+  else if (corpo !== undefined) {
+    op.headers['content-type'] = 'application/json'
+    op.body = JSON.stringify(corpo)
+  }
+  let r
+  try {
+    r = await fetch('/api' + caminho, op)
+  } catch {
+    throw new Error('Sem conexão. Confira a internet e tente de novo.')
+  }
+  if (r.status === 204) return null
+  const dados = await r.json().catch(() => ({}))
+  if (!r.ok) {
+    const e = new Error(dados.message || 'Algo deu errado. Tente de novo.')
+    e.status = r.status
+    e.codigo = dados.codigo
+    e.sessaoExpirada = dados.codigo === 'perfil'
+    throw e
+  }
+  return dados
+}
+
+// Envia como multipart quando há arquivo
+function corpoCom(dados, campoArquivo, arquivo) {
+  if (!arquivo) return dados
+  const fd = new FormData()
+  for (const [k, v] of Object.entries(dados)) if (v !== undefined && v !== null) fd.append(k, v)
+  fd.append(campoArquivo, arquivo)
+  return fd
+}
+
+export const cfStore = {
+  modo: 'cloudflare',
+
+  // ---- Etapa 1: conta Google da agência
+  async getConta() {
+    try {
+      return await req('/conta')
+    } catch {
+      return null
+    }
+  },
+  async loginGoogle() {
+    window.location.href = '/api/auth/google'
+    return new Promise(() => {}) // a página vai para o Google
+  },
+  async logout() {
+    await req('/auth/sair', { metodo: 'POST' }).catch(() => {})
+  },
+
+  // ---- Etapa 2: perfis
+  listPerfis: () => req('/perfis'),
+  async getPerfil() {
+    try {
+      return await req('/perfis/eu')
+    } catch {
+      return null
+    }
+  },
+  atualizarPerfil() {
+    return this.getPerfil()
+  },
+  entrarPerfil: (id, codigo) => req('/perfis/entrar', { metodo: 'POST', corpo: { perfil: id, codigo } }),
+  criarPerfil: (dados) => req('/perfis', { metodo: 'POST', corpo: dados }),
+  editarPerfil: (id, dados) => req(`/perfis/${id}`, { metodo: 'PATCH', corpo: dados }),
+  excluirPerfil: (id, autorizacao) => req(`/perfis/${id}`, { metodo: 'DELETE', corpo: { autorizacao } }),
+  async sairPerfil() {
+    await req('/perfis/sair', { metodo: 'POST' }).catch(() => {})
+  },
+
+  // ---- Tags (só CEOs alteram; o servidor confere)
+  listTags: () => req('/tags'),
+  saveTag: (dados, id) => req(`/tags${id ? '/' + id : ''}`, { metodo: id ? 'PATCH' : 'POST', corpo: dados }),
+  deleteTag: (id) => req(`/tags/${id}`, { metodo: 'DELETE' }),
+
+  // ---- Tudo para montar a tela (1 requisição)
+  async carregarTudo() {
+    const t = await req('/tudo')
+    versaoConhecida = t.versao
+    return t
+  },
+
+  // ---- Clientes
+  createCliente(data) {
+    return this.saveCliente(data)
+  },
+  saveCliente(data, id) {
+    const { id: _i, created, updated, ...corpo } = data
+    return req(`/clientes${id ? '/' + id : ''}`, { metodo: id ? 'PATCH' : 'POST', corpo })
+  },
+
+  // ---- Conteúdos
+  saveConteudo(data, id) {
+    const { arte, id: _i, created, updated, ...dados } = data
+    const corpo = corpoCom(dados, 'arte', arte instanceof File ? arte : null)
+    return req(`/conteudos${id ? '/' + id : ''}`, { metodo: id ? 'PATCH' : 'POST', corpo })
+  },
+  deleteConteudo: (id) => req(`/conteudos/${id}`, { metodo: 'DELETE' }),
+  arteUrl(c) {
+    return c.arte ? `/api/conteudos/${c.id}/arte?v=${encodeURIComponent(c.arte.split('/').pop())}` : ''
+  },
+  listComentarios: (conteudoId) => req(`/conteudos/${conteudoId}/comentarios`),
+  addComentario: (conteudoId, texto) => req(`/conteudos/${conteudoId}/comentarios`, { metodo: 'POST', corpo: { texto } }),
+  async logAtividade({ acao, descricao, conteudo }) {
+    await req('/atividades', { metodo: 'POST', corpo: { acao, descricao, conteudo: conteudo || '' } }).catch(() => {})
+  },
+
+  // ---- Financeiro
+  listFin: (col) => req(`/fin/${col}`),
+  saveFin(col, data, id) {
+    const { arquivo_novo, ...dados } = data
+    const corpo = corpoCom(dados, col === 'cobrancas' ? 'comprovante' : 'arquivo', arquivo_novo || null)
+    return req(`/fin/${col}${id ? '/' + id : ''}`, { metodo: id ? 'PATCH' : 'POST', corpo })
+  },
+  deleteFin: (col, id) => req(`/fin/${col}/${id}`, { metodo: 'DELETE' }),
+  async abrirArquivoFin(col, registro) {
+    window.open(`/api/fin/${col}/${registro.id}/arquivo`, '_blank', 'noopener')
+  },
+
+  // ---- Backup (só CEO)
+  async baixarBackup() {
+    window.location.href = '/api/backup'
+  },
+
+  // ---- Atualização automática: confere a "versão" a cada 15 s (só com a aba aberta)
+  subscribe(fn) {
+    let parado = false
+    const conferir = async () => {
+      if (parado || document.visibilityState !== 'visible') return
+      try {
+        const { versao } = await req('/versao')
+        if (versao !== versaoConhecida) {
+          versaoConhecida = versao
+          fn()
+        }
+      } catch {}
+    }
+    const t = setInterval(conferir, 15000)
+    const aoVoltar = () => document.visibilityState === 'visible' && conferir()
+    document.addEventListener('visibilitychange', aoVoltar)
+    return () => {
+      parado = true
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', aoVoltar)
+    }
+  },
+}

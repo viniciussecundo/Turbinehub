@@ -51,6 +51,15 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
           As tags liberam áreas do app. <b>CEOs</b> ({ceos.length}/{MAX_CEOS} vagas) veem tudo e distribuem as tags.
           {!souCEO && ' Só CEOs podem editar.'}
         </p>
+        {souCEO && (
+          <button
+            onClick={() => api.baixarBackup().catch((e) => notificar(e.message))}
+            className="mt-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            title="Baixa uma cópia de todos os dados. Guarde no Google Drive da agência."
+          >
+            ⬇ Baixar backup dos dados
+          </button>
+        )}
       </div>
 
       <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-4 pb-6 sm:px-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">

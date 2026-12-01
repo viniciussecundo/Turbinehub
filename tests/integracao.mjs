@@ -1,0 +1,224 @@
+// Teste de integração do Turbine Hub contra a API no Cloudflare (local: `npm run dev`).
+// Precisa de um banco VAZIO (apague .wrangler/state antes) e DEV_LOGIN=1.
+// Uso: BASE=http://127.0.0.1:8788 EMAIL=agencia@teste.local node tests/integracao.mjs
+const BASE = process.env.BASE || 'http://127.0.0.1:8788'
+const EMAIL = process.env.EMAIL || 'agencia@teste.local'
+
+const ok = (cond, msg) => {
+  if (!cond) throw new Error('FALHOU: ' + msg)
+  console.log('✓', msg)
+}
+
+// "Navegador" com cookies próprios
+class Cliente {
+  cookies = {}
+  async req(caminho, { metodo = 'GET', corpo, form } = {}) {
+    const headers = { cookie: Object.entries(this.cookies).map(([k, v]) => `${k}=${v}`).join('; ') }
+    let body
+    if (form) body = form
+    else if (corpo !== undefined) {
+      headers['content-type'] = 'application/json'
+      body = JSON.stringify(corpo)
+    }
+    const r = await fetch(BASE + caminho, { method: metodo, headers, body, redirect: 'manual' })
+    for (const c of r.headers.getSetCookie()) {
+      const [par] = c.split(';')
+      const [k, ...v] = par.split('=')
+      const valor = v.join('=')
+      if (/max-age=0/i.test(c) || !valor) delete this.cookies[k.trim()]
+      else this.cookies[k.trim()] = valor
+    }
+    const tipo = r.headers.get('content-type') || ''
+    const dados = tipo.includes('json') ? await r.json() : await r.arrayBuffer()
+    return { status: r.status, dados }
+  }
+  // atalhos: devolvem os dados ou lançam o status
+  async ok(caminho, op) {
+    const r = await this.req(caminho, op)
+    if (r.status >= 300) {
+      const e = new Error(`${r.status} ${caminho}: ${r.dados?.message}`)
+      e.status = r.status
+      throw e
+    }
+    return r.dados
+  }
+  async status(caminho, op) {
+    return (await this.req(caminho, op)).status
+  }
+}
+
+const novaConta = async () => {
+  const c = new Cliente()
+  await c.ok('/api/auth/dev', { metodo: 'POST', corpo: { email: EMAIL } })
+  return c
+}
+
+// --- Conta Google
+const anon = new Cliente()
+ok((await anon.status('/api/perfis')) === 401, 'sem a conta Google não vê perfis')
+ok((await anon.status('/api/auth/dev', { metodo: 'POST', corpo: { email: 'intruso@gmail.com' } })) === 403, 'e-mail fora da lista não entra')
+const forjado = new Cliente()
+forjado.cookies.th_conta = 'eyJ0IjoiY29udGEiLCJlbWFpbCI6ImFnZW5jaWFAdGVzdGUubG9jYWwiLCJleHAiOjk5OTk5OTk5OTk5OTl9.assinaturafalsa'
+ok((await forjado.status('/api/perfis')) === 401, 'cookie de conta forjado é recusado')
+const conta = await novaConta()
+ok((await conta.ok('/api/conta')).email === EMAIL, 'conta da agência autenticada')
+ok((await conta.ok('/api/perfis')).length === 0, 'banco começa sem perfis')
+
+// --- Tags padrão
+const tags0 = await conta.ok('/api/tags')
+const tagTodos = tags0.find((t) => t.base)
+const tagDesign = tags0.find((t) => t.nome === 'Design')
+ok(tagTodos && tagDesign && tagTodos.permissoes.join() === 'conteudos', 'tags padrão criadas sozinhas (@todos libera só Conteúdos)')
+
+// --- Perfis e CEO
+ok((await conta.status('/api/perfis', { metodo: 'POST', corpo: { nome: 'X', codigo: '12' } })) === 400, 'código curto é recusado')
+const bia = await conta.ok('/api/perfis', { metodo: 'POST', corpo: { nome: 'Bia', cor: '#ff6b1a', codigo: '987654' } })
+ok(bia.ceo === true && bia.codigo_hash === undefined, 'primeiro perfil vira CEO e o código não volta')
+ok((await conta.status('/api/perfis', { metodo: 'POST', corpo: { nome: 'Ana', codigo: '1234' } })) === 403, 'sem autorização de CEO não cria perfil')
+ok(
+  (await conta.status('/api/perfis', { metodo: 'POST', corpo: { nome: 'Ana', codigo: '1234', autorizacao: { perfil: bia.id, codigo: '0000' } } })) === 403,
+  'autorização com código errado é recusada',
+)
+const ana = await conta.ok('/api/perfis', {
+  metodo: 'POST',
+  corpo: { nome: 'Ana', cor: '#0ea5e9', codigo: '1234', tags: [tagDesign.id, tagTodos.id, 'naoexiste'], autorizacao: { perfil: bia.id, codigo: '987654' } },
+})
+ok(ana.ceo === false && ana.tags.join() === tagDesign.id, 'CEO autoriza perfil com tag (inválidas e @todos ignoradas)')
+ok(ana.permissoes.join() === 'conteudos,clientes', 'permissões = @todos + tags do perfil')
+ok((await conta.ok('/api/perfis')).every((p) => p.codigo_hash === undefined), 'lista de perfis não expõe códigos')
+
+// sessões: cada pessoa num "navegador"
+const sAna = await novaConta()
+ok((await sAna.status('/api/tudo')) === 403, 'sem entrar no perfil não vê os dados')
+ok((await sAna.status('/api/perfis/entrar', { metodo: 'POST', corpo: { perfil: ana.id, codigo: '0000' } })) === 400, 'código errado é recusado')
+const entrou = await sAna.ok('/api/perfis/entrar', { metodo: 'POST', corpo: { perfil: ana.id, codigo: '1234' } })
+ok(entrou.id === ana.id && sAna.cookies.th_perfil, 'entrar no perfil cria a sessão (cookie)')
+ok((await sAna.ok('/api/perfis/eu')).id === ana.id, 'sessão do perfil reconhecida')
+const sBia = await novaConta()
+await sBia.ok('/api/perfis/entrar', { metodo: 'POST', corpo: { perfil: bia.id, codigo: '987654' } })
+
+// bloqueio por tentativas
+const chute = await novaConta()
+const cobaia = await conta.ok('/api/perfis', { metodo: 'POST', corpo: { nome: 'Teste', codigo: '1111', autorizacao: { perfil: bia.id, codigo: '987654' } } })
+for (let i = 0; i < 5; i++) await chute.req('/api/perfis/entrar', { metodo: 'POST', corpo: { perfil: cobaia.id, codigo: '0000' } })
+ok((await chute.status('/api/perfis/entrar', { metodo: 'POST', corpo: { perfil: cobaia.id, codigo: '1111' } })) === 429, '5 códigos errados bloqueiam o perfil por 5 minutos')
+await sBia.ok(`/api/perfis/${cobaia.id}`, { metodo: 'DELETE' })
+
+ok((await conta.status(`/api/perfis/${ana.id}`, { metodo: 'PATCH', corpo: { codigo_atual: '9999', nome: 'X' } })) === 400, 'editar perfil exige o código atual')
+ok((await conta.status(`/api/perfis/${ana.id}`, { metodo: 'PATCH', corpo: { codigo_atual: '1234', ceo: true } })) === 403, 'ninguém se dá CEO sozinho')
+ok((await conta.status(`/api/perfis/${ana.id}`, { metodo: 'PATCH', corpo: { codigo_atual: '1234', tags: [] } })) === 403, 'ninguém mexe nas próprias tags')
+ok((await sAna.status('/api/tags', { metodo: 'POST', corpo: { nome: 'Hack' } })) === 403, 'quem não é CEO não cria tag')
+const editado = await conta.ok(`/api/perfis/${ana.id}`, { metodo: 'PATCH', corpo: { codigo_atual: '1234', nome: 'Ana Paula', codigo_novo: '5555' } })
+ok(editado.nome === 'Ana Paula', 'perfil editado pela própria pessoa')
+ok((await sBia.ok(`/api/perfis/${ana.id}`, { metodo: 'PATCH', corpo: { codigo_novo: '4321' } })).id === ana.id, 'CEO redefine código esquecido')
+ok((await conta.status(`/api/perfis/${bia.id}`, { metodo: 'PATCH', corpo: { codigo_atual: '987654', ceo: false } })) === 400, 'não dá para ficar sem CEO')
+ok((await sAna.status(`/api/perfis/${bia.id}`, { metodo: 'DELETE' })) === 403, 'quem não é CEO não exclui perfis')
+
+const caio = await sBia.ok('/api/perfis', { metodo: 'POST', corpo: { nome: 'Caio', codigo: '1111', ceo: true } })
+const duda = await sBia.ok('/api/perfis', { metodo: 'POST', corpo: { nome: 'Duda', codigo: '2222', ceo: true } })
+ok(caio.ceo && duda.ceo, 'CEO dá a tag de CEO (3 vagas preenchidas)')
+ok((await sBia.status(`/api/perfis/${ana.id}`, { metodo: 'PATCH', corpo: { ceo: true } })) === 400, 'quarta vaga de CEO é recusada')
+await sBia.ok(`/api/perfis/${duda.id}`, { metodo: 'PATCH', corpo: { ceo: false } })
+ok((await conta.ok('/api/perfis')).find((p) => p.id === duda.id).ceo === false, 'CEO tira a tag de CEO e libera a vaga')
+
+// --- Conteúdos, clientes e áreas
+const cli = await sAna.ok('/api/clientes', { metodo: 'POST', corpo: { empresa: 'Mercado Teste', cor: '#ff6b1a' } })
+ok(cli.id && cli.status === 'Ativo', 'cliente cadastrado')
+ok((await sAna.status('/api/clientes', { metodo: 'POST', corpo: { empresa: 'X', link_drive: 'javascript:alert(1)' } })) === 400, 'link inválido é recusado')
+const ficha = await sAna.ok(`/api/clientes/${cli.id}`, {
+  metodo: 'PATCH',
+  corpo: { responsavel: bia.id, segmento: 'Supermercado', whatsapp: '(84) 99999-0000', inicio: '2026-01-10', link_drive: 'https://drive.google.com/drive/folders/abc' },
+})
+ok(ficha.whatsapp && ficha.inicio === '2026-01-10' && ficha.empresa === 'Mercado Teste', 'ficha do cliente atualizada')
+
+const fd = new FormData()
+fd.append('titulo', 'Ofertas de fim de semana')
+fd.append('cliente', cli.id)
+fd.append('formato', 'Carrossel')
+fd.append('status', 'ideia')
+fd.append('responsavel', ana.id)
+fd.append('data_publicacao', '2026-12-05')
+fd.append('arte', new Blob([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])], { type: 'image/png' }), 'arte.png')
+const post = await sAna.ok('/api/conteudos', { metodo: 'POST', form: fd })
+ok(post.id && post.arte && post.data_publicacao === '2026-12-05', 'conteúdo criado com arte')
+const arte = await sAna.req(`/api/conteudos/${post.id}/arte`)
+ok(arte.status === 200 && new Uint8Array(arte.dados)[1] === 0x50, 'arte baixada pela API')
+ok((await anon.status(`/api/conteudos/${post.id}/arte`)) === 401, 'arte não abre sem login')
+const movido = await sAna.ok(`/api/conteudos/${post.id}`, { metodo: 'PATCH', corpo: { status: 'postado', link_post: 'https://instagram.com/p/abc' } })
+ok(movido.status === 'postado' && movido.arte === post.arte && movido.titulo === post.titulo, 'conteúdo movido para Postado sem perder dados')
+await sAna.ok('/api/atividades', { metodo: 'POST', corpo: { acao: 'postou', descricao: post.titulo, conteudo: post.id } })
+await sBia.ok(`/api/conteudos/${post.id}/comentarios`, { metodo: 'POST', corpo: { texto: 'Ficou ótimo!' } })
+const tudoAna = await sAna.ok('/api/tudo')
+ok(tudoAna.atividades[0]?.autor === ana.id && tudoAna.comentarios[post.id] === 1, 'feed e comentários registram o perfil da sessão')
+ok(tudoAna.clientes[0].whatsapp !== undefined, 'com a tag de Clientes vê a ficha completa')
+
+// perfil só com @todos: vê conteúdos, mas não a ficha dos clientes
+const eva = await sBia.ok('/api/perfis', { metodo: 'POST', corpo: { nome: 'Eva', codigo: '3333' } })
+const sEva = await novaConta()
+await sEva.ok('/api/perfis/entrar', { metodo: 'POST', corpo: { perfil: eva.id, codigo: '3333' } })
+const tudoEva = await sEva.ok('/api/tudo')
+ok(tudoEva.conteudos.length === 1 && tudoEva.clientes[0].whatsapp === undefined, 'só com @todos: vê conteúdos, clientes só com nome e cor')
+ok((await sEva.status(`/api/clientes/${cli.id}`, { metodo: 'PATCH', corpo: { cidade: 'X' } })) === 403, 'sem a tag de Clientes não edita ficha (bloqueio no servidor)')
+await sBia.ok(`/api/tags/${tagTodos.id}`, { metodo: 'PATCH', corpo: { permissoes: [] } })
+ok((await sEva.status('/api/conteudos', { metodo: 'POST', corpo: { titulo: 'x', cliente: cli.id } })) === 403, 'sem nenhuma área: não cria conteúdo')
+ok((await sEva.ok('/api/tudo')).conteudos.length === 0, 'sem nenhuma área: não recebe conteúdos')
+await sBia.ok(`/api/tags/${tagTodos.id}`, { metodo: 'PATCH', corpo: { permissoes: ['conteudos'] } })
+
+// --- Financeiro
+ok((await sAna.status('/api/fin/cobrancas')) === 403, 'financeiro sem a tag que libera: recusado')
+ok((await anon.status('/api/fin/cobrancas')) === 401, 'financeiro sem login: recusado')
+const tagFin = await sBia.ok('/api/tags', { metodo: 'POST', corpo: { nome: '@Financeiro', cor: '#ef4444', permissoes: ['financeiro', 'hackear'] } })
+ok(tagFin.nome === 'Financeiro' && tagFin.permissoes.join() === 'financeiro', 'CEO cria tag (permissões inválidas ignoradas)')
+ok((await sBia.status('/api/tags', { metodo: 'POST', corpo: { nome: 'CEO' } })) === 400, 'nome CEO é reservado')
+await sBia.ok(`/api/perfis/${ana.id}`, { metodo: 'PATCH', corpo: { tags: [tagDesign.id, tagFin.id] } })
+ok((await sAna.ok('/api/fin/cobrancas')).length === 0, 'com a tag Financeiro a Ana acessa na hora (mesma sessão)')
+
+const cob = await sBia.ok('/api/fin/cobrancas', { metodo: 'POST', corpo: { cliente: cli.id, descricao: 'Mensalidade dezembro', valor: '1500,50', vencimento: '2026-12-10' } })
+ok(cob.status === 'aberto' && cob.valor === 1500.5, 'cobrança criada em aberto (vírgula aceita no valor)')
+ok((await sBia.status('/api/fin/cobrancas', { metodo: 'POST', corpo: { cliente: cli.id, valor: -5, vencimento: '2026-12-10' } })) === 400, 'valor negativo é recusado')
+const pg = new FormData()
+pg.append('status', 'pago')
+pg.append('pago_em', '2026-12-09')
+pg.append('forma', 'Pix')
+pg.append('comprovante', new Blob(['%PDF-1.4 teste'], { type: 'application/pdf' }), 'comprovante.pdf')
+const paga = await sBia.ok(`/api/fin/cobrancas/${cob.id}`, { metodo: 'PATCH', form: pg })
+ok(paga.status === 'pago' && paga.comprovante && paga.valor === 1500.5, 'cobrança paga com comprovante, sem perder o valor')
+const arq = await sBia.req(`/api/fin/cobrancas/${cob.id}/arquivo`)
+ok(arq.status === 200 && new TextDecoder().decode(arq.dados).startsWith('%PDF'), 'comprovante baixado')
+ok((await sEva.status(`/api/fin/cobrancas/${cob.id}/arquivo`)) === 403, 'sem a tag não baixa o comprovante')
+const exe = new FormData()
+exe.append('descricao', 'x')
+exe.append('valor', '1')
+exe.append('data', '2026-12-01')
+exe.append('arquivo', new Blob(['MZ'], { type: 'application/x-msdownload' }), 'virus.exe')
+ok((await sBia.status('/api/fin/recibos', { metodo: 'POST', form: exe })) === 400, 'tipo de arquivo perigoso é recusado')
+const rec = await sBia.ok('/api/fin/recibos', { metodo: 'POST', corpo: { descricao: 'Canva Pro', categoria: 'Ferramentas e assinaturas', valor: 34.9, data: '2026-12-01' } })
+ok(rec.valor === 34.9, 'recibo/despesa registrado')
+await sBia.ok(`/api/fin/recibos/${rec.id}`, { metodo: 'DELETE' })
+ok((await sBia.ok('/api/fin/recibos')).length === 0, 'recibo excluído')
+
+await sBia.ok(`/api/tags/${tagFin.id}`, { metodo: 'PATCH', corpo: { permissoes: [] } })
+ok((await sAna.status('/api/fin/cobrancas')) === 403, 'CEO edita a tag e o acesso é retirado na hora')
+ok((await sBia.status(`/api/tags/${tagTodos.id}`, { metodo: 'DELETE' })) === 400, '@todos não pode ser excluída')
+await sBia.ok(`/api/tags/${tagFin.id}`, { metodo: 'DELETE' })
+ok((await conta.ok('/api/perfis')).find((p) => p.id === ana.id).tags.join() === tagDesign.id, 'excluir tag tira ela de quem tinha')
+
+// --- Versão (atualização automática das telas) e backup
+const v1 = (await sAna.ok('/api/versao')).versao
+await sBia.ok(`/api/conteudos/${post.id}`, { metodo: 'PATCH', corpo: { legenda: 'nova' } })
+ok((await sAna.ok('/api/versao')).versao > v1, 'versão muda a cada alteração (as telas se atualizam)')
+ok((await sAna.status('/api/backup')) === 403, 'backup só para CEO')
+const bk = await sBia.req('/api/backup')
+ok(bk.status === 200 && bk.dados.clientes.length === 1 && bk.dados.perfis.length > 0, 'CEO baixa o backup completo')
+
+// --- Sair
+await sAna.ok('/api/perfis/sair', { metodo: 'POST' })
+ok((await sAna.status('/api/tudo')) === 403, 'trocar perfil encerra a sessão do perfil')
+await sAna.ok('/api/auth/sair', { metodo: 'POST' })
+ok((await sAna.status('/api/perfis')) === 401, 'sair da conta encerra tudo')
+
+// --- Site
+const html = await fetch(BASE + '/').then((r) => r.text())
+ok(html.includes('Turbine Hub'), 'site servido em /')
+
+console.log('\nTodos os testes passaram.')
