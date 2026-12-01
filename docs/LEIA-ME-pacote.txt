@@ -1,0 +1,19 @@
+TURBINE HUB - PACOTE PRONTO PARA RODAR
+======================================
+
+1. Extraia esta pasta em um lugar fixo (ex.: Documentos\turbine-hub).
+2. Windows: dê dois cliques em iniciar.bat
+   macOS/Linux: rode ./iniciar.sh no terminal
+   (Windows pode perguntar sobre o firewall: permita em "Redes privadas"
+   para os colegas no mesmo Wi-Fi conseguirem acessar.)
+3. Na primeira vez abre o painel http://127.0.0.1:8090/_/
+   Crie a conta de SUPERUSUÁRIO (e-mail e senha do dono do sistema).
+4. No painel, abra a coleção "users" e cadastre cada membro da equipe:
+   name, email, password, papeis (admin / financeiro / criacao / trafego).
+5. Abra http://127.0.0.1:8090 e entre com um desses usuários.
+
+Colegas na mesma rede: http://IP-DESTE-PC:8090
+(descubra o IP com "ipconfig" no Windows; procure "Endereço IPv4").
+
+Os dados ficam na pasta pb_data, criada ao lado do programa.
+Faça backup dela. Não apague essa pasta.

@@ -1,0 +1,249 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { api } from './lib/api'
+import { STATUS, hojeISO, statusNome } from './lib/constants'
+import { Kanban } from './components/Kanban'
+import { Calendario } from './components/Calendario'
+import { Lista } from './components/Lista'
+import { ConteudoModal } from './components/ConteudoModal'
+import { Atividade } from './components/Atividade'
+import { Login } from './components/Login'
+import { Avatar } from './components/ui'
+
+const MODULOS = [
+  { id: 'conteudos', nome: 'Conteúdos', pronto: true },
+  { id: 'clientes', nome: 'Clientes' },
+  { id: 'contratos', nome: 'Contratos' },
+  { id: 'financeiro', nome: 'Financeiro' },
+  { id: 'agenda', nome: 'Agenda' },
+  { id: 'arquivos', nome: 'Arquivos' },
+]
+
+export default function App() {
+  const [sessao, setSessao] = useState(undefined)
+  useEffect(() => {
+    api.getSession().then(setSessao)
+  }, [])
+  if (sessao === undefined) return <div className="flex h-full items-center justify-center text-slate-400">Carregando…</div>
+  if (!sessao) return <Login onEntrar={setSessao} />
+  return <Hub sessao={sessao} onSair={async () => { await api.logout(); setSessao(null) }} />
+}
+
+function Hub({ sessao, onSair }) {
+  const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], atividades: [], comentarios: {} })
+  const [visao, setVisao] = useState('kanban')
+  const [filtros, setFiltros] = useState({ cliente: '', responsavel: '', meus: false, busca: '' })
+  const [modal, setModal] = useState({ aberto: false, conteudo: null, padrao: {} })
+  const [feedAberto, setFeedAberto] = useState(false)
+  const [aviso, setAviso] = useState('')
+
+  const carregar = useCallback(async () => {
+    const [conteudos, clientes, usuarios, atividades, comentarios] = await Promise.all([
+      api.listConteudos(), api.listClientes(), api.listUsuarios(), api.listAtividades(30), api.contarComentarios(),
+    ])
+    setDados({ conteudos, clientes, usuarios, atividades, comentarios })
+  }, [])
+
+  useEffect(() => {
+    carregar()
+    return api.subscribe(() => carregar())
+  }, [carregar])
+
+  const mapas = useMemo(
+    () => ({
+      clientes: Object.fromEntries(dados.clientes.map((c) => [c.id, c])),
+      usuarios: Object.fromEntries(dados.usuarios.map((u) => [u.id, u])),
+      comentarios: dados.comentarios,
+      arteUrl: (c) => api.arteUrl(c),
+    }),
+    [dados],
+  )
+
+  const filtrados = useMemo(() => {
+    const b = filtros.busca.trim().toLowerCase()
+    return dados.conteudos.filter(
+      (c) =>
+        (!filtros.cliente || c.cliente === filtros.cliente) &&
+        (!filtros.responsavel || c.responsavel === filtros.responsavel) &&
+        (!filtros.meus || c.responsavel === sessao.id) &&
+        (!b || c.titulo.toLowerCase().includes(b) || c.legenda?.toLowerCase().includes(b)),
+    )
+  }, [dados.conteudos, filtros, sessao.id])
+
+  const resumo = useMemo(() => {
+    const hoje = hojeISO()
+    return {
+      hoje: dados.conteudos.filter((c) => c.data_publicacao === hoje && c.status !== 'postado').length,
+      atrasados: dados.conteudos.filter((c) => c.data_publicacao && c.data_publicacao < hoje && !['agendado', 'postado'].includes(c.status)).length,
+      meus: dados.conteudos.filter((c) => c.responsavel === sessao.id && c.status !== 'postado').length,
+    }
+  }, [dados.conteudos, sessao.id])
+
+  const notificar = (t) => {
+    setAviso(t)
+    setTimeout(() => setAviso(''), 2500)
+  }
+
+  async function mover(c, novoStatus) {
+    setDados((d) => ({ ...d, conteudos: d.conteudos.map((x) => (x.id === c.id ? { ...x, status: novoStatus } : x)) }))
+    await api.saveConteudo({ status: novoStatus }, c.id)
+    await api.logAtividade({
+      acao: novoStatus === 'postado' ? 'postou' : `moveu para ${statusNome(novoStatus)}`,
+      descricao: c.titulo,
+      conteudo: c.id,
+    })
+    notificar(novoStatus === 'postado' ? `✅ “${c.titulo}” marcado como postado` : `Movido para ${statusNome(novoStatus)}`)
+  }
+
+  async function aoSalvar(salvo, antes) {
+    let acao = 'criou'
+    if (antes?.id) acao = antes.status !== salvo.status ? (salvo.status === 'postado' ? 'postou' : `moveu para ${statusNome(salvo.status)}`) : 'editou'
+    await api.logAtividade({ acao, descricao: salvo.titulo, conteudo: salvo.id })
+    notificar('Salvo')
+    carregar()
+  }
+
+  async function excluir(c) {
+    await api.deleteConteudo(c.id)
+    await api.logAtividade({ acao: 'excluiu', descricao: c.titulo, conteudo: null })
+    setModal({ aberto: false, conteudo: null, padrao: {} })
+    carregar()
+  }
+
+  const abrir = (c) => setModal({ aberto: true, conteudo: c, padrao: {} })
+  const novo = (padrao = {}) => setModal({ aberto: true, conteudo: null, padrao })
+
+  return (
+    <div className="flex h-full flex-col">
+      {/* Topo */}
+      <header className="bg-ink-950 text-white">
+        <div className="flex items-center gap-4 px-4 py-3 sm:px-6">
+          <h1 className="text-lg font-black tracking-tight">
+            TURBINE <span className="text-turbo-500">HUB</span>
+          </h1>
+          <nav className="scroll-x flex flex-1 gap-1 overflow-x-auto">
+            {MODULOS.map((m) => (
+              <span
+                key={m.id}
+                title={m.pronto ? '' : 'Em breve'}
+                className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${m.pronto ? 'bg-white/10 font-semibold' : 'text-slate-500'}`}
+              >
+                {m.nome}
+              </span>
+            ))}
+          </nav>
+          <button onClick={() => setFeedAberto((v) => !v)} className="rounded-lg px-2 py-1 text-sm text-slate-300 hover:bg-white/10 xl:hidden" title="Atividade">
+            🔔
+          </button>
+          <button onClick={onSair} className="flex items-center gap-2 text-sm text-slate-300 hover:text-white" title="Sair">
+            <Avatar usuario={sessao} size="md" />
+            <span className="hidden sm:inline">Sair</span>
+          </button>
+        </div>
+        {api.modo === 'demo' && (
+          <div className="flex items-center justify-between bg-turbo-500 px-4 py-1 text-xs font-medium sm:px-6">
+            <span>Modo demonstração — os dados ficam só neste navegador.</span>
+            <button onClick={async () => { await api.resetDemo(); location.reload() }} className="underline">Restaurar exemplo</button>
+          </div>
+        )}
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <main className="flex min-w-0 flex-1 flex-col">
+          {/* Cabeçalho do módulo */}
+          <div className="space-y-3 px-4 pb-3 pt-4 sm:px-6">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-bold">Conteúdos</h2>
+                <p className="text-sm text-slate-500">
+                  <b className="text-turbo-600">{resumo.hoje}</b> para hoje · <b className={resumo.atrasados ? 'text-red-600' : ''}>{resumo.atrasados}</b> atrasados ·{' '}
+                  <b>{resumo.meus}</b> comigo
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="flex rounded-lg bg-white p-0.5 shadow-sm">
+                  {[['kanban', 'Kanban'], ['calendario', 'Calendário'], ['lista', 'Lista']].map(([id, nome]) => (
+                    <button key={id} onClick={() => setVisao(id)} className={`rounded-md px-3 py-1.5 text-sm ${visao === id ? 'bg-ink-900 text-white' : 'text-slate-600'}`}>
+                      {nome}
+                    </button>
+                  ))}
+                </div>
+                <button onClick={() => novo()} className="rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600">
+                  + Novo
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <input
+                value={filtros.busca}
+                onChange={(e) => setFiltros((f) => ({ ...f, busca: e.target.value }))}
+                placeholder="Buscar…"
+                className="w-36 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-turbo-500 sm:w-48"
+              />
+              <select value={filtros.cliente} onChange={(e) => setFiltros((f) => ({ ...f, cliente: e.target.value }))} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm">
+                <option value="">Todos os clientes</option>
+                {dados.clientes.map((c) => <option key={c.id} value={c.id}>{c.empresa}</option>)}
+              </select>
+              <select value={filtros.responsavel} onChange={(e) => setFiltros((f) => ({ ...f, responsavel: e.target.value }))} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm">
+                <option value="">Toda a equipe</option>
+                {dados.usuarios.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
+              </select>
+              <button
+                onClick={() => setFiltros((f) => ({ ...f, meus: !f.meus }))}
+                className={`rounded-lg border px-3 py-1.5 text-sm ${filtros.meus ? 'border-turbo-500 bg-turbo-50 font-medium text-turbo-600' : 'border-slate-300 bg-white text-slate-600'}`}
+              >
+                Só os meus
+              </button>
+            </div>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {visao === 'kanban' && <Kanban conteudos={filtrados} mapas={mapas} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
+            {visao === 'calendario' && <Calendario conteudos={filtrados} mapas={mapas} onOpen={abrir} onNovoData={(data_publicacao) => novo({ data_publicacao })} />}
+            {visao === 'lista' && <Lista conteudos={filtrados} mapas={mapas} onOpen={abrir} />}
+          </div>
+        </main>
+
+        {/* Feed de atividade */}
+        <aside
+          className={`${feedAberto ? 'fixed inset-y-0 right-0 z-40 shadow-2xl' : 'hidden'} w-80 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-4 xl:static xl:block xl:shadow-none`}
+        >
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-sm font-semibold">Atividade da equipe</h3>
+            <button onClick={() => setFeedAberto(false)} className="text-slate-400 xl:hidden">✕</button>
+          </div>
+          <Atividade
+            itens={dados.atividades}
+            mapas={mapas}
+            onOpenId={(id) => {
+              const c = dados.conteudos.find((x) => x.id === id)
+              if (c) abrir(c)
+            }}
+          />
+          <div className="mt-6 rounded-xl bg-slate-50 p-3 text-xs text-slate-500">
+            <p className="mb-1 font-semibold text-slate-700">Etapas</p>
+            {STATUS.map((s) => (
+              <p key={s.id} className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${s.cor}`} /> {s.nome}</p>
+            ))}
+          </div>
+        </aside>
+      </div>
+
+      <ConteudoModal
+        aberto={modal.aberto}
+        conteudo={modal.conteudo}
+        padrao={modal.padrao}
+        usuarios={dados.usuarios}
+        clientes={dados.clientes}
+        sessao={sessao}
+        mapas={mapas}
+        onClose={() => setModal({ aberto: false, conteudo: null, padrao: {} })}
+        onSalvo={aoSalvar}
+        onExcluir={excluir}
+      />
+
+      {aviso && (
+        <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink-900 px-4 py-2 text-sm text-white shadow-lg">{aviso}</div>
+      )}
+    </div>
+  )
+}

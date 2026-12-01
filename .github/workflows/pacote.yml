@@ -1,0 +1,55 @@
+name: Pacote pronto para rodar
+
+# Gera zips "baixar e rodar" (Windows, macOS, Linux) com PocketBase + app já montado.
+# Rode manualmente em Actions > "Pacote pronto para rodar" > Run workflow.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  PB_VERSION: 0.40.6
+
+jobs:
+  pacote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build do front-end
+        working-directory: frontend
+        run: |
+          npm ci
+          VITE_PB_URL=/ npm run build
+      - name: Montar pacotes
+        run: |
+          mkdir -p out
+          for alvo in windows_amd64 darwin_arm64 darwin_amd64 linux_amd64; do
+            d="turbine-hub-$alvo"
+            mkdir -p "$d"
+            wget -q "https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}/pocketbase_${PB_VERSION}_${alvo}.zip" -O pb.zip
+            unzip -q pb.zip -d "$d" && rm pb.zip
+            rm -f "$d/CHANGELOG.md"
+            cp -r backend/pb_migrations "$d/pb_migrations"
+            cp -r frontend/dist "$d/pb_public"
+            if [ "$alvo" = "windows_amd64" ]; then cp scripts/iniciar.bat "$d/"; else cp scripts/iniciar.sh "$d/"; chmod +x "$d/iniciar.sh" "$d/pocketbase"; fi
+            cp docs/LEIA-ME-pacote.txt "$d/LEIA-ME.txt"
+            (cd "$d" && zip -qr "../out/$d.zip" .)
+          done
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: turbine-hub-pacotes
+          path: out/*.zip
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then TAG="build-$(date +%Y%m%d-%H%M)"; fi
+          gh release create "$TAG" out/*.zip --title "Turbine Hub $TAG" --notes "Baixe o zip do seu sistema, extraia e rode o iniciar. Veja LEIA-ME.txt." --target "${GITHUB_SHA}"

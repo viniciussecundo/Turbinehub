@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-demo/
+.env
+.env.local
+pb_data/
+backend/pb_data/
+backend/pocketbase
+backend/pocketbase.exe
+backend/pb_public/
+*.zip
+.DS_Store

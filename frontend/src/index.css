@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+/* Cores da marca — troque aqui para ajustar o visual do app inteiro */
+@theme {
+  --color-turbo-50: #fff4ed;
+  --color-turbo-100: #ffe6d4;
+  --color-turbo-400: #ff8a3d;
+  --color-turbo-500: #ff6b1a;
+  --color-turbo-600: #e85a0c;
+  --color-ink-950: #0b1020;
+  --color-ink-900: #121a33;
+  --color-ink-800: #1c2647;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+html, body, #root { height: 100%; }
+body { @apply bg-slate-100 text-slate-900 antialiased; }
+.scroll-x { scrollbar-width: thin; }
