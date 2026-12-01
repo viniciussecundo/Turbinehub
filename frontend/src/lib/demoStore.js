@@ -203,6 +203,19 @@ export const demoStore = {
     if (db.sessao === id) db.sessao = null
     persist()
   },
+  fotoUrl(p) {
+    return p?.foto || ''
+  },
+  async salvarFoto(id, arquivo, auth = {}) {
+    const r = db.usuarios.find((u) => u.id === id)
+    if (!r) throw new Error('Perfil não encontrado.')
+    const ok = me() === id || r.codigo === String(auth.codigo_atual || '') || autorizado(auth.autorizacao)
+    if (!ok) throw new Error('Só a própria pessoa (com o código) ou um CEO troca a foto.')
+    if (arquivo && arquivo.size > 3 * 1024 * 1024) throw new Error('Arquivo maior que 3 MB.')
+    r.foto = arquivo ? await paraDataURL(arquivo) : ''
+    persist()
+    return publico(r)
+  },
   async atualizarPerfil() {
     return this.getPerfil()
   },

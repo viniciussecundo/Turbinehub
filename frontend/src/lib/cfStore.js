@@ -77,6 +77,23 @@ export const cfStore = {
     await req('/perfis/sair', { metodo: 'POST' }).catch(() => {})
   },
 
+  // ---- Foto do perfil
+  fotoUrl(p) {
+    return p?.foto ? `/api/perfis/${p.id}/foto?v=${encodeURIComponent(p.foto.split('/').pop())}` : ''
+  },
+  // auth: { codigo_atual } ou { autorizacao: { perfil, codigo } } (dentro do Hub, a sessão basta)
+  salvarFoto(id, arquivo, auth = {}) {
+    const fd = new FormData()
+    if (arquivo) fd.append('foto', arquivo)
+    else fd.append('remover', 'true')
+    if (auth.codigo_atual) fd.append('codigo_atual', auth.codigo_atual)
+    if (auth.autorizacao?.perfil) {
+      fd.append('autorizacao_perfil', auth.autorizacao.perfil)
+      fd.append('autorizacao_codigo', auth.autorizacao.codigo || '')
+    }
+    return req(`/perfis/${id}/foto`, { metodo: 'POST', corpo: fd })
+  },
+
   // ---- Tags (só CEOs alteram; o servidor confere)
   listTags: () => req('/tags'),
   saveTag: (dados, id) => req(`/tags${id ? '/' + id : ''}`, { metodo: id ? 'PATCH' : 'POST', corpo: dados }),

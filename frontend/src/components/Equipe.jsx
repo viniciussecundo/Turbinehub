@@ -125,7 +125,7 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
             {usuarios.map((u) => (
               <button
                 key={u.id}
-                disabled={!souCEO}
+                disabled={!souCEO && u.id !== sessao.id}
                 onClick={() => setModalMembro(u)}
                 className="flex w-full items-start gap-3 border-b border-slate-100 px-4 py-3 text-left last:border-0 enabled:hover:bg-slate-50"
               >
@@ -141,7 +141,7 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
                   </div>
                   <div className="mt-1.5"><Areas lista={areasDe(u, tags)} /></div>
                 </div>
-                {souCEO && <span className="text-xs text-slate-400">editar</span>}
+                {(souCEO || u.id === sessao.id) && <span className="text-xs text-slate-400">{souCEO ? 'editar' : 'sua foto'}</span>}
               </button>
             ))}
           </div>
@@ -160,6 +160,7 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
         tratar={tratar}
       />
       <MembroModal
+        souCEO={souCEO}
         membro={modalMembro}
         tags={tags}
         totalCEOs={ceos.length}
@@ -286,7 +287,53 @@ function TagModal({ tag, onClose, onSalvo, tratar }) {
   )
 }
 
-function MembroModal({ membro, tags, totalCEOs, onClose, onSalvo, tratar }) {
+// Foto do perfil: envia na hora (a sessão autoriza a própria pessoa ou um CEO)
+function FotoPerfil({ membro, onSalvo, tratar }) {
+  const [enviando, setEnviando] = useState(false)
+  const [erro, setErro] = useState('')
+  async function enviar(arquivo) {
+    setErro('')
+    if (arquivo && arquivo.size > 3 * 1024 * 1024) return setErro('A foto passa de 3 MB.')
+    setEnviando(true)
+    try {
+      await api.salvarFoto(membro.id, arquivo).catch(tratar)
+      onSalvo(arquivo ? 'Foto atualizada' : 'Foto removida')
+    } catch (err) {
+      setErro(err.message)
+    } finally {
+      setEnviando(false)
+    }
+  }
+  return (
+    <div className="flex items-center gap-4 rounded-xl border border-slate-200 p-3">
+      {membro.foto ? (
+        <img src={api.fotoUrl(membro)} alt="" className="h-16 w-16 rounded-xl object-cover" style={{ background: membro.cor }} />
+      ) : (
+        <span className="flex h-16 w-16 items-center justify-center rounded-xl text-xl font-black text-white" style={{ background: membro.cor }}>
+          {membro.nome.slice(0, 2).toUpperCase()}
+        </span>
+      )}
+      <div className="flex-1 space-y-1">
+        <p className="text-sm font-semibold">Foto do perfil</p>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <label className={`cursor-pointer rounded-lg bg-ink-900 px-3 py-1.5 font-medium text-white ${enviando ? 'opacity-50' : ''}`}>
+            {enviando ? 'Enviando…' : membro.foto ? 'Trocar foto' : 'Escolher foto'}
+            <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" disabled={enviando} onChange={(e) => e.target.files?.[0] && enviar(e.target.files[0])} />
+          </label>
+          {membro.foto && (
+            <button type="button" onClick={() => enviar(null)} className="text-slate-500 underline">
+              Remover
+            </button>
+          )}
+        </div>
+        <p className="text-xs text-slate-400">JPG, PNG ou GIF até 3 MB. Fica melhor quadrada.</p>
+        {erro && <p className="text-xs text-red-600">{erro}</p>}
+      </div>
+    </div>
+  )
+}
+
+function MembroModal({ membro, tags, totalCEOs, onClose, onSalvo, tratar, souCEO = true }) {
   const [f, setF] = useState({ ceo: false, tags: [] })
   const [erro, setErro] = useState('')
 
@@ -313,7 +360,11 @@ function MembroModal({ membro, tags, totalCEOs, onClose, onSalvo, tratar }) {
   }
 
   return (
-    <Modal aberto onClose={onClose} titulo={`Tags de ${membro.nome}`} largura="max-w-md">
+    <Modal aberto onClose={onClose} titulo={souCEO ? `Perfil de ${membro.nome}` : 'Sua foto'} largura="max-w-md">
+      <div className="px-5 pt-5">
+        <FotoPerfil membro={membro} onSalvo={onSalvo} tratar={tratar} />
+      </div>
+      {souCEO && (
       <form onSubmit={salvar} className="space-y-4 p-5">
         <label
           className={`flex items-center justify-between rounded-xl border p-3 ${f.ceo ? 'border-amber-400 bg-amber-50' : 'border-slate-200'} ${!vagaLivre ? 'opacity-60' : 'cursor-pointer'}`}
@@ -368,6 +419,8 @@ function MembroModal({ membro, tags, totalCEOs, onClose, onSalvo, tratar }) {
           </button>
         </div>
       </form>
+      )}
+      {!souCEO && <div className="h-5" />}
     </Modal>
   )
 }

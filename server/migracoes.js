@@ -152,4 +152,11 @@ export const MIGRACOES = [
       `UPDATE tags SET permissoes = json_insert(permissoes, '$[#]', 'agenda') WHERE id = 'todos' AND permissoes NOT LIKE '%"agenda"%'`,
     ],
   },
+  {
+    id: '0003_foto_perfil',
+    sql: [
+      // Foto do perfil (chave do arquivo no R2; vazio = mostra as iniciais)
+      `ALTER TABLE perfis ADD COLUMN foto TEXT NOT NULL DEFAULT ''`,
+    ],
+  },
 ]

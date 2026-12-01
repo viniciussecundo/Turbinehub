@@ -122,7 +122,7 @@ app.get('/conta', (c) => c.json({ email: c.get('conta') }))
 // ---------------------------------------------------------------------------
 // Perfis, CEO e tags
 // ---------------------------------------------------------------------------
-const publico = (p) => ({ id: p.id, nome: p.nome, cor: p.cor, ceo: Boolean(p.ceo), tags: json(p.tags) })
+const publico = (p) => ({ id: p.id, nome: p.nome, cor: p.cor, ceo: Boolean(p.ceo), tags: json(p.tags), foto: p.foto || '' })
 
 async function listarTags(db) {
   const { results } = await db.prepare('SELECT * FROM tags ORDER BY ordem, created').all()
@@ -267,6 +267,36 @@ app.patch('/perfis/:id', async (c) => {
   return c.json({ ...publico(p), permissoes: await permissoesDe(db, p) })
 })
 
+// Foto do perfil: a própria pessoa (sessão ou código atual) ou um CEO
+app.post('/perfis/:id/foto', async (c) => {
+  const db = c.env.DB
+  const body = await lerCorpo(c)
+  const p = await acharPerfil(db, c.req.param('id'))
+  if (!p) throw erro(404, 'Perfil não encontrado.')
+  const sessao = await perfilDaSessao(c)
+  const autorizacao = body.autorizacao_perfil ? { autorizacao: { perfil: body.autorizacao_perfil, codigo: body.autorizacao_codigo } } : body
+  const pode =
+    sessao?.id === p.id ||
+    (await confereCodigo(c.env.SESSION_SECRET, String(body.codigo_atual || ''), p.codigo_hash)) ||
+    (await ceoAutorizou(c, autorizacao))
+  if (!pode) throw erro(403, 'Só a própria pessoa (com o código) ou um CEO troca a foto.')
+  const antiga = p.foto
+  if (String(body.remover || '') === 'true') p.foto = ''
+  else {
+    const key = await salvarArquivo(c.env.ARQUIVOS, 'perfis', p.id, body.foto, { tipos: MIME_IMAGEM, maxMB: 3 })
+    if (!key) throw erro(400, 'Escolha uma imagem (JPG, PNG, WEBP ou GIF).')
+    p.foto = key
+  }
+  await db.batch([db.prepare('UPDATE perfis SET foto = ?, updated = ? WHERE id = ?').bind(p.foto, agora(), p.id), bumpVersao(db)])
+  if (antiga && antiga !== p.foto) await c.env.ARQUIVOS?.delete(antiga)
+  return c.json({ ...publico(p), permissoes: await permissoesDe(db, p) })
+})
+
+app.get('/perfis/:id/foto', async (c) => {
+  const p = await acharPerfil(c.env.DB, c.req.param('id'))
+  return servirArquivo(c.env.ARQUIVOS, p?.foto)
+})
+
 app.delete('/perfis/:id', async (c) => {
   const db = c.env.DB
   const body = await lerCorpo(c)
@@ -280,6 +310,7 @@ app.delete('/perfis/:id', async (c) => {
     db.prepare("UPDATE clientes SET responsavel = '' WHERE responsavel = ?").bind(p.id),
     bumpVersao(db),
   ])
+  if (p.foto) await c.env.ARQUIVOS?.delete(p.foto)
   return c.body(null, 204)
 })
 
