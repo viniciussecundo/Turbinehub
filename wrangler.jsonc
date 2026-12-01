@@ -1,0 +1,19 @@
+// Turbine Hub — configuração do Cloudflare Workers (site + API no mesmo projeto)
+// O banco (D1) e os arquivos (R2) são ligados pelo NOME; o wrangler acha os já criados no painel.
+// Variáveis/segredos (SESSION_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TURBINE_EMAILS)
+// ficam no painel: Workers & Pages > turbinehub > Settings > Variables and Secrets.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "turbinehub",
+  "main": "server/worker.js",
+  "compatibility_date": "2025-06-01",
+  "keep_vars": true,
+  "assets": {
+    "directory": "frontend/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "turbinehub" }],
+  "r2_buckets": [{ "binding": "ARQUIVOS", "bucket_name": "turbinehub" }],
+  "observability": { "enabled": true }
+}

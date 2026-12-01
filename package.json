@@ -4,8 +4,9 @@
   "type": "module",
   "scripts": {
     "build": "npm --prefix frontend ci && npm --prefix frontend run build",
-    "dev": "wrangler pages dev frontend/dist --d1 DB=turbinehub --r2 ARQUIVOS=turbinehub --binding SESSION_SECRET=dev-segredo-local-123456 TURBINE_EMAILS=agencia@teste.local DEV_LOGIN=1 --port 8788",
-    "test": "node tests/integracao.mjs"
+    "dev": "wrangler dev --port 8788 --ip 127.0.0.1 --var SESSION_SECRET:dev-segredo-local-123456 --var TURBINE_EMAILS:agencia@teste.local --var DEV_LOGIN:1",
+    "test": "node tests/integracao.mjs",
+    "deploy": "wrangler deploy"
   },
   "dependencies": {
     "hono": "^4.7.0"

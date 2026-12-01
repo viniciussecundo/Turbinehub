@@ -1,6 +1,6 @@
 # Turbine Hub
 
-App interno de organização da Turbine Tech. Roda **100% grátis no Cloudflare**: site no **Pages**, API em **Pages Functions** (Hono), banco no **D1** e arquivos no **R2**. Front-end próprio em React + Tailwind.
+App interno de organização da Turbine Tech. Roda **100% grátis no Cloudflare**: um único **Worker** serve o site (static assets) e a API (Hono), com banco no **D1** e arquivos no **R2**. Front-end próprio em React + Tailwind.
 
 **Colocar no ar:** [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md), um passo a passo só pelo navegador.
 
@@ -33,6 +33,7 @@ Requer Node.js 22+.
 npm install                 # raiz: API (hono) + wrangler
 npm run build               # monta o site em frontend/dist
 npm run dev                 # site + API em http://127.0.0.1:8788 (D1/R2 simulados em .wrangler/)
+npm run deploy              # publica (o Cloudflare já faz isso sozinho a cada push na main)
 npm test                    # teste de integração (rode com o banco vazio: apague .wrangler/state antes)
 ```
 
@@ -42,7 +43,8 @@ npm test                    # teste de integração (rode com o banco vazio: apa
 
 ## Estrutura
 ```
-functions/api/[[rota]].js   entrada do Cloudflare Pages (/api/*)
+wrangler.jsonc              configuração do Worker (site, /api/*, ligações D1 e R2 pelo nome)
+server/worker.js            entrada do Worker
 server/app.js               rotas da API (login, perfis, tags, conteúdos, clientes, financeiro, backup)
 server/lib.js               sessões, hash de códigos, validação, arquivos no R2
 server/migracoes.js         estrutura do banco D1 (roda sozinha no primeiro acesso)
@@ -59,4 +61,4 @@ docs/CLOUDFLARE.md          como publicar
 
 ## Fluxo de trabalho
 1. Crie uma branch e abra um Pull Request. O CI builda o site e testa a API num Cloudflare local.
-2. CI verde → merge na `main` → o Cloudflare Pages publica sozinho.
+2. CI verde → merge na `main` → o Cloudflare (Workers Builds) publica sozinho.

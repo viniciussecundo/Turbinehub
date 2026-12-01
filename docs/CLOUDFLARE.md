@@ -3,7 +3,7 @@
 Tudo pelo navegador, sem terminal. Leva uns 30 minutos.
 Os nomes dos botões podem mudar um pouco: se não achar, mande um print.
 
-**Ao final você terá:** o Hub em `https://turbinehub.pages.dev` (ou parecido), com login pela conta Google da agência.
+**Ao final você terá:** o Hub em `https://turbinehub.SUA-CONTA.workers.dev`, com login pela conta Google da agência.
 
 ---
 
@@ -22,29 +22,19 @@ Entre em **dash.cloudflare.com**.
 
 ---
 
-## Parte 2 — Publicar o site (Cloudflare Pages)
+## Parte 2 — Publicar o site (Cloudflare Workers)
 
 1. Menu da esquerda: **Workers & Pages → Create**.
-2. Escolha a aba **Pages** → **Import an existing Git repository** (Conectar ao Git).
+2. **Import a repository** (Importar um repositório / "Import an existing Git repository").
 3. Conecte o **GitHub** e escolha o repositório **Turbinehub**.
-4. Configuração do build:
-   - **Production branch:** `main`
-   - **Framework preset:** None
+4. Configuração:
+   - **Project name:** `turbinehub` (tem que ser exatamente esse)
    - **Build command:** `npm run build`
-   - **Build output directory:** `frontend/dist`
-   - Em **Environment variables**, adicione `NODE_VERSION` = `22`
-5. **Save and Deploy**. Espere terminar (uns 2 minutos).
-6. Anote o endereço que aparecer, ex.: `https://turbinehub.pages.dev`.
+   - **Deploy command:** `npx wrangler deploy`
+5. **Deploy**. Espere uns 2–3 minutos.
+6. Anote o endereço que aparecer, ex.: `https://turbinehub.SUA-CONTA.workers.dev`.
 
-### 2.1 Ligar o banco e os arquivos ao site
-No projeto recém-criado: **Settings → Bindings → Add**:
-
-| Tipo | Variable name | Escolha |
-|---|---|---|
-| **D1 database** | `DB` | `turbinehub` |
-| **R2 bucket** | `ARQUIVOS` | `turbinehub` |
-
-Os nomes `DB` e `ARQUIVOS` precisam ser exatamente assim (maiúsculas).
+O banco (`turbinehub`) e os arquivos (`turbinehub`) da Parte 1 são ligados **sozinhos pelo nome** (arquivo `wrangler.jsonc`). Não precisa configurar nada.
 
 ---
 
@@ -60,7 +50,7 @@ Entre em **console.cloud.google.com** com a conta Google da agência.
 3. Menu: **APIs e serviços → Credenciais → Criar credenciais → ID do cliente OAuth**.
    - Tipo: **Aplicativo da Web**.
    - **URIs de redirecionamento autorizados** → adicionar:
-     `https://SEU-ENDERECO.pages.dev/api/auth/callback`
+     `https://SEU-ENDERECO.workers.dev/api/auth/callback`
      (troque pelo endereço da Parte 2, passo 6)
    - **Criar**. Vai aparecer o **ID do cliente** e a **Chave secreta**. Deixe essa janela aberta.
 
@@ -70,7 +60,7 @@ Entre em **console.cloud.google.com** com a conta Google da agência.
 
 ## Parte 4 — Variáveis do site (Cloudflare)
 
-Volte ao projeto no Cloudflare: **Settings → Variables and Secrets → Add**.
+Volte ao projeto no Cloudflare: **Workers & Pages → turbinehub → Settings → Variables and Secrets → Add**.
 Adicione as 4 abaixo (escolha o tipo **Secret** nas que estão marcadas):
 
 | Nome | Valor | Tipo |
@@ -80,13 +70,12 @@ Adicione as 4 abaixo (escolha o tipo **Secret** nas que estão marcadas):
 | `GOOGLE_CLIENT_SECRET` | a chave secreta (Parte 3) | **Secret** |
 | `SESSION_SECRET` | uma senha longa inventada na hora, **40+ letras e números** (não precisa decorar) | **Secret** |
 
-Depois: aba **Deployments** → no último deploy, **⋯ → Retry deployment**.
-(As variáveis e as ligações só valem a partir de um novo deploy.)
+Ao salvar cada uma, o Cloudflare já publica de novo sozinho (se perguntar, confirme **Deploy**).
 
 ---
 
 ## Parte 5 — Primeiro acesso
-1. Abra `https://SEU-ENDERECO.pages.dev`.
+1. Abra `https://SEU-ENDERECO.workers.dev`.
 2. **Entrar com a conta Google da Turbine**.
 3. Crie o primeiro perfil: ele vira **👑 CEO** automaticamente.
 4. Crie os perfis dos outros sócios (com o seu código de CEO) e marque **CEO** neles em **Equipe**.
@@ -105,15 +94,16 @@ Tudo que entra na branch `main` do GitHub vai para o ar sozinho em ~2 minutos.
 - As artes e comprovantes ficam no R2 e não entram nesse arquivo; as artes finais já ficam no Drive de vocês.
 
 ## Limites do plano grátis (sobra muito para 4–10 pessoas)
-- 100 mil acessos à API por dia (o app usa algumas centenas por pessoa por dia).
+- 100 mil acessos ao Worker por dia (o app usa algumas centenas por pessoa por dia).
 - Banco: 5 GB. Arquivos: 10 GB.
 
 ## Deu erro?
 | Mensagem | O que fazer |
 |---|---|
-| "O login com Google ainda não foi configurado" | Falta `GOOGLE_CLIENT_ID` (Parte 4) ou o *Retry deployment* |
+| "O login com Google ainda não foi configurado" | Falta `GOOGLE_CLIENT_ID` (Parte 4) |
 | "Este e-mail não tem acesso" | O e-mail não está em `TURBINE_EMAILS`, ou não é usuário de teste no Google (Parte 3) |
-| Página do Google com `redirect_uri_mismatch` | O endereço da Parte 3 não é exatamente `https://…pages.dev/api/auth/callback` |
-| "Banco D1 não está ligado" | Falta o binding `DB` (Parte 2.1) + *Retry deployment* |
+| Página do Google com `redirect_uri_mismatch` | O endereço da Parte 3 não é exatamente `https://…workers.dev/api/auth/callback` |
+| "Banco D1 não está ligado" | O banco não se chama exatamente `turbinehub` (Parte 1) |
 | "SESSION_SECRET não configurado" | Falta a variável `SESSION_SECRET` (mínimo 16 caracteres) |
-| "Armazenamento de arquivos não está ligado" | Falta o binding `ARQUIVOS` (Parte 2.1) + *Retry deployment* |
+| "Armazenamento de arquivos não está ligado" | O bucket R2 não se chama exatamente `turbinehub` (Parte 1) |
+| A publicação falhou no Cloudflare | Mande um print do log da aba **Deployments / Builds** |
