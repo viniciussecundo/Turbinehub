@@ -7,7 +7,9 @@
 //   GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET  -> liga o login com Google
 //   TURBINE_EMAILS                           -> e-mails Google autorizados (separados por vírgula)
 // ---------------------------------------------------------------------------
-onServe((e) => {
+onBootstrap((e) => {
+  e.next() // espera o app (banco) ficar pronto
+
   const users = e.app.findCollectionByNameOrId('users')
   const id = $os.getenv('GOOGLE_CLIENT_ID')
   const secret = $os.getenv('GOOGLE_CLIENT_SECRET')
@@ -34,7 +36,6 @@ onServe((e) => {
       console.log('[turbine] conta autorizada: ' + email)
     }
   }
-  e.next()
 })
 
 // ---------------------------------------------------------------------------
