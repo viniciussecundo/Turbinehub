@@ -14,6 +14,7 @@ export const AREAS = {
   conteudos: { nome: 'Conteúdos', desc: 'Kanban, calendário e lista de posts' },
   clientes: { nome: 'Clientes', desc: 'Fichas, contatos e pastas do Drive' },
   financeiro: { nome: 'Financeiro', desc: 'Cobranças, comprovantes, recibos e despesas' },
+  agenda: { nome: 'Agenda', desc: 'Compromissos da equipe e datas do varejo' },
 }
 export const MAX_CEOS = 3
 export const COR_CEO = '#f5b301'

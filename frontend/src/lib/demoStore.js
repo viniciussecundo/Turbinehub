@@ -1,7 +1,7 @@
 // Modo demo: guarda tudo no navegador (localStorage). Mesma interface do pbStore.
 import { hojeISO } from './constants'
 
-const KEY = 'turbine-hub-demo-v4'
+const KEY = 'turbine-hub-demo-v5'
 const listeners = new Set()
 const uid = () => Math.random().toString(36).slice(2, 10)
 const agora = () => new Date().toISOString()
@@ -21,7 +21,7 @@ function seed() {
     { id: 'u4', nome: 'Sócio 3', cor: '#22c55e', ceo: true, tags: ['t4'], codigo: '1234' },
   ]
   const tags = [
-    { id: 't1', nome: 'todos', cor: '#64748b', permissoes: ['conteudos'], base: true, ordem: 0 },
+    { id: 't1', nome: 'todos', cor: '#64748b', permissoes: ['conteudos', 'agenda'], base: true, ordem: 0 },
     { id: 't2', nome: 'Design', cor: '#a855f7', permissoes: ['conteudos', 'clientes'], base: false, ordem: 1 },
     { id: 't3', nome: 'Social media', cor: '#0ea5e9', permissoes: ['conteudos', 'clientes'], base: false, ordem: 2 },
     { id: 't4', nome: 'Tráfego pago', cor: '#22c55e', permissoes: ['conteudos', 'clientes'], base: false, ordem: 3 },
@@ -69,7 +69,12 @@ function seed() {
   const comentarios = [
     { id: uid(), conteudo: conteudos[1].id, autor: 'u1', texto: 'Conferir os preços do hortifruti antes de liberar.', created: new Date(Date.now() - 30 * 60e3).toISOString() },
   ]
-  return { usuarios, tags, clientes, conteudos, atividades, comentarios, cobrancas, recibos, conta: null, sessao: null }
+  const eventos = [
+    { id: uid(), titulo: 'Reunião de pauta – Mercado Padrão', tipo: 'reuniao', data: somaDias(1), hora: '10:00', cliente: 'c1', responsavel: 'u1', descricao: 'Fechar o calendário do mês', link: '' },
+    { id: uid(), titulo: 'Entrega do encarte quinzenal', tipo: 'entrega', data: somaDias(3), hora: '', cliente: 'c1', responsavel: 'u3', descricao: '', link: '' },
+    { id: uid(), titulo: 'Gravação de Reels no Super Pac', tipo: 'gravacao', data: somaDias(5), hora: '14:30', cliente: 'c2', responsavel: 'u2', descricao: '', link: '' },
+  ]
+  return { usuarios, tags, clientes, conteudos, atividades, comentarios, cobrancas, recibos, eventos, conta: null, sessao: null }
 }
 
 let db = (() => {
@@ -88,7 +93,7 @@ function persist() {
 }
 
 const me = () => db.sessao
-const AREAS = ['conteudos', 'clientes', 'financeiro']
+const AREAS = ['conteudos', 'clientes', 'financeiro', 'agenda']
 const MAX_CEOS = 3
 const ceo = (p) => Boolean(p?.ceo)
 const permissoes = (p) => {
@@ -245,11 +250,32 @@ export const demoStore = {
       perfil,
       usuarios: await this.listPerfis(),
       tags: await this.listTags(),
-      clientes: tem('clientes') ? await this.listClientes() : tem('conteudos') ? (await this.listClientes()).map(({ id, empresa, cor, status }) => ({ id, empresa, cor, status })) : [],
+      clientes: tem('clientes') ? await this.listClientes() : tem('conteudos') || tem('agenda') || tem('financeiro') ? (await this.listClientes()).map(({ id, empresa, cor, status }) => ({ id, empresa, cor, status })) : [],
       conteudos: tem('conteudos') ? db.conteudos : [],
       atividades: tem('conteudos') ? await this.listAtividades(30) : [],
       comentarios: tem('conteudos') ? comentarios : {},
+      eventos: tem('agenda') ? [...(db.eventos || [])].sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora)) : [],
     }
+  },
+  async saveEvento(dados, id) {
+    exigirArea('agenda')
+    if (!dados.titulo?.trim() || !dados.data) throw new Error('Preencha o título e a data.')
+    db.eventos ||= []
+    if (id) {
+      const i = db.eventos.findIndex((e) => e.id === id)
+      db.eventos[i] = { ...db.eventos[i], ...dados }
+      persist()
+      return db.eventos[i]
+    }
+    const rec = { ...dados, id: uid(), autor: me() }
+    db.eventos.push(rec)
+    persist()
+    return rec
+  },
+  async deleteEvento(id) {
+    exigirArea('agenda')
+    db.eventos = db.eventos.filter((e) => e.id !== id)
+    persist()
   },
   async baixarBackup() {
     exigirCEO()

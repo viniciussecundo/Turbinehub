@@ -12,14 +12,15 @@ import { Avatar } from './components/ui'
 import { Clientes } from './components/Clientes'
 import { Financeiro } from './components/Financeiro'
 import { Equipe } from './components/Equipe'
+import { Agenda } from './components/Agenda'
 
 // "area" = precisa de uma tag que libere a área (CEO libera tudo)
 const MODULOS = [
   { id: 'conteudos', nome: 'Conteúdos', pronto: true, area: 'conteudos' },
   { id: 'clientes', nome: 'Clientes', pronto: true, area: 'clientes' },
   { id: 'financeiro', nome: 'Financeiro', pronto: true, area: 'financeiro' },
+  { id: 'agenda', nome: 'Agenda', pronto: true, area: 'agenda' },
   { id: 'equipe', nome: 'Equipe', pronto: true },
-  { id: 'agenda', nome: 'Agenda' },
   { id: 'contratos', nome: 'Contratos' },
 ]
 
@@ -76,7 +77,7 @@ export default function App() {
 }
 
 function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
-  const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], tags: [], atividades: [], comentarios: {} })
+  const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], tags: [], atividades: [], comentarios: {}, eventos: [] })
   const liberados = MODULOS.filter((m) => m.pronto && (!m.area || pode(sessao, m.area)))
   const [escolhido, setModulo] = useState(liberados[0]?.id || 'equipe')
   // se um CEO tirar a tag que liberava a área aberta, volta para a primeira liberada
@@ -89,8 +90,8 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
 
   const carregar = useCallback(async () => {
     try {
-      const { perfil, conteudos, clientes, usuarios, tags, atividades, comentarios } = await api.carregarTudo()
-      setDados({ conteudos, clientes, usuarios, tags, atividades, comentarios })
+      const { perfil, conteudos, clientes, usuarios, tags, atividades, comentarios, eventos = [] } = await api.carregarTudo()
+      setDados({ conteudos, clientes, usuarios, tags, atividades, comentarios, eventos })
       // as tags da pessoa podem ter mudado: atualiza as áreas liberadas
       if (perfil) onPerfilAtualizado(perfil)
     } catch (err) {
@@ -227,6 +228,21 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
 
       {modulo === 'financeiro' && (
         <Financeiro clientes={dados.clientes} mapas={mapas} notificar={notificar} onSessaoExpirada={onTrocarPerfil} />
+      )}
+
+      {modulo === 'agenda' && (
+        <Agenda
+          sessao={sessao}
+          eventos={dados.eventos}
+          conteudos={dados.conteudos}
+          clientes={dados.clientes}
+          usuarios={dados.usuarios}
+          mapas={mapas}
+          notificar={notificar}
+          onAlterado={carregar}
+          onAbrirConteudo={(c) => abrir(c)}
+          onSessaoExpirada={onTrocarPerfil}
+        />
       )}
 
       {modulo === 'equipe' && (
