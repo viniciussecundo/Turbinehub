@@ -1,10 +1,17 @@
 {
   "name": "Turbine Hub",
-  "short_name": "Turbine",
+  "short_name": "Turbine Hub",
+  "description": "Organização interna da Turbine Tech",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0b1020",
   "theme_color": "#0b1020",
   "lang": "pt-BR",
-  "icons": []
+  "icons": [
+    { "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icone-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icone-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
 }

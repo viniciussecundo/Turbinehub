@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { DndContext, DragOverlay, PointerSensor, TouchSensor, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
 import { STATUS } from '../lib/constants'
 import { CardConteudo } from './Card'
+import { useCelular } from './Shell'
 
 function Coluna({ status, children, total, onNovo }) {
   const { setNodeRef, isOver } = useDroppable({ id: status.id })
@@ -28,7 +29,52 @@ function Coluna({ status, children, total, onNovo }) {
   )
 }
 
+// Celular: uma etapa por vez (chips no topo) e botão para avançar o card
+function KanbanCelular({ conteudos, props, onMover }) {
+  const contagem = Object.fromEntries(STATUS.map((s) => [s.id, conteudos.filter((c) => c.status === s.id).length]))
+  const [etapa, setEtapa] = useState(() => STATUS.find((s) => s.id !== 'postado' && contagem[s.id])?.id || 'ideia')
+  const idx = STATUS.findIndex((s) => s.id === etapa)
+  const proxima = STATUS[idx + 1]
+  const itens = conteudos
+    .filter((c) => c.status === etapa)
+    .sort((a, b) => (a.data_publicacao || '9').localeCompare(b.data_publicacao || '9'))
+  return (
+    <div className="pb-28">
+      <div className="scroll-x sticky top-0 z-10 flex gap-2 overflow-x-auto bg-slate-100/95 px-4 py-2 backdrop-blur">
+        {STATUS.map((s) => (
+          <button
+            key={s.id}
+            onClick={() => setEtapa(s.id)}
+            className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium ${etapa === s.id ? 'border-ink-900 bg-ink-900 text-white' : 'border-slate-300 bg-white text-slate-600'}`}
+          >
+            <span className={`h-2 w-2 rounded-full ${s.cor}`} />
+            {s.nome}
+            <span className={`rounded-full px-1.5 text-xs ${etapa === s.id ? 'bg-white/20' : 'bg-slate-100'}`}>{contagem[s.id]}</span>
+          </button>
+        ))}
+      </div>
+      <div className="space-y-3 px-4 pt-2">
+        {itens.length === 0 && <p className="py-12 text-center text-sm text-slate-400">Nada em “{STATUS[idx].nome}”.</p>}
+        {itens.map((c) => (
+          <div key={c.id}>
+            <CardConteudo {...props(c)} semArrastar />
+            {proxima && (
+              <button
+                onClick={() => onMover(c, proxima.id)}
+                className="mt-1 flex w-full items-center justify-end gap-1 px-1 py-1.5 text-sm font-medium text-slate-500 active:text-turbo-600"
+              >
+                Mover para {proxima.nome} <span aria-hidden>›</span>
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo }) {
+  const celular = useCelular()
   const [ativo, setAtivo] = useState(null)
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -42,6 +88,8 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo }) {
     arteUrl: mapas.arteUrl(c),
     onOpen,
   })
+
+  if (celular) return <KanbanCelular conteudos={conteudos} props={props} onMover={onMover} />
 
   return (
     <DndContext

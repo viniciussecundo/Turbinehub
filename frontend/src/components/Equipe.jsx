@@ -45,8 +45,8 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="px-4 pb-3 pt-4 sm:px-6">
-        <h2 className="text-xl font-bold">Equipe e tags</h2>
+      <div className="px-4 pb-3 pt-3 sm:px-6 md:pt-4">
+        <h2 className="hidden text-xl font-bold md:block">Equipe e tags</h2>
         <p className="text-sm text-slate-500">
           As tags liberam áreas do app. <b>CEOs</b> ({ceos.length}/{MAX_CEOS} vagas) veem tudo e distribuem as tags.
           {!souCEO && ' Só CEOs podem editar.'}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { CORES_CLIENTE, STATUS_CLIENTE, dataCurta, hojeISO, linkInsta, linkWhats } from '../lib/constants'
 import { Avatar, Campo, Modal, inputCls } from './ui'
+import { Fab } from './Shell'
 
 const vazio = () => ({
   empresa: '',
@@ -71,15 +72,15 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="space-y-3 px-4 pb-3 pt-4 sm:px-6">
+      <div className="space-y-3 px-4 pb-3 pt-3 sm:px-6 md:pt-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-xl font-bold">Clientes</h2>
+            <h2 className="hidden text-xl font-bold md:block">Clientes</h2>
             <p className="text-sm text-slate-500">
               <b>{contagem('Ativo')}</b> ativos · <b>{contagem('Pausado')}</b> pausados
             </p>
           </div>
-          <button onClick={() => setModal({})} className="rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600">
+          <button onClick={() => setModal({})} className="hidden rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600 md:block">
             + Novo cliente
           </button>
         </div>
@@ -88,11 +89,12 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             placeholder="Buscar cliente, cidade, segmento…"
-            className="w-56 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-turbo-500"
+            type="search"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-turbo-500 sm:w-56 sm:py-1.5 sm:text-sm"
           />
-          <div className="flex rounded-lg bg-white p-0.5 shadow-sm">
+          <div className="flex w-full rounded-lg bg-white p-0.5 shadow-sm sm:w-auto">
             {[...STATUS_CLIENTE, ''].map((s) => (
-              <button key={s || 'todos'} onClick={() => setStatus(s)} className={`rounded-md px-3 py-1.5 text-sm ${status === s ? 'bg-ink-900 text-white' : 'text-slate-600'}`}>
+              <button key={s || 'todos'} onClick={() => setStatus(s)} className={`flex-1 rounded-md px-3 py-2 text-sm sm:flex-none sm:py-1.5 ${status === s ? 'bg-ink-900 text-white' : 'text-slate-600'}`}>
                 {s || 'Todos'}
               </button>
             ))}
@@ -100,7 +102,7 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 sm:px-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28 sm:px-6 md:pb-6">
         {lista.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nenhum cliente aqui.</p>}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {lista.map((c) => {
@@ -146,6 +148,8 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
           })}
         </div>
       </div>
+
+      <Fab rotulo="Novo cliente" onClick={() => setModal({})} />
 
       <ClienteModal
         aberto={modal !== null}
