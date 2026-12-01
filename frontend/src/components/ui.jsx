@@ -51,3 +51,22 @@ export function Campo({ label, children, className = '' }) {
     </label>
   )
 }
+
+// Tag no estilo Discord: bolinha colorida + nome
+export function TagChip({ nome, cor = '#64748b', ceo = false, onRemover, escuro = false }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${
+        escuro ? 'border-white/15 bg-white/5 text-slate-200' : 'border-slate-200 bg-white text-slate-700'
+      } ${ceo ? 'border-amber-400/60' : ''}`}
+    >
+      {ceo ? <span className="text-[11px] leading-none">👑</span> : <span className="h-2 w-2 rounded-full" style={{ background: cor }} />}
+      {ceo ? 'CEO' : nome}
+      {onRemover && (
+        <button type="button" onClick={onRemover} className="-mr-0.5 text-slate-400 hover:text-red-500" aria-label={`Tirar ${nome}`}>
+          ×
+        </button>
+      )}
+    </span>
+  )
+}

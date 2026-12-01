@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from './lib/api'
-import { STATUS, hojeISO, statusNome } from './lib/constants'
+import { STATUS, hojeISO, pode, statusNome } from './lib/constants'
 import { Kanban } from './components/Kanban'
 import { Calendario } from './components/Calendario'
 import { Lista } from './components/Lista'
@@ -9,14 +9,18 @@ import { Atividade } from './components/Atividade'
 import { Login } from './components/Login'
 import { SelecaoPerfil } from './components/Perfis'
 import { Avatar } from './components/ui'
+import { Clientes } from './components/Clientes'
+import { Financeiro } from './components/Financeiro'
+import { Equipe } from './components/Equipe'
 
+// "area" = precisa de uma tag que libere a área (CEO libera tudo)
 const MODULOS = [
-  { id: 'conteudos', nome: 'Conteúdos', pronto: true },
-  { id: 'clientes', nome: 'Clientes' },
-  { id: 'contratos', nome: 'Contratos' },
-  { id: 'financeiro', nome: 'Financeiro' },
+  { id: 'conteudos', nome: 'Conteúdos', pronto: true, area: 'conteudos' },
+  { id: 'clientes', nome: 'Clientes', pronto: true, area: 'clientes' },
+  { id: 'financeiro', nome: 'Financeiro', pronto: true, area: 'financeiro' },
+  { id: 'equipe', nome: 'Equipe', pronto: true },
   { id: 'agenda', nome: 'Agenda' },
-  { id: 'arquivos', nome: 'Arquivos' },
+  { id: 'contratos', nome: 'Contratos' },
 ]
 
 export default function App() {
@@ -58,6 +62,7 @@ export default function App() {
   return (
     <Hub
       sessao={perfil}
+      onPerfilAtualizado={setPerfil}
       onTrocarPerfil={async () => {
         await api.sairPerfil()
         setPerfil(null)
@@ -66,8 +71,12 @@ export default function App() {
   )
 }
 
-function Hub({ sessao, onTrocarPerfil }) {
-  const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], atividades: [], comentarios: {} })
+function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado }) {
+  const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], tags: [], atividades: [], comentarios: {} })
+  const liberados = MODULOS.filter((m) => m.pronto && (!m.area || pode(sessao, m.area)))
+  const [escolhido, setModulo] = useState(liberados[0]?.id || 'equipe')
+  // se um CEO tirar a tag que liberava a área aberta, volta para a primeira liberada
+  const modulo = liberados.some((m) => m.id === escolhido) ? escolhido : liberados[0]?.id || 'equipe'
   const [visao, setVisao] = useState('kanban')
   const [filtros, setFiltros] = useState({ cliente: '', responsavel: '', meus: false, busca: '' })
   const [modal, setModal] = useState({ aberto: false, conteudo: null, padrao: {} })
@@ -75,11 +84,14 @@ function Hub({ sessao, onTrocarPerfil }) {
   const [aviso, setAviso] = useState('')
 
   const carregar = useCallback(async () => {
-    const [conteudos, clientes, usuarios, atividades, comentarios] = await Promise.all([
-      api.listConteudos(), api.listClientes(), api.listUsuarios(), api.listAtividades(30), api.contarComentarios(),
+    const [conteudos, clientes, usuarios, tags, atividades, comentarios] = await Promise.all([
+      api.listConteudos(), api.listClientes(), api.listUsuarios(), api.listTags(), api.listAtividades(30), api.contarComentarios(),
     ])
-    setDados({ conteudos, clientes, usuarios, atividades, comentarios })
-  }, [])
+    setDados({ conteudos, clientes, usuarios, tags, atividades, comentarios })
+    // as tags da pessoa podem ter mudado: relê as áreas liberadas
+    const p = await api.atualizarPerfil()
+    if (p) onPerfilAtualizado(p)
+  }, [onPerfilAtualizado])
 
   useEffect(() => {
     carregar()
@@ -159,17 +171,23 @@ function Hub({ sessao, onTrocarPerfil }) {
             TURBINE <span className="text-turbo-500">HUB</span>
           </h1>
           <nav className="scroll-x flex flex-1 gap-1 overflow-x-auto">
-            {MODULOS.map((m) => (
-              <span
-                key={m.id}
-                title={m.pronto ? '' : 'Em breve'}
-                className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${m.pronto ? 'bg-white/10 font-semibold' : 'text-slate-500'}`}
-              >
-                {m.nome}
-              </span>
-            ))}
+            {MODULOS.filter((m) => !m.pronto || liberados.includes(m)).map((m) =>
+              m.pronto ? (
+                <button
+                  key={m.id}
+                  onClick={() => setModulo(m.id)}
+                  className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${modulo === m.id ? 'bg-white/15 font-semibold text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}
+                >
+                  {m.nome}
+                </button>
+              ) : (
+                <span key={m.id} title="Em breve" className="whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-slate-600">
+                  {m.nome}
+                </span>
+              ),
+            )}
           </nav>
-          <button onClick={() => setFeedAberto((v) => !v)} className="rounded-lg px-2 py-1 text-sm text-slate-300 hover:bg-white/10 xl:hidden" title="Atividade">
+          <button onClick={() => setFeedAberto((v) => !v)} className={`${modulo === 'conteudos' ? '' : 'hidden'} rounded-lg px-2 py-1 text-sm text-slate-300 hover:bg-white/10 xl:hidden`} title="Atividade">
             🔔
           </button>
           <button onClick={onTrocarPerfil} className="flex items-center gap-2 text-sm text-slate-300 hover:text-white" title="Trocar perfil">
@@ -185,6 +203,39 @@ function Hub({ sessao, onTrocarPerfil }) {
         )}
       </header>
 
+      {modulo === 'clientes' && (
+        <Clientes
+          clientes={dados.clientes}
+          conteudos={dados.conteudos}
+          usuarios={dados.usuarios}
+          mapas={mapas}
+          onAlterado={(msg) => {
+            notificar(msg)
+            carregar()
+          }}
+          onVerConteudos={(cliente) => {
+            setFiltros((f) => ({ ...f, cliente }))
+            setModulo('conteudos')
+          }}
+        />
+      )}
+
+      {modulo === 'financeiro' && (
+        <Financeiro clientes={dados.clientes} mapas={mapas} notificar={notificar} onSessaoExpirada={onTrocarPerfil} />
+      )}
+
+      {modulo === 'equipe' && (
+        <Equipe
+          sessao={sessao}
+          usuarios={dados.usuarios}
+          tags={dados.tags}
+          notificar={notificar}
+          onAlterado={carregar}
+          onSessaoExpirada={onTrocarPerfil}
+        />
+      )}
+
+      {modulo === 'conteudos' && (
       <div className="flex min-h-0 flex-1">
         <main className="flex min-w-0 flex-1 flex-col">
           {/* Cabeçalho do módulo */}
@@ -265,6 +316,7 @@ function Hub({ sessao, onTrocarPerfil }) {
           </div>
         </aside>
       </div>
+      )}
 
       <ConteudoModal
         aberto={modal.aberto}
