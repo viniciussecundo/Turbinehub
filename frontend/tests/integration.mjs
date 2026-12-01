@@ -27,7 +27,7 @@ await admin.collection('_superusers').authWithPassword(process.env.ADMIN_EMAIL, 
 ok(admin.authStore.isValid, 'superusuário autenticado')
 
 // --- Estrutura
-for (const nome of ['clientes', 'conteudos', 'comentarios', 'atividades', 'perfis', 'cobrancas', 'recibos']) {
+for (const nome of ['clientes', 'conteudos', 'comentarios', 'atividades', 'perfis', 'cobrancas', 'recibos', 'tags']) {
   ok((await admin.collections.getOne(nome)).name === nome, `coleção "${nome}" existe`)
 }
 const users = await admin.collections.getOne('users')
@@ -51,17 +51,24 @@ ok(conta.authStore.isValid, 'conta Google da agência autenticada')
 ok(await falha(() => conta.collection('perfis').create({ nome: 'Burlando', codigo: '1234' })), 'perfil não pode ser criado direto pela API comum')
 ok(await falha(() => conta.send('/api/turbine/perfis', { method: 'POST', body: { nome: 'Ana', codigo: '12' } })), 'código curto é recusado')
 
-// Primeiro perfil precisa ser de sócio; depois disso, só sócio autoriza novos perfis
-ok((await falha(() => conta.send('/api/turbine/perfis', { method: 'POST', body: { nome: 'Ana', papeis: ['design'], codigo: '1234' } }))) === 400, 'primeiro perfil precisa ser sócio')
-const bia = await conta.send('/api/turbine/perfis', { method: 'POST', body: { nome: 'Bia', cor: '#ff6b1a', papeis: ['socio'], codigo: '987654' } })
-ok(bia.id && bia.codigo === undefined, 'perfil de sócio criado e o código não volta na resposta')
-ok((await falha(() => conta.send('/api/turbine/perfis', { method: 'POST', body: { nome: 'Ana', papeis: ['design'], codigo: '1234' } }))) === 403, 'sem autorização de sócio não cria perfil')
+// --- Tags padrão criadas pela migração
+const tagsIniciais = await conta.collection('tags').getFullList({ sort: 'ordem' })
+const tagTodos = tagsIniciais.find((t) => t.base)
+const tagDesign = tagsIniciais.find((t) => t.nome === 'Design')
+ok(tagTodos && tagDesign && tagTodos.permissoes.join() === 'conteudos', 'tags padrão existem (@todos libera só Conteúdos)')
+ok(await falha(() => conta.collection('tags').create({ nome: 'Hack', permissoes: ['financeiro'] })), 'tag não pode ser criada pela API comum')
+
+// Primeiro perfil vira CEO; depois disso, só CEO autoriza novos perfis
+const bia = await conta.send('/api/turbine/perfis', { method: 'POST', body: { nome: 'Bia', cor: '#ff6b1a', codigo: '987654' } })
+ok(bia.id && bia.ceo === true && bia.codigo === undefined, 'primeiro perfil vira CEO e o código não volta na resposta')
+ok((await falha(() => conta.send('/api/turbine/perfis', { method: 'POST', body: { nome: 'Ana', codigo: '1234' } }))) === 403, 'sem autorização de CEO não cria perfil')
 ok((await falha(() => conta.send('/api/turbine/perfis', { method: 'POST', body: { nome: 'Ana', codigo: '1234', autorizacao: { perfil: bia.id, codigo: '0000' } } }))) === 403, 'autorização com código errado é recusada')
 const ana = await conta.send('/api/turbine/perfis', {
   method: 'POST',
-  body: { nome: 'Ana', cor: '#0ea5e9', papeis: ['design', 'admin'], codigo: '1234', autorizacao: { perfil: bia.id, codigo: '987654' } },
+  body: { nome: 'Ana', cor: '#0ea5e9', codigo: '1234', tags: [tagDesign.id, tagTodos.id, 'naoexiste'], autorizacao: { perfil: bia.id, codigo: '987654' } },
 })
-ok(ana.id && ana.papeis.join() === 'design', 'sócio autoriza novo perfil (funções inválidas são ignoradas)')
+ok(ana.id && ana.ceo === false && ana.tags.join() === tagDesign.id, 'CEO autoriza novo perfil com tag (tags inválidas e @todos são ignoradas)')
+ok(ana.permissoes.join() === 'conteudos,clientes', 'permissões = @todos + tags do perfil')
 
 const lista = await conta.collection('perfis').getFullList()
 ok(lista.length === 2 && lista.every((p) => p.codigo === undefined), 'lista de perfis não expõe códigos')
@@ -71,20 +78,30 @@ const entrou = await conta.send('/api/turbine/perfis/entrar', { method: 'POST', 
 ok(entrou.id === ana.id && entrou.codigo === undefined && entrou.token, 'entrar no perfil devolve a sessão (token)')
 const tokAna = entrou.token
 const eu = await conta.send('/api/turbine/perfis/eu', { headers: { 'X-Perfil': tokAna } })
-ok(eu.id === ana.id, 'sessão do perfil é reconhecida pelo servidor')
+ok(eu.id === ana.id && eu.permissoes.includes('clientes'), 'sessão do perfil é reconhecida pelo servidor')
 ok((await falha(() => conta.send('/api/turbine/perfis/eu', { headers: { 'X-Perfil': tokAna + 'x' } }))) === 403, 'sessão adulterada é recusada (sem derrubar a conta Google)')
 
 ok(await falha(() => conta.send(`/api/turbine/perfis/${ana.id}`, { method: 'PATCH', body: { codigo_atual: '9999', nome: 'X' } })), 'editar perfil exige o código atual')
-ok((await falha(() => conta.send(`/api/turbine/perfis/${ana.id}`, { method: 'PATCH', body: { codigo_atual: '1234', papeis: ['socio'] } }))) === 403, 'ninguém se promove a sócio sozinho')
+ok((await falha(() => conta.send(`/api/turbine/perfis/${ana.id}`, { method: 'PATCH', body: { codigo_atual: '1234', ceo: true } }))) === 403, 'ninguém se dá CEO sozinho')
+ok((await falha(() => conta.send(`/api/turbine/perfis/${ana.id}`, { method: 'PATCH', body: { codigo_atual: '1234', tags: [] } }))) === 403, 'ninguém mexe nas próprias tags')
+ok((await falha(() => conta.send('/api/turbine/tags', { method: 'POST', headers: { 'X-Perfil': tokAna }, body: { nome: 'Hack' } }))) === 403, 'quem não é CEO não cria tag')
 const editado = await conta.send(`/api/turbine/perfis/${ana.id}`, { method: 'PATCH', body: { codigo_atual: '1234', nome: 'Ana Paula', codigo_novo: '5555' } })
 ok(editado.nome === 'Ana Paula', 'perfil editado')
 await conta.send('/api/turbine/perfis/entrar', { method: 'POST', body: { perfil: ana.id, codigo: '5555' } })
 ok(true, 'novo código funciona')
 const tokBia = (await conta.send('/api/turbine/perfis/entrar', { method: 'POST', body: { perfil: bia.id, codigo: '987654' } })).token
 const resetado = await conta.send(`/api/turbine/perfis/${ana.id}`, { method: 'PATCH', headers: { 'X-Perfil': tokBia }, body: { codigo_novo: '4321' } })
-ok(resetado.id === ana.id, 'sócio redefine código esquecido de outro perfil')
-ok((await falha(() => conta.send(`/api/turbine/perfis/${bia.id}`, { method: 'PATCH', body: { codigo_atual: '987654', papeis: ['design'] } }))) === 400, 'não dá para ficar sem nenhum sócio')
-ok((await falha(() => conta.send(`/api/turbine/perfis/${bia.id}`, { method: 'DELETE', headers: { 'X-Perfil': tokAna } }))) === 403, 'quem não é sócio não exclui perfis')
+ok(resetado.id === ana.id, 'CEO redefine código esquecido de outro perfil')
+ok((await falha(() => conta.send(`/api/turbine/perfis/${bia.id}`, { method: 'PATCH', body: { codigo_atual: '987654', ceo: false } }))) === 400, 'não dá para ficar sem nenhum CEO')
+ok((await falha(() => conta.send(`/api/turbine/perfis/${bia.id}`, { method: 'DELETE', headers: { 'X-Perfil': tokAna } }))) === 403, 'quem não é CEO não exclui perfis')
+
+// Vagas de CEO: no máximo 3
+const ceoB = await conta.send('/api/turbine/perfis', { method: 'POST', headers: { 'X-Perfil': tokBia }, body: { nome: 'Caio', codigo: '1111', ceo: true } })
+const ceoC = await conta.send('/api/turbine/perfis', { method: 'POST', headers: { 'X-Perfil': tokBia }, body: { nome: 'Duda', codigo: '2222', ceo: true } })
+ok(ceoB.ceo && ceoC.ceo, 'CEO dá a tag de CEO (3 vagas preenchidas)')
+ok((await falha(() => conta.send(`/api/turbine/perfis/${ana.id}`, { method: 'PATCH', headers: { 'X-Perfil': tokBia }, body: { ceo: true } }))) === 400, 'quarta vaga de CEO é recusada')
+await conta.send(`/api/turbine/perfis/${ceoC.id}`, { method: 'PATCH', headers: { 'X-Perfil': tokBia }, body: { ceo: false } })
+ok((await conta.collection('perfis').getOne(ceoC.id)).ceo === false, 'CEO tira a tag de CEO e libera a vaga')
 
 // --- Fluxo do Kanban com perfis
 const cli = await conta.collection('clientes').create({ empresa: 'Mercado Teste', cor: '#ff6b1a' })
@@ -112,16 +129,31 @@ const ficha = await conta.collection('clientes').update(cli.id, {
 })
 ok(ficha.whatsapp && ficha.responsavel === bia.id, 'ficha do cliente salva (contato, responsável, Drive)')
 
-// --- Financeiro: só sócios
+// --- Financeiro: só quem tem tag que libera "financeiro"
 const fin = (tok, path, opts = {}) => conta.send('/api/turbine/fin/' + path, { ...opts, headers: tok ? { 'X-Perfil': tok } : {} })
 ok((await falha(() => fin(null, 'cobrancas'))) === 403, 'financeiro sem sessão de perfil: recusado')
-ok((await falha(() => fin(tokAna, 'cobrancas'))) === 403, 'financeiro com perfil que não é sócio: recusado')
+ok((await falha(() => fin(tokAna, 'cobrancas'))) === 403, 'financeiro sem tag que libera: recusado')
 ok(await falha(() => conta.collection('cobrancas').getList(1, 1)), 'cobranças não são lidas pela API comum')
 ok(await falha(() => conta.collection('recibos').getList(1, 1)), 'recibos não são lidos pela API comum')
-ok(await falha(() => anon.send('/api/turbine/fin/cobrancas', { headers: { 'X-Perfil': tokBia } })), 'sessão de sócio sem a conta Google: recusado')
+ok(await falha(() => anon.send('/api/turbine/fin/cobrancas', { headers: { 'X-Perfil': tokBia } })), 'sessão de CEO sem a conta Google: recusado')
+
+// CEO cria a tag "Financeiro" e dá para a Ana -> ela passa a acessar
+const tagFin = await conta.send('/api/turbine/tags', { method: 'POST', headers: { 'X-Perfil': tokBia }, body: { nome: '@Financeiro', cor: '#ef4444', permissoes: ['financeiro', 'hackear'] } })
+ok(tagFin.nome === 'Financeiro' && tagFin.permissoes.join() === 'financeiro', 'CEO cria tag (permissões inválidas ignoradas)')
+ok((await falha(() => conta.send('/api/turbine/tags', { method: 'POST', headers: { 'X-Perfil': tokBia }, body: { nome: 'CEO' } }))) === 400, 'nome CEO é reservado')
+await conta.send(`/api/turbine/perfis/${ana.id}`, { method: 'PATCH', headers: { 'X-Perfil': tokBia }, body: { tags: [tagDesign.id, tagFin.id] } })
+ok((await fin(tokAna, 'cobrancas')).length === 0, 'com a tag Financeiro a Ana acessa o financeiro (mesma sessão, sem sair)')
+await conta.send(`/api/turbine/tags/${tagFin.id}`, { method: 'PATCH', headers: { 'X-Perfil': tokBia }, body: { permissoes: [] } })
+ok((await falha(() => fin(tokAna, 'cobrancas'))) === 403, 'CEO edita a tag e o acesso é retirado na hora')
+await conta.send(`/api/turbine/tags/${tagTodos.id}`, { method: 'PATCH', headers: { 'X-Perfil': tokBia }, body: { permissoes: ['conteudos', 'financeiro'] } })
+ok((await fin(tokAna, 'cobrancas')).length === 0, '@todos editada libera a área para todo mundo')
+await conta.send(`/api/turbine/tags/${tagTodos.id}`, { method: 'PATCH', headers: { 'X-Perfil': tokBia }, body: { permissoes: ['conteudos'] } })
+ok((await falha(() => conta.send(`/api/turbine/tags/${tagTodos.id}`, { method: 'DELETE', headers: { 'X-Perfil': tokBia } }))) === 400, '@todos não pode ser excluída')
+await conta.send(`/api/turbine/tags/${tagFin.id}`, { method: 'DELETE', headers: { 'X-Perfil': tokBia } })
+ok((await conta.collection('perfis').getOne(ana.id)).tags.join() === tagDesign.id, 'excluir tag tira ela de quem tinha')
 
 const cob = await fin(tokBia, 'cobrancas', { method: 'POST', body: { cliente: cli.id, descricao: 'Mensalidade dezembro', valor: 1500, vencimento: '2026-12-10 12:00:00.000Z' } })
-ok(cob.id && cob.status === 'aberto' && cob.valor === 1500, 'sócio cria cobrança (começa em aberto)')
+ok(cob.id && cob.status === 'aberto' && cob.valor === 1500, 'CEO cria cobrança (começa em aberto)')
 const fd = new FormData()
 fd.append('status', 'pago')
 fd.append('pago_em', '2026-12-09 12:00:00.000Z')
@@ -130,21 +162,21 @@ fd.append('comprovante', new Blob([Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d
 const paga = await fin(tokBia, `cobrancas/${cob.id}`, { method: 'PATCH', body: fd })
 ok(paga.status === 'pago' && paga.comprovante, 'cobrança marcada como paga com comprovante anexado')
 const arq = await fetch(`${URL}/api/turbine/fin/cobrancas/${cob.id}/arquivo`, { headers: { Authorization: conta.authStore.token, 'X-Perfil': tokBia } })
-ok(arq.status === 200 && (await arq.text()).startsWith('%PDF'), 'sócio baixa o comprovante')
+ok(arq.status === 200 && (await arq.text()).startsWith('%PDF'), 'CEO baixa o comprovante')
 const arqAna = await fetch(`${URL}/api/turbine/fin/cobrancas/${cob.id}/arquivo`, { headers: { Authorization: conta.authStore.token, 'X-Perfil': tokAna } })
-ok(arqAna.status === 403, 'quem não é sócio não baixa o comprovante')
+ok(arqAna.status === 403, 'sem tag de financeiro não baixa o comprovante')
 const direto = await fetch(`${URL}/api/files/cobrancas/${cob.id}/${paga.comprovante}`)
 ok(direto.status !== 200, 'link direto do arquivo não funciona (arquivo protegido)')
 
 const rec = await fin(tokBia, 'recibos', { method: 'POST', body: { descricao: 'Canva Pro', categoria: 'Ferramentas e assinaturas', valor: 34.9, data: '2026-12-01 12:00:00.000Z' } })
-ok(rec.id && rec.valor === 34.9, 'sócio registra recibo/despesa')
-ok((await fin(tokBia, 'recibos')).length === 1 && (await fin(tokBia, 'cobrancas')).length === 1, 'sócio lista cobranças e recibos')
+ok(rec.id && rec.valor === 34.9, 'CEO registra recibo/despesa')
+ok((await fin(tokBia, 'recibos')).length === 1 && (await fin(tokBia, 'cobrancas')).length === 1, 'CEO lista cobranças e recibos')
 await fin(tokBia, `recibos/${rec.id}`, { method: 'DELETE' })
-ok((await fin(tokBia, 'recibos')).length === 0, 'sócio exclui recibo')
+ok((await fin(tokBia, 'recibos')).length === 0, 'CEO exclui recibo')
 
-// --- Excluir perfil (sócio)
+// --- Excluir perfil (CEO)
 await conta.send(`/api/turbine/perfis/${ana.id}`, { method: 'DELETE', headers: { 'X-Perfil': tokBia } })
-ok((await conta.collection('perfis').getFullList()).length === 1, 'sócio exclui perfil')
+ok((await conta.collection('perfis').getFullList()).length === 3, 'CEO exclui perfil')
 
 // --- Front-end servido pelo PocketBase
 const html = await fetch(URL + '/').then((r) => r.text())

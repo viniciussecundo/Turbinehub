@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
-import { CORES_CLIENTE, PAPEIS, ehSocio, iniciais } from '../lib/constants'
+import { CORES_CLIENTE, ehCEO, iniciais } from '../lib/constants'
+import { TagChip } from './ui'
 
 const inputEscuro =
   'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2.5 text-white outline-none placeholder:text-slate-500 focus:border-turbo-500'
 
-function Bloco({ perfil, onClick, editando, grande = true }) {
+function Bloco({ perfil, onClick, editando, grande = true, tags }) {
   return (
     <button onClick={onClick} className="group flex flex-col items-center gap-3 focus:outline-none">
       <span
@@ -18,6 +19,12 @@ function Bloco({ perfil, onClick, editando, grande = true }) {
         )}
       </span>
       <span className="max-w-32 truncate text-sm text-slate-300 group-hover:text-white">{perfil.nome}</span>
+      {tags && (perfil.ceo || perfil.tags?.length > 0) && (
+        <span className="flex max-w-36 flex-wrap justify-center gap-1">
+          {perfil.ceo && <TagChip ceo escuro />}
+          {perfil.tags?.slice(0, perfil.ceo ? 1 : 2).map((id) => tags[id] && <TagChip key={id} nome={tags[id].nome} cor={tags[id].cor} escuro />)}
+        </span>
+      )}
     </button>
   )
 }
@@ -91,20 +98,20 @@ function TelaCodigo({ perfil, onVoltar, onEntrou }) {
   )
 }
 
-function AutorizacaoSocio({ socios, valor, onChange, texto }) {
+function AutorizacaoCEO({ ceos, valor, onChange, texto }) {
   return (
     <div className="rounded-xl border border-turbo-500/40 bg-turbo-500/10 p-3">
       <p className="mb-2 text-xs text-turbo-100">{texto}</p>
       <div className="grid grid-cols-2 gap-2">
         <select className={inputEscuro} value={valor.perfil} onChange={(e) => onChange({ ...valor, perfil: e.target.value })}>
-          <option value="">Sócio…</option>
-          {socios.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+          <option value="">CEO…</option>
+          {ceos.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
         </select>
         <input
           className={inputEscuro}
           type="password"
           inputMode="numeric"
-          placeholder="Código do sócio"
+          placeholder="Código do CEO"
           value={valor.codigo}
           onChange={(e) => onChange({ ...valor, codigo: e.target.value.replace(/\D/g, '').slice(0, 8) })}
         />
@@ -115,31 +122,28 @@ function AutorizacaoSocio({ socios, valor, onChange, texto }) {
 
 function FormPerfil({ perfil, perfis, onCancelar, onSalvo }) {
   const editando = Boolean(perfil)
-  const socios = perfis.filter(ehSocio)
-  const primeiro = socios.length === 0
+  const ceos = perfis.filter(ehCEO)
+  const primeiro = ceos.length === 0
   const [f, setF] = useState({
     nome: perfil?.nome || '',
     cor: perfil?.cor || CORES_CLIENTE[perfis.length % CORES_CLIENTE.length],
-    papeis: perfil?.papeis || (primeiro ? ['socio'] : []),
     codigo: '',
     confirmar: '',
     codigo_atual: '',
   })
-  const [aut, setAut] = useState({ perfil: socios.length === 1 ? socios[0].id : '', codigo: '' })
+  const [aut, setAut] = useState({ perfil: ceos.length === 1 ? ceos[0].id : '', codigo: '' })
   const [esqueci, setEsqueci] = useState(false)
   const [excluir, setExcluir] = useState(false)
   const [erro, setErro] = useState('')
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: k.startsWith('codigo') || k === 'confirmar' ? e.target.value.replace(/\D/g, '').slice(0, 8) : e.target.value }))
 
-  const antes = perfil?.papeis || []
-  const papeisMudaram = editando && (f.papeis.length !== antes.length || f.papeis.some((p) => !antes.includes(p)))
-  const precisaSocio = !primeiro && (!editando || esqueci || excluir || (papeisMudaram && !ehSocio(perfil)))
-  const autorizacao = precisaSocio && aut.perfil ? aut : undefined
+  const precisaCEO = !primeiro && (!editando || esqueci || excluir)
+  const autorizacao = precisaCEO && aut.perfil ? aut : undefined
 
   async function salvar(e) {
     e.preventDefault()
     setErro('')
-    if (precisaSocio && (!aut.perfil || aut.codigo.length < 4)) return setErro('Peça para um sócio escolher o nome e digitar o código dele.')
+    if (precisaCEO && (!aut.perfil || aut.codigo.length < 4)) return setErro('Peça para um CEO escolher o nome e digitar o código dele.')
     try {
       if (excluir) {
         await api.excluirPerfil(perfil.id, autorizacao)
@@ -150,13 +154,12 @@ function FormPerfil({ perfil, perfis, onCancelar, onSalvo }) {
         await api.editarPerfil(perfil.id, {
           nome: f.nome,
           cor: f.cor,
-          papeis: f.papeis,
           codigo_atual: f.codigo_atual,
           autorizacao,
           ...(f.codigo ? { codigo_novo: f.codigo } : {}),
         })
       } else {
-        await api.criarPerfil({ nome: f.nome, cor: f.cor, papeis: f.papeis, codigo: f.codigo, autorizacao })
+        await api.criarPerfil({ nome: f.nome, cor: f.cor, codigo: f.codigo, autorizacao })
       }
       onSalvo()
     } catch (err) {
@@ -172,7 +175,7 @@ function FormPerfil({ perfil, perfis, onCancelar, onSalvo }) {
       </div>
       {primeiro && !editando && (
         <p className="rounded-lg bg-white/5 p-3 text-sm text-slate-300">
-          Primeiro acesso: crie o perfil de um <b>sócio</b>. Depois, novos perfis precisam da autorização de um sócio.
+          Primeiro acesso: este perfil será <b>👑 CEO</b> (até 3 vagas). Depois, novos perfis precisam da autorização de um CEO, que distribui as tags na área <b>Equipe</b>.
         </p>
       )}
       {!excluir && (
@@ -196,25 +199,6 @@ function FormPerfil({ perfil, perfis, onCancelar, onSalvo }) {
               ))}
             </div>
           </div>
-          <div>
-            <span className="mb-1 block text-xs text-slate-400">Funções {!primeiro && '(mudar funções exige um sócio)'}</span>
-            <div className="flex flex-wrap gap-2">
-              {Object.entries(PAPEIS).map(([id, nome]) => {
-                const on = f.papeis.includes(id)
-                return (
-                  <button
-                    type="button"
-                    key={id}
-                    onClick={() => setF((x) => ({ ...x, papeis: on ? x.papeis.filter((p) => p !== id) : [...x.papeis, id] }))}
-                    className={`rounded-full border px-3 py-1.5 text-sm ${on ? 'border-turbo-500 bg-turbo-500 text-white' : 'border-white/20 text-slate-300'}`}
-                  >
-                    {nome}
-                  </button>
-                )
-              })}
-            </div>
-            <p className="mt-1 text-xs text-slate-500">Sócios veem o Financeiro e autorizam novos perfis.</p>
-          </div>
           {editando && !esqueci && (
             <label className="block">
               <span className="mb-1 flex justify-between text-xs text-slate-400">
@@ -236,19 +220,17 @@ function FormPerfil({ perfil, perfis, onCancelar, onSalvo }) {
           </div>
         </>
       )}
-      {precisaSocio && (
-        <AutorizacaoSocio
-          socios={socios}
+      {precisaCEO && (
+        <AutorizacaoCEO
+          ceos={ceos}
           valor={aut}
           onChange={setAut}
           texto={
             excluir
-              ? `Para excluir “${perfil.nome}”, um sócio precisa confirmar.`
+              ? `Para excluir “${perfil.nome}”, um CEO precisa confirmar.`
               : esqueci
-                ? 'Um sócio pode redefinir o código: escolha o sócio e digite o código dele, depois defina o novo código acima.'
-                : editando
-                  ? 'Mudar funções precisa da autorização de um sócio.'
-                  : 'Novo perfil precisa da autorização de um sócio.'
+                ? 'Um CEO pode redefinir o código: escolha o CEO e digite o código dele, depois defina o novo código acima.'
+                : 'Novo perfil precisa da autorização de um CEO. As tags (o que a pessoa vê) são dadas depois, na área Equipe.'
           }
         />
       )}
@@ -275,7 +257,11 @@ export function SelecaoPerfil({ conta, onEntrou, onSairConta }) {
   const [tela, setTela] = useState({ tipo: 'lista' }) // lista | codigo | novo | editar
   const [gerenciar, setGerenciar] = useState(false)
 
-  const carregar = () => api.listPerfis().then(setPerfis)
+  const [tags, setTags] = useState({})
+  const carregar = () => {
+    api.listTags().then((l) => setTags(Object.fromEntries(l.map((t) => [t.id, t])))).catch(() => {})
+    return api.listPerfis().then(setPerfis)
+  }
   useEffect(() => {
     carregar()
   }, [])
@@ -299,6 +285,7 @@ export function SelecaoPerfil({ conta, onEntrou, onSairConta }) {
                   key={p.id}
                   perfil={p}
                   editando={gerenciar}
+                  tags={tags}
                   onClick={() => setTela(gerenciar ? { tipo: 'editar', perfil: p } : { tipo: 'codigo', perfil: p })}
                 />
               ))}

@@ -7,11 +7,12 @@ App interno de organização da Turbine Tech. Back-end em [PocketBase](https://p
 **Módulos prontos**
 - **Conteúdos** — Kanban (Ideia → Criação → Revisão interna → Agendado → Postado), Calendário, Lista, comentários da equipe e feed "quem fez o quê".
 - **Clientes** — ficha completa (contato, WhatsApp, Instagram, serviços, responsável, observações) e atalho para a **pasta de mídias no Google Drive** de cada cliente.
-- **Financeiro (só sócios)** — recebimentos por cliente (em aberto / pago / atrasado), comprovantes, "repetir mês anterior" para mensalidades, e arquivo de recibos e despesas da agência. Resumo do mês: previsto, recebido, a receber, atrasado, despesas e saldo.
+- **Equipe e tags (estilo Discord)** — CEOs criam tags (nome, cor e quais áreas do app liberam) e distribuem para a equipe. O acesso de cada pessoa é a soma das tags dela + a tag base **@todos**. Muda na hora, sem precisar sair do perfil.
+- **Financeiro** — recebimentos por cliente (em aberto / pago / atrasado), comprovantes, "repetir mês anterior" para mensalidades, e arquivo de recibos e despesas da agência. Resumo do mês: previsto, recebido, a receber, atrasado, despesas e saldo.
 
 **Próximos:** Agenda (datas do varejo, renovações, reuniões), Contratos, painel "o que é meu hoje".
 
-**Funções:** Sócio · Design / Identidade visual · Social media · Tráfego pago · Atendimento. Só **sócios** veem o Financeiro, e depois do primeiro perfil (que precisa ser de sócio) criar/excluir perfis ou mudar funções exige o código de um sócio. Um sócio também redefine o código de quem esqueceu.
+**CEO e tags:** a tag 👑 **CEO** tem **3 vagas**, vê tudo e é a única que cria tags, dá/tira tags e autoriza novos perfis. O primeiro perfil criado vira CEO. Áreas que uma tag pode liberar hoje: Conteúdos, Clientes e Financeiro (novos módulos entram nessa lista). Tags que já vêm criadas: Design, Social media, Tráfego pago e Atendimento (Conteúdos + Clientes); a @todos começa liberando só Conteúdos. A área **Equipe** é visível para todos (quem é quem), mas só CEOs editam.
 
 **Vídeos e mídias pesadas** ficam no Google Drive da agência; o Hub guarda o link da pasta de cada cliente (e de cada conteúdo). Comprovantes e recibos (PDF/imagem até 10 MB) ficam no próprio Hub, protegidos.
 
@@ -66,8 +67,9 @@ Sem o `.env`, o front-end roda em **modo demo**, com dados de exemplo salvos só
 ### Acesso e equipe
 - **users** = conta(s) Google da agência. Ninguém se cadastra sozinho: só entram os e-mails de `TURBINE_EMAILS` (ou cadastrados no painel `/_/`).
 - **perfis** = pessoas da equipe, criadas na tela "Quem está usando?" → *Adicionar perfil*. O código nunca sai do servidor (rotas em `backend/pb_hooks/turbine.pb.js`).
-- Ao entrar no perfil, o servidor devolve uma sessão assinada (header `X-Perfil`). É ela que libera o Financeiro: as coleções `cobrancas` e `recibos` não têm regra de acesso e só saem pelas rotas `/api/turbine/fin/*`, que conferem se o perfil é sócio.
-- Excluir perfil: *Gerenciar perfis* → perfil → *Excluir este perfil* (com o código de um sócio).
+- Ao entrar no perfil, o servidor devolve uma sessão assinada (header `X-Perfil`). As coleções `cobrancas` e `recibos` não têm regra de acesso e só saem pelas rotas `/api/turbine/fin/*`, que conferem se as tags do perfil liberam "financeiro". Tags só mudam pelas rotas `/api/turbine/tags*` (exigem CEO).
+- **Limite atual:** o bloqueio por tag vale no servidor para o **Financeiro** e para a gestão de tags/perfis. Conteúdos e Clientes são escondidos na tela, mas quem tem a conta Google da agência ainda consegue lê-los pela API. Se precisarem desse isolamento também, o próximo passo é login individual por pessoa.
+- Excluir perfil: *Gerenciar perfis* → perfil → *Excluir este perfil* (com o código de um CEO).
 
 ---
 
@@ -78,7 +80,7 @@ backend/pb_migrations/   estrutura do banco (coleções, campos, permissões)
 backend/pb_hooks/        regras do servidor (perfis/código, sessão, financeiro, config do Google)
 frontend/src/            app React
   App.jsx                layout + tela de Conteúdos
-  components/            Kanban, Calendário, Lista, Clientes, Financeiro, Perfis, Login, Atividade
+  components/            Kanban, Calendário, Lista, Clientes, Financeiro, Equipe, Perfis, Login, Atividade
   lib/                   api (PocketBase ou demo), constantes (etapas, formatos)
 frontend/tests/          teste de integração (roda no GitHub Actions)
 Dockerfile               imagem única: PocketBase servindo o app

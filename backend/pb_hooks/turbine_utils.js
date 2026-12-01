@@ -2,7 +2,9 @@
 // Este arquivo NÃO termina em .pb.js de propósito: o PocketBase não o executa sozinho.
 
 const SESSAO_DIAS = 30
-const PAPEIS = ['socio', 'design', 'social', 'trafego', 'atendimento']
+const MAX_CEOS = 3
+// Áreas do app que uma tag pode liberar (mesma lista da migração 1764800000_tags.js)
+const AREAS = ['conteudos', 'clientes', 'financeiro']
 
 // Chave que assina a "sessão do perfil". Criada sozinha na primeira vez.
 function segredo(app) {
@@ -17,16 +19,29 @@ function segredo(app) {
   }
 }
 
-function papeis(perfil) {
-  return perfil.getStringSlice('papeis') || []
+function ehCEO(perfil) {
+  return Boolean(perfil && perfil.getBool('ceo'))
 }
 
-function ehSocio(perfil) {
-  return papeis(perfil).indexOf('socio') >= 0
+function totalCEOs(app) {
+  return app.findRecordsByFilter('perfis', 'ceo = true', '', 0, 0).length
 }
 
-function totalSocios(app) {
-  return app.findRecordsByFilter('perfis', "papeis ~ 'socio'", '', 0, 0).length
+// Áreas liberadas: CEO = tudo; senão, @todos + tags do perfil
+function permissoes(app, perfil) {
+  if (ehCEO(perfil)) return AREAS.slice()
+  const out = {}
+  const ids = perfil.getStringSlice('tags') || []
+  for (const t of app.findRecordsByFilter('tags', 'base = true', '', 0, 0)) {
+    for (const p of t.getStringSlice('permissoes') || []) out[p] = true
+  }
+  for (const id of ids) {
+    try {
+      const t = app.findRecordById('tags', id)
+      for (const p of t.getStringSlice('permissoes') || []) out[p] = true
+    } catch {}
+  }
+  return AREAS.filter((a) => out[a])
 }
 
 function emitirToken(app, perfil) {
@@ -46,30 +61,63 @@ function perfilDaSessao(e) {
   }
 }
 
-// Autorização de um sócio: pela sessão (X-Perfil) ou por { perfil, codigo } no corpo
-function socioAutorizou(e, body) {
+// Autorização de um CEO: pela sessão (X-Perfil) ou por { perfil, codigo } no corpo
+function ceoAutorizou(e, body) {
   const sessao = perfilDaSessao(e)
-  if (sessao && ehSocio(sessao)) return sessao
+  if (sessao && ehCEO(sessao)) return sessao
   const a = (body && body.autorizacao) || null
   if (!a || !a.perfil) return null
   try {
     const p = e.app.findRecordById('perfis', String(a.perfil))
-    if (ehSocio(p) && p.getString('codigo') === String(a.codigo || '')) return p
+    if (ehCEO(p) && p.getString('codigo') === String(a.codigo || '')) return p
   } catch {}
   return null
 }
 
-function exigirSocio(e) {
+function exigirSessao(e) {
   const p = perfilDaSessao(e)
   if (!p) throw new ForbiddenError('Entre de novo no seu perfil.', { sessao: 'expirada' })
-  if (!ehSocio(p)) throw new ForbiddenError('Somente sócios acessam o Financeiro.')
+  return p
+}
+
+function exigirCEO(e) {
+  const p = exigirSessao(e)
+  if (!ehCEO(p)) throw new ForbiddenError('Somente CEOs gerenciam tags e equipe.')
+  return p
+}
+
+function exigirArea(e, area) {
+  const p = exigirSessao(e)
+  if (permissoes(e.app, p).indexOf(area) < 0) throw new ForbiddenError('Suas tags não liberam esta área. Fale com um CEO.')
   return p
 }
 
 function exportar(app, perfil, comToken) {
   const out = perfil.publicExport()
+  out.permissoes = permissoes(app, perfil)
   if (comToken) out.token = emitirToken(app, perfil)
   return out
+}
+
+// Valida a lista de tags enviada (só ids existentes e que não sejam a @todos)
+function tagsValidas(app, lista) {
+  if (!Array.isArray(lista)) return []
+  const out = []
+  for (const id of lista) {
+    try {
+      const t = app.findRecordById('tags', String(id))
+      if (!t.getBool('base') && out.indexOf(t.id) < 0) out.push(t.id)
+    } catch {}
+  }
+  return out
+}
+
+// Liga/desliga CEO respeitando as 3 vagas e o mínimo de 1
+function definirCEO(app, perfil, quer) {
+  const era = ehCEO(perfil)
+  if (quer && !era && totalCEOs(app) >= MAX_CEOS) throw new BadRequestError('As ' + MAX_CEOS + ' vagas de CEO já estão ocupadas.')
+  if (!quer && era && totalCEOs(app) <= 1) throw new BadRequestError('Precisa existir pelo menos um CEO.')
+  perfil.set('ceo', Boolean(quer))
 }
 
 // ---- Financeiro
@@ -106,13 +154,19 @@ function preencherFin(e, r, cfg) {
 }
 
 module.exports = {
-  PAPEIS,
-  ehSocio,
-  totalSocios,
+  AREAS,
+  MAX_CEOS,
+  ehCEO,
+  totalCEOs,
+  permissoes,
   perfilDaSessao,
-  socioAutorizou,
-  exigirSocio,
+  ceoAutorizou,
+  exigirSessao,
+  exigirCEO,
+  exigirArea,
   exportar,
+  tagsValidas,
+  definirCEO,
   FIN,
   colecaoFin,
   preencherFin,

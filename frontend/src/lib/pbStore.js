@@ -20,7 +20,7 @@ function erro(err, padrao) {
   return e
 }
 
-const toPerfil = (r) => r && { id: r.id, nome: r.nome, cor: r.cor, papeis: r.papeis || [] }
+const toPerfil = (r) => r && { id: r.id, nome: r.nome, cor: r.cor, ceo: Boolean(r.ceo), tags: r.tags || [], permissoes: r.permissoes }
 
 const toConteudo = (r) => ({
   id: r.id,
@@ -103,6 +103,17 @@ export const pbStore = {
       return null
     }
   },
+  // relê o perfil da sessão (as tags podem ter mudado)
+  async atualizarPerfil() {
+    if (!sessaoToken) return perfilAtual
+    try {
+      const p = toPerfil(await pb.send('/api/turbine/perfis/eu', { headers: hdr() }))
+      lembrar(p)
+      return p
+    } catch {
+      return perfilAtual
+    }
+  },
   async entrarPerfil(id, codigo) {
     try {
       const r = await pb.send('/api/turbine/perfis/entrar', { method: 'POST', body: { perfil: id, codigo } })
@@ -117,7 +128,7 @@ export const pbStore = {
     try {
       return toPerfil(await pb.send('/api/turbine/perfis', { method: 'POST', body: dados, headers: hdr() }))
     } catch (err) {
-      throw new Error(err?.response?.message || 'Não foi possível criar o perfil.')
+      throw erro(err, 'Não foi possível criar o perfil.')
     }
   },
   async editarPerfil(id, dados) {
@@ -126,7 +137,7 @@ export const pbStore = {
       if (perfilAtual?.id === id) lembrar(p)
       return p
     } catch (err) {
-      throw new Error(err?.response?.message || 'Não foi possível salvar.')
+      throw erro(err, 'Não foi possível salvar.')
     }
   },
   async excluirPerfil(id, autorizacao) {
@@ -138,6 +149,25 @@ export const pbStore = {
   },
   async sairPerfil() {
     lembrar(null)
+  },
+
+  // ---- Tags (só CEOs alteram; o servidor confere)
+  async listTags() {
+    return pb.collection('tags').getFullList({ sort: 'ordem,created' })
+  },
+  async saveTag(dados, id) {
+    try {
+      return await pb.send(`/api/turbine/tags${id ? '/' + id : ''}`, { method: id ? 'PATCH' : 'POST', body: dados, headers: hdr() })
+    } catch (err) {
+      throw erro(err, 'Não foi possível salvar a tag.')
+    }
+  },
+  async deleteTag(id) {
+    try {
+      await pb.send(`/api/turbine/tags/${id}`, { method: 'DELETE', headers: hdr() })
+    } catch (err) {
+      throw erro(err, 'Não foi possível excluir a tag.')
+    }
   },
 
   // ---- Dados
@@ -242,7 +272,7 @@ export const pbStore = {
     await pb.collection('atividades').create({ autor: perfilAtual?.id, acao, descricao, conteudo })
   },
   subscribe(fn) {
-    const cols = ['conteudos', 'comentarios', 'atividades', 'clientes', 'perfis']
+    const cols = ['conteudos', 'comentarios', 'atividades', 'clientes', 'perfis', 'tags']
     cols.forEach((c) => pb.collection(c).subscribe('*', fn))
     return () => cols.forEach((c) => pb.collection(c).unsubscribe('*'))
   },

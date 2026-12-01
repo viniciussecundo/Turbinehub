@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from './lib/api'
-import { STATUS, ehSocio, hojeISO, statusNome } from './lib/constants'
+import { STATUS, hojeISO, pode, statusNome } from './lib/constants'
 import { Kanban } from './components/Kanban'
 import { Calendario } from './components/Calendario'
 import { Lista } from './components/Lista'
@@ -11,11 +11,14 @@ import { SelecaoPerfil } from './components/Perfis'
 import { Avatar } from './components/ui'
 import { Clientes } from './components/Clientes'
 import { Financeiro } from './components/Financeiro'
+import { Equipe } from './components/Equipe'
 
+// "area" = precisa de uma tag que libere a área (CEO libera tudo)
 const MODULOS = [
-  { id: 'conteudos', nome: 'Conteúdos', pronto: true },
-  { id: 'clientes', nome: 'Clientes', pronto: true },
-  { id: 'financeiro', nome: 'Financeiro', pronto: true, socios: true },
+  { id: 'conteudos', nome: 'Conteúdos', pronto: true, area: 'conteudos' },
+  { id: 'clientes', nome: 'Clientes', pronto: true, area: 'clientes' },
+  { id: 'financeiro', nome: 'Financeiro', pronto: true, area: 'financeiro' },
+  { id: 'equipe', nome: 'Equipe', pronto: true },
   { id: 'agenda', nome: 'Agenda' },
   { id: 'contratos', nome: 'Contratos' },
 ]
@@ -59,6 +62,7 @@ export default function App() {
   return (
     <Hub
       sessao={perfil}
+      onPerfilAtualizado={setPerfil}
       onTrocarPerfil={async () => {
         await api.sairPerfil()
         setPerfil(null)
@@ -67,9 +71,12 @@ export default function App() {
   )
 }
 
-function Hub({ sessao, onTrocarPerfil }) {
-  const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], atividades: [], comentarios: {} })
-  const [modulo, setModulo] = useState('conteudos')
+function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado }) {
+  const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], tags: [], atividades: [], comentarios: {} })
+  const liberados = MODULOS.filter((m) => m.pronto && (!m.area || pode(sessao, m.area)))
+  const [escolhido, setModulo] = useState(liberados[0]?.id || 'equipe')
+  // se um CEO tirar a tag que liberava a área aberta, volta para a primeira liberada
+  const modulo = liberados.some((m) => m.id === escolhido) ? escolhido : liberados[0]?.id || 'equipe'
   const [visao, setVisao] = useState('kanban')
   const [filtros, setFiltros] = useState({ cliente: '', responsavel: '', meus: false, busca: '' })
   const [modal, setModal] = useState({ aberto: false, conteudo: null, padrao: {} })
@@ -77,11 +84,14 @@ function Hub({ sessao, onTrocarPerfil }) {
   const [aviso, setAviso] = useState('')
 
   const carregar = useCallback(async () => {
-    const [conteudos, clientes, usuarios, atividades, comentarios] = await Promise.all([
-      api.listConteudos(), api.listClientes(), api.listUsuarios(), api.listAtividades(30), api.contarComentarios(),
+    const [conteudos, clientes, usuarios, tags, atividades, comentarios] = await Promise.all([
+      api.listConteudos(), api.listClientes(), api.listUsuarios(), api.listTags(), api.listAtividades(30), api.contarComentarios(),
     ])
-    setDados({ conteudos, clientes, usuarios, atividades, comentarios })
-  }, [])
+    setDados({ conteudos, clientes, usuarios, tags, atividades, comentarios })
+    // as tags da pessoa podem ter mudado: relê as áreas liberadas
+    const p = await api.atualizarPerfil()
+    if (p) onPerfilAtualizado(p)
+  }, [onPerfilAtualizado])
 
   useEffect(() => {
     carregar()
@@ -161,7 +171,7 @@ function Hub({ sessao, onTrocarPerfil }) {
             TURBINE <span className="text-turbo-500">HUB</span>
           </h1>
           <nav className="scroll-x flex flex-1 gap-1 overflow-x-auto">
-            {MODULOS.filter((m) => !m.socios || ehSocio(sessao)).map((m) =>
+            {MODULOS.filter((m) => !m.pronto || liberados.includes(m)).map((m) =>
               m.pronto ? (
                 <button
                   key={m.id}
@@ -210,8 +220,19 @@ function Hub({ sessao, onTrocarPerfil }) {
         />
       )}
 
-      {modulo === 'financeiro' && ehSocio(sessao) && (
+      {modulo === 'financeiro' && (
         <Financeiro clientes={dados.clientes} mapas={mapas} notificar={notificar} onSessaoExpirada={onTrocarPerfil} />
+      )}
+
+      {modulo === 'equipe' && (
+        <Equipe
+          sessao={sessao}
+          usuarios={dados.usuarios}
+          tags={dados.tags}
+          notificar={notificar}
+          onAlterado={carregar}
+          onSessaoExpirada={onTrocarPerfil}
+        />
       )}
 
       {modulo === 'conteudos' && (

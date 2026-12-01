@@ -1,7 +1,7 @@
 // Modo demo: guarda tudo no navegador (localStorage). Mesma interface do pbStore.
 import { hojeISO } from './constants'
 
-const KEY = 'turbine-hub-demo-v3'
+const KEY = 'turbine-hub-demo-v4'
 const listeners = new Set()
 const uid = () => Math.random().toString(36).slice(2, 10)
 const agora = () => new Date().toISOString()
@@ -15,10 +15,17 @@ const somaDias = (n) => {
 function seed() {
   // perfis de exemplo — no modo demo o código de todos é 1234
   const usuarios = [
-    { id: 'u1', nome: 'Sócio 1', cor: '#ff6b1a', papeis: ['socio', 'atendimento'], codigo: '1234' },
-    { id: 'u2', nome: 'Sócio 2', cor: '#0ea5e9', papeis: ['socio', 'social'], codigo: '1234' },
-    { id: 'u3', nome: 'Design', cor: '#a855f7', papeis: ['design'], codigo: '1234' },
-    { id: 'u4', nome: 'Sócio 3', cor: '#22c55e', papeis: ['socio', 'trafego'], codigo: '1234' },
+    { id: 'u1', nome: 'Sócio 1', cor: '#ff6b1a', ceo: true, tags: ['t5'], codigo: '1234' },
+    { id: 'u2', nome: 'Sócio 2', cor: '#0ea5e9', ceo: true, tags: ['t3'], codigo: '1234' },
+    { id: 'u3', nome: 'Design', cor: '#a855f7', ceo: false, tags: ['t2'], codigo: '1234' },
+    { id: 'u4', nome: 'Sócio 3', cor: '#22c55e', ceo: true, tags: ['t4'], codigo: '1234' },
+  ]
+  const tags = [
+    { id: 't1', nome: 'todos', cor: '#64748b', permissoes: ['conteudos'], base: true, ordem: 0 },
+    { id: 't2', nome: 'Design', cor: '#a855f7', permissoes: ['conteudos', 'clientes'], base: false, ordem: 1 },
+    { id: 't3', nome: 'Social media', cor: '#0ea5e9', permissoes: ['conteudos', 'clientes'], base: false, ordem: 2 },
+    { id: 't4', nome: 'Tráfego pago', cor: '#22c55e', permissoes: ['conteudos', 'clientes'], base: false, ordem: 3 },
+    { id: 't5', nome: 'Atendimento', cor: '#eab308', permissoes: ['conteudos', 'clientes'], base: false, ordem: 4 },
   ]
   const cli = (o) => ({ status: 'Ativo', segmento: '', cidade: '', contato_nome: '', whatsapp: '', email: '', instagram: '', servicos: '', inicio: '', link_drive: '', observacoes: '', responsavel: '', ...o })
   const clientes = [
@@ -62,7 +69,7 @@ function seed() {
   const comentarios = [
     { id: uid(), conteudo: conteudos[1].id, autor: 'u1', texto: 'Conferir os preços do hortifruti antes de liberar.', created: new Date(Date.now() - 30 * 60e3).toISOString() },
   ]
-  return { usuarios, clientes, conteudos, atividades, comentarios, cobrancas, recibos, conta: null, sessao: null }
+  return { usuarios, tags, clientes, conteudos, atividades, comentarios, cobrancas, recibos, conta: null, sessao: null }
 }
 
 let db = (() => {
@@ -81,16 +88,39 @@ function persist() {
 }
 
 const me = () => db.sessao
-const socio = (p) => p?.papeis?.includes('socio')
-const publico = ({ codigo, ...p }) => p
-const PAPEIS_OK = ['socio', 'design', 'social', 'trafego', 'atendimento']
-function autorizado(aut) {
-  if (socio(db.usuarios.find((u) => u.id === me()))) return true
-  const p = aut && db.usuarios.find((u) => u.id === aut.perfil)
-  return Boolean(p && socio(p) && p.codigo === String(aut.codigo || ''))
+const AREAS = ['conteudos', 'clientes', 'financeiro']
+const MAX_CEOS = 3
+const ceo = (p) => Boolean(p?.ceo)
+const permissoes = (p) => {
+  if (ceo(p)) return AREAS.slice()
+  const ativas = db.tags.filter((t) => t.base || p.tags?.includes(t.id))
+  return AREAS.filter((a) => ativas.some((t) => t.permissoes.includes(a)))
 }
-function exigirSocio() {
-  if (!socio(db.usuarios.find((u) => u.id === me()))) throw new Error('Somente sócios acessam o Financeiro.')
+const publico = ({ codigo, ...p }) => ({ ...p, permissoes: permissoes(p) })
+const atual = () => db.usuarios.find((u) => u.id === me())
+function autorizado(aut) {
+  if (ceo(atual())) return true
+  const p = aut && db.usuarios.find((u) => u.id === aut.perfil)
+  return Boolean(p && ceo(p) && p.codigo === String(aut.codigo || ''))
+}
+function exigirArea(area) {
+  if (!permissoes(atual() || {}).includes(area)) throw new Error('Suas tags não liberam esta área. Fale com um CEO.')
+}
+function exigirCEO() {
+  if (!ceo(atual())) throw new Error('Somente CEOs gerenciam tags e equipe.')
+}
+const tagsValidas = (l) => [...new Set((l || []).filter((id) => db.tags.some((t) => t.id === id && !t.base)))]
+function definirCEO(p, quer) {
+  const total = db.usuarios.filter(ceo).length
+  if (quer && !ceo(p) && total >= MAX_CEOS) throw new Error(`As ${MAX_CEOS} vagas de CEO já estão ocupadas.`)
+  if (!quer && ceo(p) && total <= 1) throw new Error('Precisa existir pelo menos um CEO.')
+  p.ceo = Boolean(quer)
+}
+const nomeTag = (n) => {
+  const nome = String(n || '').trim().replace(/^@/, '')
+  if (!nome) throw new Error('Dê um nome para a tag.')
+  if (['ceo', 'todos'].includes(nome.toLowerCase())) throw new Error('Esse nome é reservado.')
+  return nome
 }
 const paraDataURL = (f) => new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f) })
 
@@ -110,13 +140,11 @@ export const demoStore = {
     persist()
   },
   async listPerfis() {
-    return db.usuarios.map(({ codigo, ...p }) => p)
+    return db.usuarios.map(publico)
   },
   async getPerfil() {
     const p = db.usuarios.find((u) => u.id === me())
-    if (!p) return null
-    const { codigo, ...pub } = p
-    return pub
+    return p ? publico(p) : null
   },
   async entrarPerfil(id, codigo) {
     const p = db.usuarios.find((u) => u.id === id)
@@ -125,46 +153,78 @@ export const demoStore = {
     persist()
     return this.getPerfil()
   },
-  async criarPerfil({ nome, cor, papeis, codigo, autorizacao }) {
+  async criarPerfil({ nome, cor, codigo, tags, ceo: querCEO, autorizacao }) {
     if (!nome?.trim()) throw new Error('Informe o nome do perfil.')
     if (!/^[0-9]{4,8}$/.test(codigo || '')) throw new Error('O código deve ter de 4 a 8 números.')
-    const lista = (papeis || []).filter((x) => PAPEIS_OK.includes(x))
-    const haSocio = db.usuarios.some(socio)
-    if (haSocio && !autorizado(autorizacao)) throw new Error('Para criar um perfil, um sócio precisa autorizar com o código dele.')
-    if (!haSocio && !lista.includes('socio')) throw new Error('O primeiro perfil precisa ser de um sócio.')
-    const p = { id: uid(), nome: nome.trim(), cor, papeis: lista, codigo }
+    const primeiro = !db.usuarios.some(ceo)
+    if (!primeiro && !autorizado(autorizacao)) throw new Error('Para criar um perfil, um CEO precisa autorizar com o código dele.')
+    const p = { id: uid(), nome: nome.trim(), cor, tags: tagsValidas(tags), ceo: false, codigo }
+    if (primeiro) p.ceo = true
+    else if (querCEO) definirCEO(p, true)
     db.usuarios.push(p)
     persist()
     return publico(p)
   },
-  async editarPerfil(id, { codigo_atual, codigo_novo, autorizacao, papeis, ...dados }) {
+  async editarPerfil(id, { codigo_atual, codigo_novo, autorizacao, tags, ceo: querCEO, ...dados }) {
     const i = db.usuarios.findIndex((u) => u.id === id)
     if (i < 0) throw new Error('Perfil não encontrado.')
-    const r = db.usuarios[i]
+    const r = { ...db.usuarios[i] }
     const donoOk = r.codigo === String(codigo_atual || '')
-    const ok = autorizado(autorizacao) || (donoOk && socio(r))
+    const ok = autorizado(autorizacao) || (donoOk && ceo(r))
     if (!donoOk && !ok) throw new Error('Código atual incorreto.')
     if (codigo_novo && !/^[0-9]{4,8}$/.test(codigo_novo)) throw new Error('O código deve ter de 4 a 8 números.')
-    let novos = r.papeis
-    if (Array.isArray(papeis)) {
-      const lista = papeis.filter((x) => PAPEIS_OK.includes(x))
-      const mudou = lista.length !== r.papeis.length || lista.some((x) => !r.papeis.includes(x))
-      if (mudou) {
-        if (!ok) throw new Error('Só um sócio pode mudar as funções de um perfil.')
-        if (socio(r) && !lista.includes('socio') && db.usuarios.filter(socio).length <= 1) throw new Error('Precisa existir pelo menos um sócio.')
-        novos = lista
-      }
+    if (Array.isArray(tags)) {
+      const novas = tagsValidas(tags)
+      const mudou = novas.length !== r.tags.length || novas.some((x) => !r.tags.includes(x))
+      if (mudou && !ok) throw new Error('Só um CEO pode dar ou tirar tags.')
+      r.tags = novas
     }
-    db.usuarios[i] = { ...r, ...dados, papeis: novos, ...(codigo_novo ? { codigo: codigo_novo } : {}) }
+    if (querCEO !== undefined && Boolean(querCEO) !== ceo(r)) {
+      if (!ok) throw new Error('Só um CEO pode dar ou tirar a tag de CEO.')
+      definirCEO(r, querCEO)
+    }
+    if (dados.nome !== undefined) r.nome = String(dados.nome).trim() || r.nome
+    if (dados.cor !== undefined) r.cor = dados.cor
+    if (codigo_novo) r.codigo = codigo_novo
+    db.usuarios[i] = r
     persist()
-    return publico(db.usuarios[i])
+    return publico(r)
   },
   async excluirPerfil(id, autorizacao) {
-    if (!autorizado(autorizacao)) throw new Error('Só um sócio pode excluir perfis.')
+    if (!autorizado(autorizacao)) throw new Error('Só um CEO pode excluir perfis.')
     const r = db.usuarios.find((u) => u.id === id)
-    if (socio(r) && db.usuarios.filter(socio).length <= 1) throw new Error('Precisa existir pelo menos um sócio.')
+    if (ceo(r) && db.usuarios.filter(ceo).length <= 1) throw new Error('Precisa existir pelo menos um CEO.')
     db.usuarios = db.usuarios.filter((u) => u.id !== id)
     if (db.sessao === id) db.sessao = null
+    persist()
+  },
+  async atualizarPerfil() {
+    return this.getPerfil()
+  },
+  async listTags() {
+    return [...db.tags].sort((a, b) => a.ordem - b.ordem)
+  },
+  async saveTag(dados, id) {
+    exigirCEO()
+    const perms = (dados.permissoes || []).filter((x) => AREAS.includes(x))
+    if (id) {
+      const t = db.tags.find((x) => x.id === id)
+      if (dados.nome !== undefined && !t.base) t.nome = nomeTag(dados.nome)
+      if (dados.cor !== undefined) t.cor = dados.cor
+      if (Array.isArray(dados.permissoes)) t.permissoes = perms
+      persist()
+      return t
+    }
+    const t = { id: uid(), nome: nomeTag(dados.nome), cor: dados.cor || '#64748b', permissoes: perms, base: false, ordem: db.tags.length }
+    db.tags.push(t)
+    persist()
+    return t
+  },
+  async deleteTag(id) {
+    exigirCEO()
+    if (db.tags.find((t) => t.id === id)?.base) throw new Error('A tag @todos não pode ser excluída.')
+    db.tags = db.tags.filter((t) => t.id !== id)
+    db.usuarios.forEach((u) => (u.tags = u.tags.filter((t) => t !== id)))
     persist()
   },
   async sairPerfil() {
@@ -200,12 +260,12 @@ export const demoStore = {
 
   // ---- Financeiro (só sócios)
   async listFin(col) {
-    exigirSocio()
+    exigirArea('financeiro')
     const campo = col === 'cobrancas' ? 'vencimento' : 'data'
     return [...(db[col] || [])].sort((a, b) => b[campo].localeCompare(a[campo]))
   },
   async saveFin(col, data, id) {
-    exigirSocio()
+    exigirArea('financeiro')
     const campoArq = col === 'cobrancas' ? 'comprovante' : 'arquivo'
     const { arquivo_novo, remover_arquivo, ...dados } = data
     if (dados.valor !== undefined) dados.valor = Number(dados.valor) || 0
@@ -223,12 +283,12 @@ export const demoStore = {
     return rec
   },
   async deleteFin(col, id) {
-    exigirSocio()
+    exigirArea('financeiro')
     db[col] = db[col].filter((x) => x.id !== id)
     persist()
   },
   async abrirArquivoFin(col, registro) {
-    exigirSocio()
+    exigirArea('financeiro')
     const url = registro.comprovante || registro.arquivo
     const w = window.open()
     if (w) w.document.write(`<iframe src="${url}" style="border:0;width:100%;height:100%"></iframe>`)

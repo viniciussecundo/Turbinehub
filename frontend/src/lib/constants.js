@@ -9,15 +9,16 @@ export const STATUS = [
 
 export const FORMATOS = ['Feed', 'Carrossel', 'Story', 'Reels', 'Encarte', 'Outro']
 
-// Funções da equipe. "socio" vê o Financeiro e autoriza novos perfis.
-export const PAPEIS = {
-  socio: 'Sócio',
-  design: 'Design / Identidade visual',
-  social: 'Social media',
-  trafego: 'Tráfego pago',
-  atendimento: 'Atendimento',
+// Áreas do app que as tags liberam (estilo Discord). CEO (máx. 3) libera tudo.
+export const AREAS = {
+  conteudos: { nome: 'Conteúdos', desc: 'Kanban, calendário e lista de posts' },
+  clientes: { nome: 'Clientes', desc: 'Fichas, contatos e pastas do Drive' },
+  financeiro: { nome: 'Financeiro', desc: 'Cobranças, comprovantes, recibos e despesas' },
 }
-export const ehSocio = (perfil) => Boolean(perfil?.papeis?.includes('socio'))
+export const MAX_CEOS = 3
+export const COR_CEO = '#f5b301'
+export const ehCEO = (perfil) => Boolean(perfil?.ceo)
+export const pode = (perfil, area) => ehCEO(perfil) || Boolean(perfil?.permissoes?.includes(area))
 
 export const STATUS_CLIENTE = ['Ativo', 'Pausado', 'Cancelado']
 export const FORMAS_PAGAMENTO = ['Pix', 'Boleto', 'Transferência', 'Cartão', 'Dinheiro']

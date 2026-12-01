@@ -41,7 +41,8 @@ onBootstrap((e) => {
 // ---------------------------------------------------------------------------
 // Perfis (estilo Netflix) — o código nunca sai do servidor
 //   - Ao entrar, o perfil recebe uma "sessão" assinada (token), enviada no header X-Perfil.
-//   - Depois que existe um sócio, criar/excluir perfis e mudar funções exige autorização de um sócio.
+//   - CEO (máx. 3) gerencia equipe e tags. Depois do primeiro CEO, criar/excluir perfis
+//     exige autorização de um CEO (sessão ou código).
 // ---------------------------------------------------------------------------
 
 // Entrar num perfil: confere o código e devolve a sessão
@@ -65,14 +66,13 @@ routerAdd(
   $apis.requireAuth('users'),
 )
 
-// Perfil da sessão atual (confere se a sessão ainda vale)
+// Perfil da sessão atual (com as áreas liberadas pelas tags)
 routerAdd(
   'GET',
   '/api/turbine/perfis/eu',
   (e) => {
     const u = require(`${__hooks}/turbine_utils.js`)
-    const p = u.perfilDaSessao(e)
-    if (!p) throw new ForbiddenError('Sessão do perfil expirada.', { sessao: 'expirada' })
+    const p = u.exigirSessao(e)
     return e.json(200, u.exportar(e.app, p, false))
   },
   $apis.requireAuth('users'),
@@ -87,32 +87,31 @@ routerAdd(
     const body = e.requestInfo().body || {}
     const nome = String(body.nome || '').trim()
     const codigo = String(body.codigo || '')
-    const papeis = (Array.isArray(body.papeis) ? body.papeis : []).filter((p) => u.PAPEIS.indexOf(p) >= 0)
     if (!nome) throw new BadRequestError('Informe o nome do perfil.')
     if (!/^[0-9]{4,8}$/.test(codigo)) throw new BadRequestError('O código deve ter de 4 a 8 números.')
 
-    const primeiroSocio = u.totalSocios(e.app) === 0
-    if (!primeiroSocio && !u.socioAutorizou(e, body)) {
-      throw new ForbiddenError('Para criar um perfil, um sócio precisa autorizar com o código dele.')
-    }
-    if (primeiroSocio && papeis.indexOf('socio') < 0) {
-      throw new BadRequestError('O primeiro perfil precisa ser de um sócio.')
+    const primeiro = u.totalCEOs(e.app) === 0
+    if (!primeiro && !u.ceoAutorizou(e, body)) {
+      throw new ForbiddenError('Para criar um perfil, um CEO precisa autorizar com o código dele.')
     }
 
     const r = new Record(e.app.findCollectionByNameOrId('perfis'))
     r.set('nome', nome)
     r.set('cor', String(body.cor || '#ff6b1a'))
-    r.set('papeis', papeis)
     r.set('codigo', codigo)
+    r.set('tags', u.tagsValidas(e.app, body.tags))
+    // o primeiro perfil é sempre CEO; depois, CEO só se pedido e houver vaga
+    if (primeiro) r.set('ceo', true)
+    else if (body.ceo) u.definirCEO(e.app, r, true)
     e.app.save(r)
     return e.json(200, u.exportar(e.app, r, false))
   },
   $apis.requireAuth('users'),
 )
 
-// Editar perfil (nome, cor, funções e/ou código)
-//   - a própria pessoa: com o código atual (nome, cor, código)
-//   - um sócio: sem o código atual (ex.: redefinir código esquecido) e pode mudar funções
+// Editar perfil
+//   - a própria pessoa (com o código atual): nome, cor, código
+//   - um CEO: também tags, CEO e redefinir código esquecido (sem o código atual)
 routerAdd(
   'PATCH',
   '/api/turbine/perfis/{id}',
@@ -126,8 +125,8 @@ routerAdd(
       throw new NotFoundError('Perfil não encontrado.')
     }
     const donoOk = r.getString('codigo') === String(body.codigo_atual || '')
-    const socio = u.socioAutorizou(e, body) || (donoOk && u.ehSocio(r) ? r : null)
-    if (!donoOk && !socio) throw new BadRequestError('Código atual incorreto.')
+    const ceo = u.ceoAutorizou(e, body) || (donoOk && u.ehCEO(r) ? r : null)
+    if (!donoOk && !ceo) throw new BadRequestError('Código atual incorreto.')
 
     if (body.nome !== undefined) {
       const nome = String(body.nome).trim()
@@ -135,17 +134,18 @@ routerAdd(
       r.set('nome', nome)
     }
     if (body.cor !== undefined) r.set('cor', String(body.cor))
-    if (Array.isArray(body.papeis)) {
-      const novos = body.papeis.filter((p) => u.PAPEIS.indexOf(p) >= 0)
-      const antes = r.getStringSlice('papeis') || []
-      const mudou = novos.length !== antes.length || novos.some((p) => antes.indexOf(p) < 0)
+    if (Array.isArray(body.tags)) {
+      const novas = u.tagsValidas(e.app, body.tags)
+      const antes = r.getStringSlice('tags') || []
+      const mudou = novas.length !== antes.length || novas.some((t) => antes.indexOf(t) < 0)
       if (mudou) {
-        if (!socio) throw new ForbiddenError('Só um sócio pode mudar as funções de um perfil.')
-        if (u.ehSocio(r) && novos.indexOf('socio') < 0 && u.totalSocios(e.app) <= 1) {
-          throw new BadRequestError('Precisa existir pelo menos um sócio.')
-        }
-        r.set('papeis', novos)
+        if (!ceo) throw new ForbiddenError('Só um CEO pode dar ou tirar tags.')
+        r.set('tags', novas)
       }
+    }
+    if (body.ceo !== undefined && Boolean(body.ceo) !== u.ehCEO(r)) {
+      if (!ceo) throw new ForbiddenError('Só um CEO pode dar ou tirar a tag de CEO.')
+      u.definirCEO(e.app, r, Boolean(body.ceo))
     }
     if (body.codigo_novo) {
       const novo = String(body.codigo_novo)
@@ -158,21 +158,21 @@ routerAdd(
   $apis.requireAuth('users'),
 )
 
-// Excluir perfil — só com autorização de um sócio
+// Excluir perfil — só com autorização de um CEO
 routerAdd(
   'DELETE',
   '/api/turbine/perfis/{id}',
   (e) => {
     const u = require(`${__hooks}/turbine_utils.js`)
     const body = e.requestInfo().body || {}
-    if (!u.socioAutorizou(e, body)) throw new ForbiddenError('Só um sócio pode excluir perfis.')
+    if (!u.ceoAutorizou(e, body)) throw new ForbiddenError('Só um CEO pode excluir perfis.')
     let r
     try {
       r = e.app.findRecordById('perfis', e.request.pathValue('id'))
     } catch {
       throw new NotFoundError('Perfil não encontrado.')
     }
-    if (u.ehSocio(r) && u.totalSocios(e.app) <= 1) throw new BadRequestError('Precisa existir pelo menos um sócio.')
+    if (u.ehCEO(r) && u.totalCEOs(e.app) <= 1) throw new BadRequestError('Precisa existir pelo menos um CEO.')
     e.app.delete(r)
     return e.noContent(204)
   },
@@ -180,14 +180,91 @@ routerAdd(
 )
 
 // ---------------------------------------------------------------------------
-// Financeiro — só sócios (cobrancas = recebimentos dos clientes, recibos = despesas)
+// Tags (estilo Discord) — só CEOs criam, editam e excluem
+// ---------------------------------------------------------------------------
+routerAdd(
+  'POST',
+  '/api/turbine/tags',
+  (e) => {
+    const u = require(`${__hooks}/turbine_utils.js`)
+    u.exigirCEO(e)
+    const body = e.requestInfo().body || {}
+    const nome = String(body.nome || '').trim().replace(/^@/, '')
+    if (!nome) throw new BadRequestError('Dê um nome para a tag.')
+    if (nome.toLowerCase() === 'ceo' || nome.toLowerCase() === 'todos') throw new BadRequestError('Esse nome é reservado.')
+    const r = new Record(e.app.findCollectionByNameOrId('tags'))
+    r.set('nome', nome)
+    r.set('cor', String(body.cor || '#64748b'))
+    r.set('permissoes', (Array.isArray(body.permissoes) ? body.permissoes : []).filter((p) => u.AREAS.indexOf(p) >= 0))
+    r.set('ordem', e.app.findRecordsByFilter('tags', '', '', 0, 0).length)
+    r.set('base', false)
+    e.app.save(r)
+    return e.json(200, r)
+  },
+  $apis.requireAuth('users'),
+)
+
+routerAdd(
+  'PATCH',
+  '/api/turbine/tags/{id}',
+  (e) => {
+    const u = require(`${__hooks}/turbine_utils.js`)
+    u.exigirCEO(e)
+    const body = e.requestInfo().body || {}
+    let r
+    try {
+      r = e.app.findRecordById('tags', e.request.pathValue('id'))
+    } catch {
+      throw new NotFoundError('Tag não encontrada.')
+    }
+    if (body.nome !== undefined && !r.getBool('base')) {
+      const nome = String(body.nome).trim().replace(/^@/, '')
+      if (!nome) throw new BadRequestError('Dê um nome para a tag.')
+      if (nome.toLowerCase() === 'ceo' || nome.toLowerCase() === 'todos') throw new BadRequestError('Esse nome é reservado.')
+      r.set('nome', nome)
+    }
+    if (body.cor !== undefined) r.set('cor', String(body.cor))
+    if (Array.isArray(body.permissoes)) r.set('permissoes', body.permissoes.filter((p) => u.AREAS.indexOf(p) >= 0))
+    e.app.save(r)
+    return e.json(200, r)
+  },
+  $apis.requireAuth('users'),
+)
+
+routerAdd(
+  'DELETE',
+  '/api/turbine/tags/{id}',
+  (e) => {
+    const u = require(`${__hooks}/turbine_utils.js`)
+    u.exigirCEO(e)
+    let r
+    try {
+      r = e.app.findRecordById('tags', e.request.pathValue('id'))
+    } catch {
+      throw new NotFoundError('Tag não encontrada.')
+    }
+    if (r.getBool('base')) throw new BadRequestError('A tag @todos não pode ser excluída.')
+    // tira a tag de quem tinha
+    for (const p of e.app.findRecordsByFilter('perfis', 'tags ~ {:id}', '', 0, 0, { id: r.id })) {
+      p.set('tags', (p.getStringSlice('tags') || []).filter((t) => t !== r.id))
+      e.app.save(p)
+    }
+    e.app.delete(r)
+    return e.noContent(204)
+  },
+  $apis.requireAuth('users'),
+)
+
+// ---------------------------------------------------------------------------
+// Financeiro — só quem tem uma tag que libera "financeiro" (CEOs sempre)
+// (cobrancas = recebimentos dos clientes, recibos = despesas)
 // ---------------------------------------------------------------------------
 routerAdd(
   'GET',
   '/api/turbine/fin/{col}',
   (e) => {
     const u = require(`${__hooks}/turbine_utils.js`)
-    u.exigirSocio(e)
+    u.exigirArea(e, 'financeiro')
     const { nome, cfg } = u.colecaoFin(e)
     const lista = e.app.findRecordsByFilter(nome, '', cfg.ordem, 0, 0)
     return e.json(200, lista)
@@ -200,7 +277,7 @@ routerAdd(
   '/api/turbine/fin/{col}',
   (e) => {
     const u = require(`${__hooks}/turbine_utils.js`)
-    u.exigirSocio(e)
+    u.exigirArea(e, 'financeiro')
     const { nome, cfg } = u.colecaoFin(e)
     const r = new Record(e.app.findCollectionByNameOrId(nome))
     if (nome === 'cobrancas') r.set('status', 'aberto')
@@ -216,7 +293,7 @@ routerAdd(
   '/api/turbine/fin/{col}/{id}',
   (e) => {
     const u = require(`${__hooks}/turbine_utils.js`)
-    u.exigirSocio(e)
+    u.exigirArea(e, 'financeiro')
     const { nome, cfg } = u.colecaoFin(e)
     let r
     try {
@@ -236,7 +313,7 @@ routerAdd(
   '/api/turbine/fin/{col}/{id}',
   (e) => {
     const u = require(`${__hooks}/turbine_utils.js`)
-    u.exigirSocio(e)
+    u.exigirArea(e, 'financeiro')
     const { nome } = u.colecaoFin(e)
     try {
       e.app.delete(e.app.findRecordById(nome, e.request.pathValue('id')))
@@ -254,7 +331,7 @@ routerAdd(
   '/api/turbine/fin/{col}/{id}/arquivo',
   (e) => {
     const u = require(`${__hooks}/turbine_utils.js`)
-    u.exigirSocio(e)
+    u.exigirArea(e, 'financeiro')
     const { nome, cfg } = u.colecaoFin(e)
     let r
     try {

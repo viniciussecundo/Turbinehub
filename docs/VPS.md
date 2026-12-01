@@ -27,8 +27,8 @@ No painel `/_/` → **Settings → Backups**: ative o backup automático diário
 
 ## 4. Primeiro acesso
 1. Entre com a conta Google da agência.
-2. Crie o perfil do primeiro sócio (o primeiro perfil precisa ser de sócio).
-3. Os outros perfis são criados com a autorização (código) de um sócio.
+2. Crie o primeiro perfil: ele vira 👑 CEO automaticamente (são 3 vagas de CEO).
+3. Os outros perfis são criados com a autorização (código) de um CEO, que depois dá as tags na área Equipe.
 
 ## Pedindo ajuda à IA
 Cole este arquivo na conversa e diga em qual passo travou, com a mensagem de erro. Nunca cole senhas, chaves do Google ou o `GOOGLE_CLIENT_SECRET` no chat.
