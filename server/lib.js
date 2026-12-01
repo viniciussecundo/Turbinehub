@@ -1,4 +1,4 @@
-// Turbine Hub — utilidades do servidor (Cloudflare Workers / Pages Functions)
+// Turbine Hub — utilidades do servidor (Cloudflare Workers)
 import { HTTPException } from 'hono/http-exception'
 import { MIGRACOES } from './migracoes.js'
 

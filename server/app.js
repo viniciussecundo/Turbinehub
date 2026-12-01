@@ -1,11 +1,11 @@
-// Turbine Hub — API (Hono) rodando no Cloudflare Pages Functions
+// Turbine Hub — API (Hono) rodando num Cloudflare Worker (entrada: server/worker.js)
 //
 // Acesso em 2 etapas:
 //   1) conta Google da agência  -> cookie "th_conta"  (só e-mails de TURBINE_EMAILS)
 //   2) perfil da pessoa + código -> cookie "th_perfil" (estilo Netflix)
 // O que cada perfil vê depende das tags (estilo Discord). CEO (máx. 3) vê tudo.
 //
-// Bindings (Cloudflare > Pages > Settings): DB (D1), ARQUIVOS (R2)
+// Ligações (wrangler.jsonc): DB (D1) e ARQUIVOS (R2)
 // Variáveis: SESSION_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TURBINE_EMAILS
 import { Hono } from 'hono'
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
