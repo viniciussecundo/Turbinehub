@@ -36,8 +36,9 @@ jobs:
             unzip -q pb.zip -d "$d" && rm pb.zip
             rm -f "$d/CHANGELOG.md"
             cp -r backend/pb_migrations "$d/pb_migrations"
+            cp -r backend/pb_hooks "$d/pb_hooks"
             cp -r frontend/dist "$d/pb_public"
-            if [ "$alvo" = "windows_amd64" ]; then cp scripts/iniciar.bat "$d/"; else cp scripts/iniciar.sh "$d/"; chmod +x "$d/iniciar.sh" "$d/pocketbase"; fi
+            if [ "$alvo" = "windows_amd64" ]; then cp scripts/iniciar.bat scripts/config.exemplo.bat "$d/"; else cp scripts/iniciar.sh scripts/config.exemplo.sh "$d/"; chmod +x "$d/iniciar.sh" "$d/pocketbase"; fi
             cp docs/LEIA-ME-pacote.txt "$d/LEIA-ME.txt"
             (cd "$d" && zip -qr "../out/$d.zip" .)
           done

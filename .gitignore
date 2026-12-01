@@ -10,3 +10,7 @@ backend/pocketbase.exe
 backend/pb_public/
 *.zip
 .DS_Store
+scripts/config.bat
+scripts/config.sh
+config.bat
+config.sh

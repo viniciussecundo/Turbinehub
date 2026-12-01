@@ -1,7 +1,7 @@
 // Modo demo: guarda tudo no navegador (localStorage). Mesma interface do pbStore.
 import { hojeISO } from './constants'
 
-const KEY = 'turbine-hub-demo-v1'
+const KEY = 'turbine-hub-demo-v2'
 const listeners = new Set()
 const uid = () => Math.random().toString(36).slice(2, 10)
 const agora = () => new Date().toISOString()
@@ -13,11 +13,12 @@ const somaDias = (n) => {
 }
 
 function seed() {
+  // perfis de exemplo — no modo demo o código de todos é 1234
   const usuarios = [
-    { id: 'u1', nome: 'Gestão', email: 'gestao@turbine.tech', papeis: ['admin', 'financeiro'] },
-    { id: 'u2', nome: 'Social Media', email: 'social@turbine.tech', papeis: ['criacao'] },
-    { id: 'u3', nome: 'Design e Vídeo', email: 'design@turbine.tech', papeis: ['criacao'] },
-    { id: 'u4', nome: 'Tráfego', email: 'trafego@turbine.tech', papeis: ['trafego'] },
+    { id: 'u1', nome: 'Gestão', cor: '#ff6b1a', papeis: ['admin', 'financeiro'], codigo: '1234' },
+    { id: 'u2', nome: 'Social Media', cor: '#0ea5e9', papeis: ['criacao'], codigo: '1234' },
+    { id: 'u3', nome: 'Design e Vídeo', cor: '#a855f7', papeis: ['criacao'], codigo: '1234' },
+    { id: 'u4', nome: 'Tráfego', cor: '#22c55e', papeis: ['trafego'], codigo: '1234' },
   ]
   const clientes = [
     { id: 'c1', empresa: 'Mercado Padrão', cor: '#ff6b1a' },
@@ -41,7 +42,7 @@ function seed() {
   const comentarios = [
     { id: uid(), conteudo: conteudos[1].id, autor: 'u1', texto: 'Conferir os preços do hortifruti antes de liberar.', created: new Date(Date.now() - 30 * 60e3).toISOString() },
   ]
-  return { usuarios, clientes, conteudos, atividades, comentarios, sessao: null }
+  return { usuarios, clientes, conteudos, atividades, comentarios, conta: null, sessao: null }
 }
 
 let db = (() => {
@@ -63,15 +64,55 @@ const me = () => db.sessao
 
 export const demoStore = {
   modo: 'demo',
-  async getSession() {
-    return db.usuarios.find((u) => u.id === me()) ?? null
+  async getConta() {
+    return db.conta
   },
-  async loginDemo(userId) {
-    db.sessao = userId
+  async loginGoogle() {
+    db.conta = { email: 'agencia@turbine.demo' }
     persist()
-    return this.getSession()
+    return db.conta
   },
   async logout() {
+    db.conta = null
+    db.sessao = null
+    persist()
+  },
+  async listPerfis() {
+    return db.usuarios.map(({ codigo, ...p }) => p)
+  },
+  async getPerfil() {
+    const p = db.usuarios.find((u) => u.id === me())
+    if (!p) return null
+    const { codigo, ...pub } = p
+    return pub
+  },
+  async entrarPerfil(id, codigo) {
+    const p = db.usuarios.find((u) => u.id === id)
+    if (!p || p.codigo !== String(codigo)) throw new Error('Código incorreto.')
+    db.sessao = id
+    persist()
+    return this.getPerfil()
+  },
+  async criarPerfil({ nome, cor, papeis, codigo }) {
+    if (!nome?.trim()) throw new Error('Informe o nome do perfil.')
+    if (!/^[0-9]{4,8}$/.test(codigo || '')) throw new Error('O código deve ter de 4 a 8 números.')
+    const p = { id: uid(), nome: nome.trim(), cor, papeis: papeis || [], codigo }
+    db.usuarios.push(p)
+    persist()
+    const { codigo: _, ...pub } = p
+    return pub
+  },
+  async editarPerfil(id, { codigo_atual, codigo_novo, ...dados }) {
+    const i = db.usuarios.findIndex((u) => u.id === id)
+    if (i < 0) throw new Error('Perfil não encontrado.')
+    if (db.usuarios[i].codigo !== String(codigo_atual || '')) throw new Error('Código atual incorreto.')
+    if (codigo_novo && !/^[0-9]{4,8}$/.test(codigo_novo)) throw new Error('O código deve ter de 4 a 8 números.')
+    db.usuarios[i] = { ...db.usuarios[i], ...dados, ...(codigo_novo ? { codigo: codigo_novo } : {}) }
+    persist()
+    const { codigo, ...pub } = db.usuarios[i]
+    return pub
+  },
+  async sairPerfil() {
     db.sessao = null
     persist()
   },
@@ -80,7 +121,7 @@ export const demoStore = {
     persist()
   },
   async listUsuarios() {
-    return db.usuarios
+    return this.listPerfis()
   },
   async listClientes() {
     return [...db.clientes].sort((a, b) => a.empresa.localeCompare(b.empresa))

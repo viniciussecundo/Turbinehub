@@ -2,6 +2,7 @@
 chcp 65001 >nul
 REM Turbine Hub - inicia o servidor neste computador (Windows)
 cd /d "%~dp0"
+if exist "config.bat" call "config.bat"
 
 if exist "pb_data\data.db" goto iniciar
 echo.
@@ -21,11 +22,12 @@ if errorlevel 1 (
 echo.
 echo  TURBINE HUB rodando
 echo  -------------------------------------------
-echo  App:            http://127.0.0.1:8090
-echo  Painel admin:   http://127.0.0.1:8090/_/
-echo  Colegas no mesmo Wi-Fi: http://IP-DESTE-PC:8090  (veja com: ipconfig)
+echo  App:            http://localhost:8090
+echo  Painel admin:   http://localhost:8090/_/
+echo  Obs.: o login Google so funciona em http://localhost (este PC)
+echo        ou no servidor com dominio https.
 echo  Para desligar, feche esta janela.
 echo.
-start "" http://127.0.0.1:8090/_/
+start "" http://localhost:8090
 pocketbase.exe serve --http=0.0.0.0:8090
 pause

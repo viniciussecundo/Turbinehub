@@ -34,9 +34,13 @@ jobs:
 
       - name: Subir PocketBase
         working-directory: backend
+        env:
+          GOOGLE_CLIENT_ID: ci-client-id.apps.googleusercontent.com
+          GOOGLE_CLIENT_SECRET: ci-secret
+          TURBINE_EMAILS: agencia@teste.local
         run: |
           ./pocketbase superuser upsert ci@teste.local senha-ci-123456 --dir=./pb_data --migrationsDir=./pb_migrations
-          ./pocketbase serve --http=127.0.0.1:8090 --dir=./pb_data --migrationsDir=./pb_migrations --publicDir=../frontend/dist > pb.log 2>&1 &
+          ./pocketbase serve --http=127.0.0.1:8090 --dir=./pb_data --migrationsDir=./pb_migrations --hooksDir=./pb_hooks --publicDir=../frontend/dist > pb.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8090/api/health && break; sleep 1; done
 
       - name: Teste de integração
@@ -45,6 +49,7 @@ jobs:
           PB_URL: http://127.0.0.1:8090
           ADMIN_EMAIL: ci@teste.local
           ADMIN_PASSWORD: senha-ci-123456
+          TURBINE_EMAILS: agencia@teste.local
         run: node tests/integration.mjs
 
       - name: Log do PocketBase (se falhar)

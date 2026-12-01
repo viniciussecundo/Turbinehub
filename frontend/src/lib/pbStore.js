@@ -1,10 +1,14 @@
 // Modo real: conversa com o PocketBase (VITE_PB_URL). Mesma interface do demoStore.
+// Acesso em 2 etapas: 1) conta Google da agência  2) perfil da pessoa + código interno.
 import PocketBase from 'pocketbase'
 
 const pb = new PocketBase(import.meta.env.VITE_PB_URL)
 pb.autoCancellation(false)
 
-const toUser = (r) => r && { id: r.id, nome: r.name || r.email, email: r.email, papeis: r.papeis || [] }
+const PERFIL_KEY = 'turbine-hub-perfil'
+let perfilAtual = null
+
+const toPerfil = (r) => r && { id: r.id, nome: r.nome, cor: r.cor, papeis: r.papeis || [] }
 
 const toConteudo = (r) => ({
   id: r.id,
@@ -24,9 +28,18 @@ const toConteudo = (r) => ({
   updated: r.updated,
 })
 
+const lembrar = (p) => {
+  perfilAtual = p
+  try {
+    p ? localStorage.setItem(PERFIL_KEY, JSON.stringify(p)) : localStorage.removeItem(PERFIL_KEY)
+  } catch {}
+}
+
 export const pbStore = {
   modo: 'pocketbase',
-  async getSession() {
+
+  // ---- Etapa 1: conta Google da agência
+  async getConta() {
     if (!pb.authStore.isValid) return null
     try {
       await pb.collection('users').authRefresh()
@@ -34,17 +47,76 @@ export const pbStore = {
       pb.authStore.clear()
       return null
     }
-    return toUser(pb.authStore.record)
+    return { email: pb.authStore.record.email }
   },
-  async login(email, senha) {
-    const { record } = await pb.collection('users').authWithPassword(email, senha)
-    return toUser(record)
+  async loginGoogle() {
+    try {
+      const { record } = await pb.collection('users').authWithOAuth2({ provider: 'google' })
+      return { email: record.email }
+    } catch (err) {
+      const msg = String(err?.message || '')
+      if (err?.status === 400 || err?.status === 403 || /create|authenticate/i.test(msg)) {
+        throw new Error('Este e-mail não tem acesso. Entre com a conta Google da Turbine Tech.')
+      }
+      if (/provider|oauth2/i.test(msg)) throw new Error('Login com Google ainda não foi configurado no servidor.')
+      throw new Error('Não foi possível entrar com o Google. Tente de novo.')
+    }
   },
   async logout() {
+    lembrar(null)
     pb.authStore.clear()
   },
+
+  // ---- Etapa 2: perfis
+  async listPerfis() {
+    return (await pb.collection('perfis').getFullList({ sort: 'created' })).map(toPerfil)
+  },
+  async getPerfil() {
+    if (perfilAtual) return perfilAtual
+    try {
+      const salvo = JSON.parse(localStorage.getItem(PERFIL_KEY) || 'null')
+      if (!salvo) return null
+      const atual = toPerfil(await pb.collection('perfis').getOne(salvo.id))
+      lembrar(atual)
+      return atual
+    } catch {
+      lembrar(null)
+      return null
+    }
+  },
+  async entrarPerfil(id, codigo) {
+    try {
+      const r = await pb.send('/api/turbine/perfis/entrar', { method: 'POST', body: { perfil: id, codigo } })
+      const p = toPerfil(r)
+      lembrar(p)
+      return p
+    } catch (err) {
+      throw new Error(err?.response?.message || 'Código incorreto.')
+    }
+  },
+  async criarPerfil(dados) {
+    try {
+      return toPerfil(await pb.send('/api/turbine/perfis', { method: 'POST', body: dados }))
+    } catch (err) {
+      throw new Error(err?.response?.message || 'Não foi possível criar o perfil.')
+    }
+  },
+  async editarPerfil(id, dados) {
+    try {
+      const p = toPerfil(await pb.send(`/api/turbine/perfis/${id}`, { method: 'PATCH', body: dados }))
+      if (perfilAtual?.id === id) lembrar(p)
+      return p
+    } catch (err) {
+      throw new Error(err?.response?.message || 'Não foi possível salvar.')
+    }
+  },
+  async sairPerfil() {
+    lembrar(null)
+  },
+
+  // ---- Dados
   async listUsuarios() {
-    return (await pb.collection('users').getFullList({ sort: 'name' })).map(toUser)
+    return this.listPerfis()
   },
   async listClientes() {
     return pb.collection('clientes').getFullList({ sort: 'empresa' })
@@ -72,7 +144,7 @@ export const pbStore = {
     return pb.collection('comentarios').getFullList({ filter: pb.filter('conteudo = {:id}', { id: conteudoId }), sort: 'created' })
   },
   async addComentario(conteudoId, texto) {
-    return pb.collection('comentarios').create({ conteudo: conteudoId, autor: pb.authStore.record.id, texto })
+    return pb.collection('comentarios').create({ conteudo: conteudoId, autor: perfilAtual?.id, texto })
   },
   async contarComentarios() {
     const out = {}
@@ -84,10 +156,10 @@ export const pbStore = {
     return (await pb.collection('atividades').getList(1, limite, { sort: '-created' })).items
   },
   async logAtividade({ acao, descricao, conteudo }) {
-    await pb.collection('atividades').create({ autor: pb.authStore.record.id, acao, descricao, conteudo })
+    await pb.collection('atividades').create({ autor: perfilAtual?.id, acao, descricao, conteudo })
   },
   subscribe(fn) {
-    const cols = ['conteudos', 'comentarios', 'atividades', 'clientes']
+    const cols = ['conteudos', 'comentarios', 'atividades', 'clientes', 'perfis']
     cols.forEach((c) => pb.collection(c).subscribe('*', fn))
     return () => cols.forEach((c) => pb.collection(c).unsubscribe('*'))
   },

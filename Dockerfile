@@ -22,6 +22,7 @@ RUN apk add --no-cache ca-certificates unzip wget \
  && unzip -q /tmp/pb.zip pocketbase -d /pb \
  && rm /tmp/pb.zip
 COPY backend/pb_migrations /pb/pb_migrations
+COPY backend/pb_hooks /pb/pb_hooks
 COPY --from=web /web/dist /pb/pb_public
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh

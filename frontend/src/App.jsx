@@ -7,6 +7,7 @@ import { Lista } from './components/Lista'
 import { ConteudoModal } from './components/ConteudoModal'
 import { Atividade } from './components/Atividade'
 import { Login } from './components/Login'
+import { SelecaoPerfil } from './components/Perfis'
 import { Avatar } from './components/ui'
 
 const MODULOS = [
@@ -19,16 +20,53 @@ const MODULOS = [
 ]
 
 export default function App() {
-  const [sessao, setSessao] = useState(undefined)
+  // undefined = carregando | null = sem acesso
+  const [conta, setConta] = useState(undefined)
+  const [perfil, setPerfil] = useState(undefined)
+
   useEffect(() => {
-    api.getSession().then(setSessao)
+    ;(async () => {
+      const c = await api.getConta()
+      setConta(c)
+      setPerfil(c ? await api.getPerfil() : null)
+    })()
   }, [])
-  if (sessao === undefined) return <div className="flex h-full items-center justify-center text-slate-400">Carregando…</div>
-  if (!sessao) return <Login onEntrar={setSessao} />
-  return <Hub sessao={sessao} onSair={async () => { await api.logout(); setSessao(null) }} />
+
+  if (conta === undefined || (conta && perfil === undefined))
+    return <div className="flex h-full items-center justify-center bg-ink-950 text-slate-500">Carregando…</div>
+  if (!conta)
+    return (
+      <Login
+        onEntrar={async (c) => {
+          setConta(c)
+          setPerfil(await api.getPerfil())
+        }}
+      />
+    )
+  if (!perfil)
+    return (
+      <SelecaoPerfil
+        conta={conta}
+        onEntrou={setPerfil}
+        onSairConta={async () => {
+          await api.logout()
+          setConta(null)
+          setPerfil(null)
+        }}
+      />
+    )
+  return (
+    <Hub
+      sessao={perfil}
+      onTrocarPerfil={async () => {
+        await api.sairPerfil()
+        setPerfil(null)
+      }}
+    />
+  )
 }
 
-function Hub({ sessao, onSair }) {
+function Hub({ sessao, onTrocarPerfil }) {
   const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], atividades: [], comentarios: {} })
   const [visao, setVisao] = useState('kanban')
   const [filtros, setFiltros] = useState({ cliente: '', responsavel: '', meus: false, busca: '' })
@@ -134,15 +172,15 @@ function Hub({ sessao, onSair }) {
           <button onClick={() => setFeedAberto((v) => !v)} className="rounded-lg px-2 py-1 text-sm text-slate-300 hover:bg-white/10 xl:hidden" title="Atividade">
             🔔
           </button>
-          <button onClick={onSair} className="flex items-center gap-2 text-sm text-slate-300 hover:text-white" title="Sair">
+          <button onClick={onTrocarPerfil} className="flex items-center gap-2 text-sm text-slate-300 hover:text-white" title="Trocar perfil">
             <Avatar usuario={sessao} size="md" />
-            <span className="hidden sm:inline">Sair</span>
+            <span className="hidden sm:inline">{sessao.nome} · Trocar</span>
           </button>
         </div>
         {api.modo === 'demo' && (
           <div className="flex items-center justify-between bg-turbo-500 px-4 py-1 text-xs font-medium sm:px-6">
             <span>Modo demonstração — os dados ficam só neste navegador.</span>
-            <button onClick={async () => { await api.resetDemo(); location.reload() }} className="underline">Restaurar exemplo</button>
+            <span>Código de todos os perfis: 1234 · <button onClick={async () => { await api.resetDemo(); location.reload() }} className="underline">Restaurar exemplo</button></span>
           </div>
         )}
       </header>

@@ -7,6 +7,7 @@ export function Avatar({ usuario, size = 'sm' }) {
     <span
       title={usuario?.nome}
       className={`${s} inline-flex shrink-0 items-center justify-center rounded-full bg-ink-800 font-semibold text-white ring-2 ring-white`}
+      style={usuario?.cor ? { background: usuario.cor } : undefined}
     >
       {iniciais(usuario?.nome)}
     </span>

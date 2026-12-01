@@ -3,26 +3,24 @@ TURBINE HUB - PACOTE PRONTO PARA RODAR
 
 1. Extraia esta pasta em um lugar fixo (ex.: Documentos\turbine-hub).
 
-2. Windows: dê dois cliques em iniciar.bat
-   macOS/Linux: rode ./iniciar.sh no terminal
-   - Se o Windows mostrar "O Windows protegeu o computador", clique em
-     "Mais informações" > "Executar assim mesmo".
-   - Se perguntar sobre o firewall, permita em "Redes privadas"
-     para os colegas do mesmo Wi-Fi conseguirem acessar.
+2. LOGIN COM GOOGLE: copie "config.exemplo.bat" para "config.bat" e
+   preencha GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET e TURBINE_EMAILS.
+   Passo a passo: docs/LOGIN-GOOGLE.md no GitHub do projeto.
 
-3. Na PRIMEIRA vez a janela pede e-mail e senha do DONO do sistema
-   (superusuário, senha com 10+ caracteres). Guarde esses dados.
+3. Windows: dê dois cliques em iniciar.bat
+   (macOS/Linux: config.sh e ./iniciar.sh)
+   - "O Windows protegeu o computador": Mais informações > Executar assim mesmo.
 
-4. O navegador abre o painel http://127.0.0.1:8090/_/
-   Entre com o login do dono > coleção "users" > "New record" e
-   cadastre cada membro da equipe:
-   name, email, password, papeis (admin / financeiro / criacao / trafego)
+4. Na PRIMEIRA vez a janela pede e-mail e senha do DONO do sistema
+   (superusuário do painel /_/, senha com 10+ caracteres). Guarde.
 
-5. Abra http://127.0.0.1:8090 e entre com o login de um membro.
+5. O navegador abre http://localhost:8090
+   > Entrar com a conta Google da Turbine
+   > "Quem está usando?" > Adicionar perfil (nome, cor, funções, código)
+   > clique no perfil e digite o código.
 
-Colegas na mesma rede: http://IP-DESTE-PC:8090
-(descubra o IP com "ipconfig" no Windows; procure "Endereço IPv4").
-O app só funciona enquanto a janela preta estiver aberta neste PC.
+IMPORTANTE: o Google só permite login em http://localhost (neste PC)
+ou num servidor com domínio https. Para a equipe acessar de outros
+computadores, use o servidor (veja o README no GitHub).
 
-Os dados ficam na pasta pb_data, criada ao lado do programa.
-Faça backup dela e não a apague.
+Os dados ficam na pasta pb_data, ao lado do programa. Faça backup.
