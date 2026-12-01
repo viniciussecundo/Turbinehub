@@ -2,18 +2,27 @@ TURBINE HUB - PACOTE PRONTO PARA RODAR
 ======================================
 
 1. Extraia esta pasta em um lugar fixo (ex.: Documentos\turbine-hub).
+
 2. Windows: dê dois cliques em iniciar.bat
    macOS/Linux: rode ./iniciar.sh no terminal
-   (Windows pode perguntar sobre o firewall: permita em "Redes privadas"
-   para os colegas no mesmo Wi-Fi conseguirem acessar.)
-3. Na primeira vez abre o painel http://127.0.0.1:8090/_/
-   Crie a conta de SUPERUSUÁRIO (e-mail e senha do dono do sistema).
-4. No painel, abra a coleção "users" e cadastre cada membro da equipe:
-   name, email, password, papeis (admin / financeiro / criacao / trafego).
-5. Abra http://127.0.0.1:8090 e entre com um desses usuários.
+   - Se o Windows mostrar "O Windows protegeu o computador", clique em
+     "Mais informações" > "Executar assim mesmo".
+   - Se perguntar sobre o firewall, permita em "Redes privadas"
+     para os colegas do mesmo Wi-Fi conseguirem acessar.
+
+3. Na PRIMEIRA vez a janela pede e-mail e senha do DONO do sistema
+   (superusuário, senha com 10+ caracteres). Guarde esses dados.
+
+4. O navegador abre o painel http://127.0.0.1:8090/_/
+   Entre com o login do dono > coleção "users" > "New record" e
+   cadastre cada membro da equipe:
+   name, email, password, papeis (admin / financeiro / criacao / trafego)
+
+5. Abra http://127.0.0.1:8090 e entre com o login de um membro.
 
 Colegas na mesma rede: http://IP-DESTE-PC:8090
 (descubra o IP com "ipconfig" no Windows; procure "Endereço IPv4").
+O app só funciona enquanto a janela preta estiver aberta neste PC.
 
 Os dados ficam na pasta pb_data, criada ao lado do programa.
-Faça backup dela. Não apague essa pasta.
+Faça backup dela e não a apague.
