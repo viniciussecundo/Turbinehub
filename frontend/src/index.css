@@ -16,3 +16,12 @@
 html, body, #root { height: 100%; }
 body { @apply bg-slate-100 text-slate-900 antialiased; }
 .scroll-x { scrollbar-width: thin; }
+
+/* Celular */
+body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+.scroll-x::-webkit-scrollbar { display: none; }
+@media (max-width: 767px) {
+  /* 16px evita o zoom automático do iPhone ao tocar num campo */
+  input, select, textarea { font-size: 16px !important; }
+  .scroll-x { scrollbar-width: none; }
+}

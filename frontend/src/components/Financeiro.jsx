@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { CATEGORIAS_DESPESA, FORMAS_PAGAMENTO, brl, dataCurta, hojeISO, mesISO, nomeMes, somaMes } from '../lib/constants'
 import { Campo, Modal, inputCls } from './ui'
+import { Fab } from './Shell'
 
 const situacao = (c) => {
   if (c.status === 'pago') return { nome: 'Pago', cls: 'bg-emerald-100 text-emerald-700' }
@@ -12,9 +13,9 @@ const situacao = (c) => {
 
 function Kpi({ titulo, valor, cor = '', detalhe }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className="w-[42vw] shrink-0 snap-start rounded-xl border border-slate-200 bg-white p-3 shadow-sm md:w-auto md:p-4">
       <p className="text-xs font-medium text-slate-500">{titulo}</p>
-      <p className={`mt-1 text-xl font-bold tabular-nums ${cor}`}>{valor}</p>
+      <p className={`mt-1 text-lg font-bold tabular-nums md:text-xl ${cor}`}>{valor}</p>
       {detalhe && <p className="mt-0.5 text-xs text-slate-400">{detalhe}</p>}
     </div>
   )
@@ -124,33 +125,33 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="space-y-3 px-4 pb-3 pt-4 sm:px-6">
+      <div className="space-y-3 px-4 pb-3 pt-3 sm:px-6 md:pt-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-xl font-bold">Financeiro <span className="ml-1 rounded-full bg-ink-900 px-2 py-0.5 align-middle text-[11px] font-medium text-white">só sócios</span></h2>
-            <div className="mt-1 flex items-center gap-1 text-sm">
-              <button onClick={() => setMes((m) => somaMes(m, -1))} className="rounded px-2 py-0.5 hover:bg-white" aria-label="Mês anterior">‹</button>
+            <h2 className="hidden text-xl font-bold md:block">Financeiro <span className="ml-1 rounded-full bg-ink-900 px-2 py-0.5 align-middle text-[11px] font-medium text-white">só sócios</span></h2>
+            <div className="flex items-center gap-1 text-sm md:mt-1">
+              <button onClick={() => setMes((m) => somaMes(m, -1))} className="flex h-9 w-9 items-center justify-center rounded-lg text-lg hover:bg-white active:bg-white" aria-label="Mês anterior">‹</button>
               <span className="min-w-36 text-center font-medium">{nomeMes(mes)}</span>
-              <button onClick={() => setMes((m) => somaMes(m, 1))} className="rounded px-2 py-0.5 hover:bg-white" aria-label="Próximo mês">›</button>
+              <button onClick={() => setMes((m) => somaMes(m, 1))} className="flex h-9 w-9 items-center justify-center rounded-lg text-lg hover:bg-white active:bg-white" aria-label="Próximo mês">›</button>
               {mes !== mesISO() && <button onClick={() => setMes(mesISO())} className="ml-1 text-xs text-turbo-600 underline">hoje</button>}
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {aba === 'cobrancas' && (
-              <button onClick={repetirMesAnterior} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50" title="Cria as mensalidades deste mês com base no mês anterior">
+              <button onClick={repetirMesAnterior} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50 max-md:px-2.5 max-md:text-xs" title="Cria as mensalidades deste mês com base no mês anterior">
                 ↻ Repetir mês anterior
               </button>
             )}
             <button
               onClick={() => setModal({ col: aba, registro: null })}
-              className="rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600"
+              className="hidden rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600 md:block"
             >
               {aba === 'cobrancas' ? '+ Nova cobrança' : '+ Novo recibo'}
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="scroll-x -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 lg:grid-cols-5">
           <Kpi titulo="Previsto no mês" valor={brl(resumo.previsto)} />
           <Kpi titulo="Recebido" valor={brl(resumo.recebido)} cor="text-emerald-600" />
           <Kpi titulo="A receber" valor={brl(resumo.aReceber)} cor="text-amber-600" />
@@ -173,7 +174,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
         {erro && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{erro}</p>}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 sm:px-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28 sm:px-6 md:pb-6">
         {carregando && <p className="py-10 text-center text-sm text-slate-500">Carregando…</p>}
 
         {!carregando && aba === 'cobrancas' && (
@@ -247,6 +248,8 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
           </div>
         )}
       </div>
+
+      <Fab rotulo={aba === 'cobrancas' ? 'Cobrança' : 'Recibo'} onClick={() => setModal({ col: aba, registro: null })} />
 
       <FinModal
         modal={modal}

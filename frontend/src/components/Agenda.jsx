@@ -3,6 +3,7 @@ import { api } from '../lib/api'
 import { brl, hojeISO, pode } from '../lib/constants'
 import { datasVarejo } from '../lib/varejo'
 import { Avatar, Campo, Modal, inputCls } from './ui'
+import { Fab } from './Shell'
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -110,33 +111,33 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="space-y-3 px-4 pb-3 pt-4 sm:px-6">
+      <div className="space-y-3 px-4 pb-3 pt-3 sm:px-6 md:pt-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
+          <div className="hidden md:block">
             <h2 className="text-xl font-bold">Agenda</h2>
             <p className="text-sm text-slate-500">Compromissos da equipe, datas do varejo{verPosts && ', posts'}{verFin && ' e vencimentos'} num lugar só.</p>
           </div>
-          <div className="flex items-center gap-2">
-            <div className="flex rounded-lg bg-white p-0.5 shadow-sm">
+          <div className="flex w-full items-center gap-2 md:w-auto">
+            <div className="flex flex-1 rounded-lg bg-white p-0.5 shadow-sm md:flex-none">
               {[['proximos', 'Próximos'], ['mes', 'Mês']].map(([id, nome]) => (
-                <button key={id} onClick={() => setVisao(id)} className={`rounded-md px-3 py-1.5 text-sm ${visao === id ? 'bg-ink-900 text-white' : 'text-slate-600'}`}>
+                <button key={id} onClick={() => setVisao(id)} className={`flex-1 rounded-md px-3 py-2 text-sm md:flex-none md:py-1.5 ${visao === id ? 'bg-ink-900 text-white' : 'text-slate-600'}`}>
                   {nome}
                 </button>
               ))}
             </div>
-            <button onClick={() => setModal({ padrao: {} })} className="rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600">
+            <button onClick={() => setModal({ padrao: {} })} className="hidden rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600 md:block">
               + Compromisso
             </button>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="scroll-x -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
           {Object.entries(FILTROS)
             .filter(([id]) => (id === 'posts' ? verPosts : id === 'vencimentos' ? verFin : true))
             .map(([id, nome]) => (
               <button
                 key={id}
                 onClick={() => setFiltros((f) => ({ ...f, [id]: !f[id] }))}
-                className={`rounded-full border px-3 py-1 text-xs font-medium ${filtros[id] ? 'border-ink-900 bg-ink-900 text-white' : 'border-slate-300 bg-white text-slate-500'}`}
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium md:py-1 ${filtros[id] ? 'border-ink-900 bg-ink-900 text-white' : 'border-slate-300 bg-white text-slate-500'}`}
               >
                 {filtros[id] ? '✓ ' : ''}
                 {nome}
@@ -145,7 +146,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 sm:px-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28 sm:px-6 md:pb-6">
         {visao === 'proximos' && (
           <div className="mx-auto max-w-3xl space-y-4">
             {atrasados.length > 0 && (
@@ -216,6 +217,8 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
           </>
         )}
       </div>
+
+      <Fab rotulo="Compromisso" onClick={() => setModal({ padrao: {} })} />
 
       <EventoModal
         modal={modal}

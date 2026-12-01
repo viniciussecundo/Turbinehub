@@ -13,6 +13,7 @@ import { Clientes } from './components/Clientes'
 import { Financeiro } from './components/Financeiro'
 import { Equipe } from './components/Equipe'
 import { Agenda } from './components/Agenda'
+import { BarraInferior, Fab, ICONES, useCelular } from './components/Shell'
 
 // "area" = precisa de uma tag que libere a área (CEO libera tudo)
 const MODULOS = [
@@ -86,6 +87,8 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   const [filtros, setFiltros] = useState({ cliente: '', responsavel: '', meus: false, busca: '' })
   const [modal, setModal] = useState({ aberto: false, conteudo: null, padrao: {} })
   const [feedAberto, setFeedAberto] = useState(false)
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false)
+  const celular = useCelular()
   const [aviso, setAviso] = useState('')
 
   const carregar = useCallback(async () => {
@@ -169,10 +172,27 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   const novo = (padrao = {}) => setModal({ aberto: true, conteudo: null, padrao })
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-[100dvh] flex-col">
       {/* Topo */}
-      <header className="bg-ink-950 text-white">
-        <div className="flex items-center gap-4 px-4 py-3 sm:px-6">
+      <header className="shrink-0 bg-ink-950 text-white" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+        {/* Celular: barra compacta com o nome da área */}
+        <div className="flex h-14 items-center gap-3 px-4 md:hidden">
+          <span className="text-lg font-black tracking-tight">
+            T<span className="text-turbo-500">H</span>
+          </span>
+          <h1 className="flex-1 truncate text-lg font-bold">{MODULOS.find((m) => m.id === modulo)?.nome}</h1>
+          {modulo === 'conteudos' && (
+            <button onClick={() => setFeedAberto(true)} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-300 active:bg-white/10" aria-label="Atividade da equipe">
+              {ICONES.sino}
+            </button>
+          )}
+          <button onClick={onTrocarPerfil} className="rounded-full" aria-label={`${sessao.nome}: trocar perfil`} title="Trocar perfil">
+            <Avatar usuario={sessao} size="md" />
+          </button>
+        </div>
+
+        {/* Computador: menu completo */}
+        <div className="hidden items-center gap-4 px-6 py-3 md:flex">
           <h1 className="text-lg font-black tracking-tight">
             TURBINE <span className="text-turbo-500">HUB</span>
           </h1>
@@ -198,13 +218,16 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           </button>
           <button onClick={onTrocarPerfil} className="flex items-center gap-2 text-sm text-slate-300 hover:text-white" title="Trocar perfil">
             <Avatar usuario={sessao} size="md" />
-            <span className="hidden sm:inline">{sessao.nome} · Trocar</span>
+            <span>{sessao.nome} · Trocar</span>
           </button>
         </div>
         {api.modo === 'demo' && (
-          <div className="flex items-center justify-between bg-turbo-500 px-4 py-1 text-xs font-medium sm:px-6">
-            <span>Modo demonstração — os dados ficam só neste navegador.</span>
-            <span>Código de todos os perfis: 1234 · <button onClick={async () => { await api.resetDemo(); location.reload() }} className="underline">Restaurar exemplo</button></span>
+          <div className="flex items-center justify-between gap-2 bg-turbo-500 px-4 py-1 text-[11px] font-medium sm:px-6 sm:text-xs">
+            <span className="truncate">
+              <span className="sm:hidden">Demonstração · código 1234</span>
+              <span className="hidden sm:inline">Modo demonstração — os dados ficam só neste navegador. Código de todos os perfis: 1234</span>
+            </span>
+            <button onClick={async () => { await api.resetDemo(); location.reload() }} className="shrink-0 underline">Restaurar exemplo</button>
           </div>
         )}
       </header>
@@ -260,46 +283,62 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
       <div className="flex min-h-0 flex-1">
         <main className="flex min-w-0 flex-1 flex-col">
           {/* Cabeçalho do módulo */}
-          <div className="space-y-3 px-4 pb-3 pt-4 sm:px-6">
-            <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="space-y-2.5 px-4 pb-3 pt-3 sm:px-6 md:space-y-3 md:pt-4">
+            <div className="flex flex-wrap items-end justify-between gap-2 md:gap-3">
               <div>
-                <h2 className="text-xl font-bold">Conteúdos</h2>
+                <h2 className="hidden text-xl font-bold md:block">Conteúdos</h2>
                 <p className="text-sm text-slate-500">
                   <b className="text-turbo-600">{resumo.hoje}</b> para hoje · <b className={resumo.atrasados ? 'text-red-600' : ''}>{resumo.atrasados}</b> atrasados ·{' '}
                   <b>{resumo.meus}</b> comigo
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <div className="flex rounded-lg bg-white p-0.5 shadow-sm">
+              <div className="flex w-full items-center gap-2 md:w-auto">
+                <div className="flex flex-1 rounded-lg bg-white p-0.5 shadow-sm md:flex-none">
                   {[['kanban', 'Kanban'], ['calendario', 'Calendário'], ['lista', 'Lista']].map(([id, nome]) => (
-                    <button key={id} onClick={() => setVisao(id)} className={`rounded-md px-3 py-1.5 text-sm ${visao === id ? 'bg-ink-900 text-white' : 'text-slate-600'}`}>
+                    <button key={id} onClick={() => setVisao(id)} className={`flex-1 rounded-md px-3 py-2 text-sm md:flex-none md:py-1.5 ${visao === id ? 'bg-ink-900 text-white' : 'text-slate-600'}`}>
                       {nome}
                     </button>
                   ))}
                 </div>
-                <button onClick={() => novo()} className="rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600">
+                <button onClick={() => novo()} className="hidden rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600 md:block">
                   + Novo
                 </button>
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex gap-2 md:hidden">
+              <input
+                value={filtros.busca}
+                onChange={(e) => setFiltros((f) => ({ ...f, busca: e.target.value }))}
+                placeholder="Buscar post…"
+                type="search"
+                className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-turbo-500"
+              />
+              <button
+                onClick={() => setFiltrosAbertos((v) => !v)}
+                className={`relative flex items-center gap-1.5 rounded-lg border px-3 text-sm font-medium ${filtrosAbertos ? 'border-ink-900 bg-ink-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`}
+              >
+                {ICONES.filtro} Filtros
+                {(filtros.cliente || filtros.responsavel || filtros.meus) && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-turbo-500 ring-2 ring-slate-100" />}
+              </button>
+            </div>
+            <div className={`${filtrosAbertos ? 'grid' : 'hidden'} grid-cols-2 gap-2 md:flex md:flex-wrap`}>
               <input
                 value={filtros.busca}
                 onChange={(e) => setFiltros((f) => ({ ...f, busca: e.target.value }))}
                 placeholder="Buscar…"
-                className="w-36 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-turbo-500 sm:w-48"
+                className="hidden w-48 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-turbo-500 md:block"
               />
-              <select value={filtros.cliente} onChange={(e) => setFiltros((f) => ({ ...f, cliente: e.target.value }))} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm">
+              <select value={filtros.cliente} onChange={(e) => setFiltros((f) => ({ ...f, cliente: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm md:py-1.5">
                 <option value="">Todos os clientes</option>
                 {dados.clientes.map((c) => <option key={c.id} value={c.id}>{c.empresa}</option>)}
               </select>
-              <select value={filtros.responsavel} onChange={(e) => setFiltros((f) => ({ ...f, responsavel: e.target.value }))} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm">
+              <select value={filtros.responsavel} onChange={(e) => setFiltros((f) => ({ ...f, responsavel: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm md:py-1.5">
                 <option value="">Toda a equipe</option>
                 {dados.usuarios.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
               </select>
               <button
                 onClick={() => setFiltros((f) => ({ ...f, meus: !f.meus }))}
-                className={`rounded-lg border px-3 py-1.5 text-sm ${filtros.meus ? 'border-turbo-500 bg-turbo-50 font-medium text-turbo-600' : 'border-slate-300 bg-white text-slate-600'}`}
+                className={`col-span-2 rounded-lg border px-3 py-2 text-sm md:py-1.5 ${filtros.meus ? 'border-turbo-500 bg-turbo-50 font-medium text-turbo-600' : 'border-slate-300 bg-white text-slate-600'}`}
               >
                 Só os meus
               </button>
@@ -315,11 +354,11 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
 
         {/* Feed de atividade */}
         <aside
-          className={`${feedAberto ? 'fixed inset-y-0 right-0 z-40 shadow-2xl' : 'hidden'} w-80 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-4 xl:static xl:block xl:shadow-none`}
+          className={`${feedAberto ? 'fixed inset-y-0 right-0 z-40 shadow-2xl' : 'hidden'} w-[88vw] max-w-80 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-4 xl:static xl:block xl:shadow-none`}
         >
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-sm font-semibold">Atividade da equipe</h3>
-            <button onClick={() => setFeedAberto(false)} className="text-slate-400 xl:hidden">✕</button>
+            <button onClick={() => setFeedAberto(false)} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 active:bg-slate-100 xl:hidden" aria-label="Fechar">✕</button>
           </div>
           <Atividade
             itens={dados.atividades}
@@ -352,8 +391,17 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         onExcluir={excluir}
       />
 
+      {modulo === 'conteudos' && <Fab rotulo="Novo post" onClick={() => novo()} />}
+
+      <BarraInferior modulos={liberados} ativo={modulo} onTrocar={(id) => { setModulo(id); setFeedAberto(false) }} />
+
       {aviso && (
-        <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink-900 px-4 py-2 text-sm text-white shadow-lg">{aviso}</div>
+        <div
+          className="fixed bottom-4 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-full bg-ink-900 px-4 py-2 text-center text-sm text-white shadow-lg"
+          style={celular ? { bottom: 'calc(5.5rem + env(safe-area-inset-bottom))' } : undefined}
+        >
+          {aviso}
+        </div>
       )}
     </div>
   )
