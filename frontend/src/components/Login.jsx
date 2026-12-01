@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 
 const GoogleG = () => (
@@ -13,6 +13,19 @@ const GoogleG = () => (
 export function Login({ onEntrar }) {
   const [erro, setErro] = useState('')
   const [carregando, setCarregando] = useState(false)
+
+  // erros que voltam do Google (/?erro=...)
+  useEffect(() => {
+    const codigo = new URLSearchParams(location.search).get('erro')
+    if (!codigo) return
+    setErro(
+      {
+        acesso: 'Este e-mail não tem acesso. Entre com a conta Google da Turbine Tech.',
+        google: 'O login com Google ainda não foi configurado no Cloudflare.',
+      }[codigo] || 'Não foi possível entrar com o Google. Tente de novo.',
+    )
+    history.replaceState(null, '', '/')
+  }, [])
 
   async function entrar() {
     setErro('')

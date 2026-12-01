@@ -14,3 +14,5 @@ scripts/config.bat
 scripts/config.sh
 config.bat
 config.sh
+.wrangler/
+.dev.vars

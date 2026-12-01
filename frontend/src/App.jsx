@@ -28,13 +28,16 @@ export default function App() {
   const [conta, setConta] = useState(undefined)
   const [perfil, setPerfil] = useState(undefined)
 
-  useEffect(() => {
-    ;(async () => {
-      const c = await api.getConta()
-      setConta(c)
-      setPerfil(c ? await api.getPerfil() : null)
-    })()
+  // relê conta e perfil (usado no início e quando uma sessão expira)
+  const recomecar = useCallback(async () => {
+    const c = await api.getConta()
+    setConta(c)
+    setPerfil(c ? await api.getPerfil() : null)
   }, [])
+
+  useEffect(() => {
+    recomecar()
+  }, [recomecar])
 
   if (conta === undefined || (conta && perfil === undefined))
     return <div className="flex h-full items-center justify-center bg-ink-950 text-slate-500">Carregando…</div>
@@ -63,6 +66,7 @@ export default function App() {
     <Hub
       sessao={perfil}
       onPerfilAtualizado={setPerfil}
+      onSessaoExpirada={recomecar}
       onTrocarPerfil={async () => {
         await api.sairPerfil()
         setPerfil(null)
@@ -71,7 +75,7 @@ export default function App() {
   )
 }
 
-function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado }) {
+function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], tags: [], atividades: [], comentarios: {} })
   const liberados = MODULOS.filter((m) => m.pronto && (!m.area || pode(sessao, m.area)))
   const [escolhido, setModulo] = useState(liberados[0]?.id || 'equipe')
@@ -84,14 +88,15 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado }) {
   const [aviso, setAviso] = useState('')
 
   const carregar = useCallback(async () => {
-    const [conteudos, clientes, usuarios, tags, atividades, comentarios] = await Promise.all([
-      api.listConteudos(), api.listClientes(), api.listUsuarios(), api.listTags(), api.listAtividades(30), api.contarComentarios(),
-    ])
-    setDados({ conteudos, clientes, usuarios, tags, atividades, comentarios })
-    // as tags da pessoa podem ter mudado: relê as áreas liberadas
-    const p = await api.atualizarPerfil()
-    if (p) onPerfilAtualizado(p)
-  }, [onPerfilAtualizado])
+    try {
+      const { perfil, conteudos, clientes, usuarios, tags, atividades, comentarios } = await api.carregarTudo()
+      setDados({ conteudos, clientes, usuarios, tags, atividades, comentarios })
+      // as tags da pessoa podem ter mudado: atualiza as áreas liberadas
+      if (perfil) onPerfilAtualizado(perfil)
+    } catch (err) {
+      if (err?.sessaoExpirada || err?.codigo === 'conta') onSessaoExpirada()
+    }
+  }, [onPerfilAtualizado, onSessaoExpirada])
 
   useEffect(() => {
     carregar()

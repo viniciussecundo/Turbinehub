@@ -235,6 +235,29 @@ export const demoStore = {
     db = seed()
     persist()
   },
+  async carregarTudo() {
+    const perfil = await this.getPerfil()
+    const perms = perfil?.permissoes || []
+    const tem = (a) => perms.includes(a)
+    const comentarios = {}
+    db.comentarios.forEach((c) => (comentarios[c.conteudo] = (comentarios[c.conteudo] || 0) + 1))
+    return {
+      perfil,
+      usuarios: await this.listPerfis(),
+      tags: await this.listTags(),
+      clientes: tem('clientes') ? await this.listClientes() : tem('conteudos') ? (await this.listClientes()).map(({ id, empresa, cor, status }) => ({ id, empresa, cor, status })) : [],
+      conteudos: tem('conteudos') ? db.conteudos : [],
+      atividades: tem('conteudos') ? await this.listAtividades(30) : [],
+      comentarios: tem('conteudos') ? comentarios : {},
+    }
+  },
+  async baixarBackup() {
+    exigirCEO()
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' }))
+    a.download = 'turbine-hub-demo-backup.json'
+    a.click()
+  },
   async listUsuarios() {
     return this.listPerfis()
   },

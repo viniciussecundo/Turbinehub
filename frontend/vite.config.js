@@ -7,4 +7,6 @@ import { viteSingleFile } from 'vite-plugin-singlefile'
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), ...(mode === 'demo' ? [viteSingleFile()] : [])],
   build: { outDir: mode === 'demo' ? 'dist-demo' : 'dist' },
+  // em desenvolvimento, /api vai para a API local do Cloudflare (`npm run dev` na raiz)
+  server: { proxy: { '/api': 'http://127.0.0.1:8788' } },
 }))

@@ -6,12 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
-env:
-  PB_VERSION: 0.40.6
-
 jobs:
   testar:
-    name: Build + teste com PocketBase real
+    name: Build + teste da API no Cloudflare (local)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -19,39 +16,24 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
 
-      - name: Instalar e buildar o front-end
-        working-directory: frontend
-        run: |
-          npm ci
-          VITE_PB_URL=/ npm run build
+      - name: Instalar dependências
+        run: npm ci
 
-      - name: Baixar PocketBase
-        run: |
-          wget -q "https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}/pocketbase_${PB_VERSION}_linux_amd64.zip" -O pb.zip
-          unzip -q pb.zip pocketbase -d backend
+      - name: Build do site (igual ao Cloudflare Pages)
+        run: npm run build
 
-      - name: Subir PocketBase
-        working-directory: backend
-        env:
-          GOOGLE_CLIENT_ID: ci-client-id.apps.googleusercontent.com
-          GOOGLE_CLIENT_SECRET: ci-secret
-          TURBINE_EMAILS: agencia@teste.local
+      - name: Subir a API local (wrangler + D1 + R2 simulados)
         run: |
-          ./pocketbase superuser upsert ci@teste.local senha-ci-123456 --dir=./pb_data --migrationsDir=./pb_migrations
-          ./pocketbase serve --http=127.0.0.1:8090 --dir=./pb_data --migrationsDir=./pb_migrations --hooksDir=./pb_hooks --publicDir=../frontend/dist > pb.log 2>&1 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8090/api/health && break; sleep 1; done
+          npm run dev > wrangler.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8788/api/saude && break; sleep 1; done
 
       - name: Teste de integração
-        working-directory: frontend
-        env:
-          PB_URL: http://127.0.0.1:8090
-          ADMIN_EMAIL: ci@teste.local
-          ADMIN_PASSWORD: senha-ci-123456
-          TURBINE_EMAILS: agencia@teste.local
-        run: node tests/integration.mjs
+        run: npm test
 
-      - name: Log do PocketBase (se falhar)
+      - name: Log do wrangler (se falhar)
         if: failure()
-        run: cat backend/pb.log
+        run: cat wrangler.log
