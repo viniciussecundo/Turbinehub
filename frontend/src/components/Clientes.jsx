@@ -1,0 +1,272 @@
+import { useEffect, useMemo, useState } from 'react'
+import { api } from '../lib/api'
+import { CORES_CLIENTE, STATUS_CLIENTE, dataCurta, hojeISO, linkInsta, linkWhats } from '../lib/constants'
+import { Avatar, Campo, Modal, inputCls } from './ui'
+
+const vazio = () => ({
+  empresa: '',
+  cor: CORES_CLIENTE[0],
+  status: 'Ativo',
+  responsavel: '',
+  segmento: '',
+  cidade: '',
+  contato_nome: '',
+  whatsapp: '',
+  email: '',
+  instagram: '',
+  servicos: '',
+  inicio: '',
+  link_drive: '',
+  observacoes: '',
+})
+
+const corStatus = {
+  Ativo: 'bg-emerald-100 text-emerald-700',
+  Pausado: 'bg-amber-100 text-amber-700',
+  Cancelado: 'bg-slate-200 text-slate-600',
+}
+
+function Atalho({ href, children, titulo }) {
+  if (!href) return null
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      title={titulo}
+      onClick={(e) => e.stopPropagation()}
+      className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-turbo-500 hover:text-turbo-600"
+    >
+      {children}
+    </a>
+  )
+}
+
+export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onVerConteudos }) {
+  const [busca, setBusca] = useState('')
+  const [status, setStatus] = useState('Ativo')
+  const [modal, setModal] = useState(null) // null | {} | cliente
+
+  const porCliente = useMemo(() => {
+    const hoje = hojeISO()
+    const out = {}
+    for (const c of conteudos) {
+      const o = (out[c.cliente] ||= { pendentes: 0, proximo: '' })
+      if (c.status !== 'postado') o.pendentes++
+      if (c.data_publicacao >= hoje && c.status !== 'postado' && (!o.proximo || c.data_publicacao < o.proximo)) o.proximo = c.data_publicacao
+    }
+    return out
+  }, [conteudos])
+
+  const lista = useMemo(() => {
+    const b = busca.trim().toLowerCase()
+    return clientes.filter(
+      (c) =>
+        (!status || (c.status || 'Ativo') === status) &&
+        (!b || [c.empresa, c.segmento, c.cidade, c.contato_nome].some((x) => x?.toLowerCase().includes(b))),
+    )
+  }, [clientes, busca, status])
+
+  const contagem = (s) => clientes.filter((c) => (c.status || 'Ativo') === s).length
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="space-y-3 px-4 pb-3 pt-4 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold">Clientes</h2>
+            <p className="text-sm text-slate-500">
+              <b>{contagem('Ativo')}</b> ativos · <b>{contagem('Pausado')}</b> pausados
+            </p>
+          </div>
+          <button onClick={() => setModal({})} className="rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600">
+            + Novo cliente
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <input
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar cliente, cidade, segmento…"
+            className="w-56 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-turbo-500"
+          />
+          <div className="flex rounded-lg bg-white p-0.5 shadow-sm">
+            {[...STATUS_CLIENTE, ''].map((s) => (
+              <button key={s || 'todos'} onClick={() => setStatus(s)} className={`rounded-md px-3 py-1.5 text-sm ${status === s ? 'bg-ink-900 text-white' : 'text-slate-600'}`}>
+                {s || 'Todos'}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 sm:px-6">
+        {lista.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nenhum cliente aqui.</p>}
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {lista.map((c) => {
+            const info = porCliente[c.id] || { pendentes: 0 }
+            const resp = mapas.usuarios[c.responsavel]
+            return (
+              <div
+                key={c.id}
+                onClick={() => setModal(c)}
+                className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-turbo-400 hover:shadow"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="mt-1 h-3 w-3 shrink-0 rounded-full" style={{ background: c.cor || '#94a3b8' }} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <h3 className="truncate font-semibold">{c.empresa}</h3>
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${corStatus[c.status || 'Ativo']}`}>{c.status || 'Ativo'}</span>
+                    </div>
+                    <p className="truncate text-xs text-slate-500">{[c.segmento, c.cidade].filter(Boolean).join(' · ') || 'Sem segmento'}</p>
+                    {c.servicos && <p className="mt-1 truncate text-xs text-slate-600">{c.servicos}</p>}
+                  </div>
+                  {resp && <Avatar usuario={resp} />}
+                </div>
+                <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onVerConteudos(c.id)
+                    }}
+                    className="hover:text-turbo-600"
+                  >
+                    <b className="text-slate-700">{info.pendentes}</b> conteúdos em andamento
+                    {info.proximo && <> · próximo {dataCurta(info.proximo)}</>}
+                  </button>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  <Atalho href={linkWhats(c.whatsapp)} titulo={c.contato_nome}>WhatsApp</Atalho>
+                  <Atalho href={linkInsta(c.instagram)}>Instagram</Atalho>
+                  <Atalho href={c.link_drive} titulo="Pasta de mídias no Google Drive">📁 Drive</Atalho>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      <ClienteModal
+        aberto={modal !== null}
+        cliente={modal?.id ? modal : null}
+        usuarios={usuarios}
+        total={clientes.length}
+        onClose={() => setModal(null)}
+        onSalvo={async (c, novo) => {
+          await api.logAtividade({ acao: novo ? 'cadastrou o cliente' : 'editou o cliente', descricao: c.empresa, conteudo: null })
+          setModal(null)
+          onAlterado(novo ? 'Cliente cadastrado' : 'Cliente salvo')
+        }}
+      />
+    </div>
+  )
+}
+
+function ClienteModal({ aberto, cliente, usuarios, total, onClose, onSalvo }) {
+  const [f, setF] = useState(vazio())
+  const [erro, setErro] = useState('')
+  const [salvando, setSalvando] = useState(false)
+
+  useEffect(() => {
+    if (!aberto) return
+    setErro('')
+    setF(cliente ? { ...vazio(), ...cliente } : { ...vazio(), cor: CORES_CLIENTE[total % CORES_CLIENTE.length] })
+  }, [aberto, cliente, total])
+
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
+
+  async function salvar(e) {
+    e.preventDefault()
+    if (!f.empresa.trim()) return setErro('Informe o nome do cliente.')
+    setSalvando(true)
+    setErro('')
+    try {
+      const dados = Object.fromEntries(Object.keys(vazio()).map((k) => [k, typeof f[k] === 'string' ? f[k].trim() : f[k]]))
+      const salvo = await api.saveCliente(dados, cliente?.id)
+      await onSalvo(salvo, !cliente)
+    } catch (err) {
+      setErro(err.message)
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  return (
+    <Modal aberto={aberto} onClose={onClose} titulo={cliente ? cliente.empresa : 'Novo cliente'}>
+      <form onSubmit={salvar} className="grid gap-4 p-5 sm:grid-cols-2">
+        <Campo label="Nome do cliente / empresa *" className="sm:col-span-2">
+          <input className={inputCls} value={f.empresa} onChange={set('empresa')} placeholder="Ex.: Mercado Padrão" autoFocus={!cliente} />
+        </Campo>
+        <Campo label="Status">
+          <select className={inputCls} value={f.status} onChange={set('status')}>
+            {STATUS_CLIENTE.map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </Campo>
+        <Campo label="Responsável na Turbine">
+          <select className={inputCls} value={f.responsavel} onChange={set('responsavel')}>
+            <option value="">Ninguém</option>
+            {usuarios.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
+          </select>
+        </Campo>
+        <Campo label="Segmento">
+          <input className={inputCls} value={f.segmento} onChange={set('segmento')} placeholder="Supermercado, farmácia, moda…" />
+        </Campo>
+        <Campo label="Cidade">
+          <input className={inputCls} value={f.cidade} onChange={set('cidade')} />
+        </Campo>
+        <Campo label="Serviços contratados" className="sm:col-span-2">
+          <input className={inputCls} value={f.servicos} onChange={set('servicos')} placeholder="Ex.: Social media + Tráfego + Encartes" />
+        </Campo>
+
+        <p className="-mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 sm:col-span-2">Contato</p>
+        <Campo label="Nome do contato">
+          <input className={inputCls} value={f.contato_nome} onChange={set('contato_nome')} />
+        </Campo>
+        <Campo label="WhatsApp">
+          <input className={inputCls} value={f.whatsapp} onChange={set('whatsapp')} placeholder="(84) 99999-0000" inputMode="tel" />
+        </Campo>
+        <Campo label="E-mail">
+          <input className={inputCls} value={f.email} onChange={set('email')} type="email" />
+        </Campo>
+        <Campo label="Instagram">
+          <input className={inputCls} value={f.instagram} onChange={set('instagram')} placeholder="@perfil" />
+        </Campo>
+
+        <p className="-mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 sm:col-span-2">Arquivos e contrato</p>
+        <Campo label="Pasta de mídias no Google Drive" className="sm:col-span-2">
+          <input className={inputCls} value={f.link_drive} onChange={set('link_drive')} placeholder="https://drive.google.com/drive/folders/…" type="url" />
+        </Campo>
+        <Campo label="Cliente desde">
+          <input className={inputCls} value={f.inicio} onChange={set('inicio')} type="date" />
+        </Campo>
+        <div>
+          <span className="mb-1 block text-xs font-medium text-slate-600">Cor no calendário</span>
+          <div className="flex flex-wrap gap-1.5">
+            {CORES_CLIENTE.map((c) => (
+              <button
+                type="button"
+                key={c}
+                onClick={() => setF((x) => ({ ...x, cor: c }))}
+                className={`h-8 w-8 rounded-lg ${f.cor === c ? 'ring-2 ring-ink-900 ring-offset-2' : ''}`}
+                style={{ background: c }}
+                aria-label={`Cor ${c}`}
+              />
+            ))}
+          </div>
+        </div>
+        <Campo label="Observações (tom de voz, restrições, acessos combinados…)" className="sm:col-span-2">
+          <textarea className={`${inputCls} min-h-24`} value={f.observacoes} onChange={set('observacoes')} />
+        </Campo>
+
+        {erro && <p className="text-sm text-red-600 sm:col-span-2">{erro}</p>}
+        <div className="flex justify-end gap-2 sm:col-span-2">
+          <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Cancelar</button>
+          <button disabled={salvando} className="rounded-lg bg-turbo-500 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-600 disabled:opacity-50">
+            {salvando ? 'Salvando…' : 'Salvar'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

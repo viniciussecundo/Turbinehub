@@ -7,6 +7,18 @@ pb.autoCancellation(false)
 
 const PERFIL_KEY = 'turbine-hub-perfil'
 let perfilAtual = null
+let sessaoToken = '' // sessão assinada pelo servidor (header X-Perfil)
+
+const hdr = () => (sessaoToken ? { 'X-Perfil': sessaoToken } : {})
+const dia = (v) => (v ? String(v).slice(0, 10) : '')
+const meioDia = (v) => (v ? v.slice(0, 10) + ' 12:00:00.000Z' : '')
+
+// Erros do servidor -> mensagens em português (e marca sessão vencida)
+function erro(err, padrao) {
+  const e = new Error(err?.response?.message || padrao)
+  e.sessaoExpirada = err?.response?.data?.sessao === 'expirada'
+  return e
+}
 
 const toPerfil = (r) => r && { id: r.id, nome: r.nome, cor: r.cor, papeis: r.papeis || [] }
 
@@ -28,12 +40,17 @@ const toConteudo = (r) => ({
   updated: r.updated,
 })
 
-const lembrar = (p) => {
+const lembrar = (p, token) => {
   perfilAtual = p
+  if (token !== undefined) sessaoToken = token || ''
+  if (!p) sessaoToken = ''
   try {
-    p ? localStorage.setItem(PERFIL_KEY, JSON.stringify(p)) : localStorage.removeItem(PERFIL_KEY)
+    p ? localStorage.setItem(PERFIL_KEY, JSON.stringify({ ...p, token: sessaoToken })) : localStorage.removeItem(PERFIL_KEY)
   } catch {}
 }
+
+const toCliente = (r) => ({ ...r, inicio: dia(r.inicio) })
+const toFin = (r) => ({ ...r, vencimento: dia(r.vencimento), pago_em: dia(r.pago_em), data: dia(r.data) })
 
 export const pbStore = {
   modo: 'pocketbase',
@@ -75,8 +92,10 @@ export const pbStore = {
     if (perfilAtual) return perfilAtual
     try {
       const salvo = JSON.parse(localStorage.getItem(PERFIL_KEY) || 'null')
-      if (!salvo) return null
-      const atual = toPerfil(await pb.collection('perfis').getOne(salvo.id))
+      if (!salvo?.token) return null
+      sessaoToken = salvo.token
+      // o servidor confere a sessão e devolve o perfil atualizado (funções podem ter mudado)
+      const atual = toPerfil(await pb.send('/api/turbine/perfis/eu', { headers: hdr() }))
       lembrar(atual)
       return atual
     } catch {
@@ -88,7 +107,7 @@ export const pbStore = {
     try {
       const r = await pb.send('/api/turbine/perfis/entrar', { method: 'POST', body: { perfil: id, codigo } })
       const p = toPerfil(r)
-      lembrar(p)
+      lembrar(p, r.token)
       return p
     } catch (err) {
       throw new Error(err?.response?.message || 'Código incorreto.')
@@ -96,18 +115,25 @@ export const pbStore = {
   },
   async criarPerfil(dados) {
     try {
-      return toPerfil(await pb.send('/api/turbine/perfis', { method: 'POST', body: dados }))
+      return toPerfil(await pb.send('/api/turbine/perfis', { method: 'POST', body: dados, headers: hdr() }))
     } catch (err) {
       throw new Error(err?.response?.message || 'Não foi possível criar o perfil.')
     }
   },
   async editarPerfil(id, dados) {
     try {
-      const p = toPerfil(await pb.send(`/api/turbine/perfis/${id}`, { method: 'PATCH', body: dados }))
+      const p = toPerfil(await pb.send(`/api/turbine/perfis/${id}`, { method: 'PATCH', body: dados, headers: hdr() }))
       if (perfilAtual?.id === id) lembrar(p)
       return p
     } catch (err) {
       throw new Error(err?.response?.message || 'Não foi possível salvar.')
+    }
+  },
+  async excluirPerfil(id, autorizacao) {
+    try {
+      await pb.send(`/api/turbine/perfis/${id}`, { method: 'DELETE', body: { autorizacao }, headers: hdr() })
+    } catch (err) {
+      throw new Error(err?.response?.message || 'Não foi possível excluir.')
     }
   },
   async sairPerfil() {
@@ -119,10 +145,67 @@ export const pbStore = {
     return this.listPerfis()
   },
   async listClientes() {
-    return pb.collection('clientes').getFullList({ sort: 'empresa' })
+    return (await pb.collection('clientes').getFullList({ sort: 'empresa' })).map(toCliente)
   },
   async createCliente(data) {
-    return pb.collection('clientes').create(data)
+    return this.saveCliente(data)
+  },
+  async saveCliente(data, id) {
+    const { id: _i, created, updated, collectionId, collectionName, ...body } = data
+    if ('inicio' in body) body.inicio = meioDia(body.inicio)
+    try {
+      const r = id ? await pb.collection('clientes').update(id, body) : await pb.collection('clientes').create(body)
+      return toCliente(r)
+    } catch (err) {
+      const campo = Object.keys(err?.response?.data || {})[0]
+      throw new Error(campo === 'email' ? 'E-mail inválido.' : campo === 'link_drive' ? 'Link do Drive inválido.' : 'Não foi possível salvar o cliente.')
+    }
+  },
+
+  // ---- Financeiro (só sócios; o servidor confere)
+  async listFin(col) {
+    try {
+      return (await pb.send(`/api/turbine/fin/${col}`, { headers: hdr() })).map(toFin)
+    } catch (err) {
+      throw erro(err, 'Não foi possível carregar o financeiro.')
+    }
+  },
+  async saveFin(col, data, id) {
+    const fd = new FormData()
+    for (const [k, v] of Object.entries(data)) {
+      if (v === undefined || v === null) continue
+      if (k === 'arquivo_novo') {
+        if (v) fd.append(col === 'cobrancas' ? 'comprovante' : 'arquivo', v)
+      } else if (['vencimento', 'pago_em', 'data'].includes(k)) fd.append(k, meioDia(v))
+      else fd.append(k, v)
+    }
+    try {
+      const r = await pb.send(`/api/turbine/fin/${col}${id ? '/' + id : ''}`, { method: id ? 'PATCH' : 'POST', body: fd, headers: hdr() })
+      return toFin(r)
+    } catch (err) {
+      throw erro(err, 'Não foi possível salvar.')
+    }
+  },
+  async deleteFin(col, id) {
+    try {
+      await pb.send(`/api/turbine/fin/${col}/${id}`, { method: 'DELETE', headers: hdr() })
+    } catch (err) {
+      throw erro(err, 'Não foi possível excluir.')
+    }
+  },
+  // abre o comprovante numa aba nova (o arquivo só sai com a sessão de sócio)
+  async abrirArquivoFin(col, registro) {
+    const aba = window.open('', '_blank')
+    const res = await fetch(pb.buildURL(`/api/turbine/fin/${col}/${registro.id}/arquivo`), {
+      headers: { Authorization: pb.authStore.token, ...hdr() },
+    })
+    if (!res.ok) {
+      aba?.close()
+      throw new Error('Não foi possível abrir o arquivo.')
+    }
+    const url = URL.createObjectURL(await res.blob())
+    if (aba) aba.location.href = url
+    else window.location.href = url
   },
   async listConteudos() {
     return (await pb.collection('conteudos').getFullList({ sort: 'data_publicacao' })).map(toConteudo)

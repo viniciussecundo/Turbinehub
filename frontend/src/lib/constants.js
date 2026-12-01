@@ -9,11 +9,48 @@ export const STATUS = [
 
 export const FORMATOS = ['Feed', 'Carrossel', 'Story', 'Reels', 'Encarte', 'Outro']
 
+// Funções da equipe. "socio" vê o Financeiro e autoriza novos perfis.
 export const PAPEIS = {
-  admin: 'Admin',
-  financeiro: 'Financeiro / Atendimento',
-  criacao: 'Criação',
+  socio: 'Sócio',
+  design: 'Design / Identidade visual',
+  social: 'Social media',
   trafego: 'Tráfego pago',
+  atendimento: 'Atendimento',
+}
+export const ehSocio = (perfil) => Boolean(perfil?.papeis?.includes('socio'))
+
+export const STATUS_CLIENTE = ['Ativo', 'Pausado', 'Cancelado']
+export const FORMAS_PAGAMENTO = ['Pix', 'Boleto', 'Transferência', 'Cartão', 'Dinheiro']
+export const CATEGORIAS_DESPESA = [
+  'Ferramentas e assinaturas',
+  'Impostos',
+  'Pró-labore',
+  'Equipe / freelas',
+  'Equipamentos',
+  'Anúncios (verba própria)',
+  'Outros',
+]
+
+export const brl = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+export const mesISO = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+export const nomeMes = (ym) => {
+  const [y, m] = ym.split('-').map(Number)
+  const s = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+export const somaMes = (ym, n) => {
+  const [y, m] = ym.split('-').map(Number)
+  return mesISO(new Date(y, m - 1 + n, 1))
+}
+export const linkWhats = (tel) => {
+  let d = String(tel || '').replace(/\D/g, '')
+  if (!d) return ''
+  if (d.length <= 11) d = '55' + d
+  return `https://wa.me/${d}`
+}
+export const linkInsta = (user) => {
+  const u = String(user || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/$/, '')
+  return u ? `https://instagram.com/${u}` : ''
 }
 
 export const CORES_CLIENTE = ['#ff6b1a', '#0ea5e9', '#22c55e', '#a855f7', '#ef4444', '#eab308', '#14b8a6', '#ec4899']

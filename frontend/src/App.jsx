@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from './lib/api'
-import { STATUS, hojeISO, statusNome } from './lib/constants'
+import { STATUS, ehSocio, hojeISO, statusNome } from './lib/constants'
 import { Kanban } from './components/Kanban'
 import { Calendario } from './components/Calendario'
 import { Lista } from './components/Lista'
@@ -9,14 +9,15 @@ import { Atividade } from './components/Atividade'
 import { Login } from './components/Login'
 import { SelecaoPerfil } from './components/Perfis'
 import { Avatar } from './components/ui'
+import { Clientes } from './components/Clientes'
+import { Financeiro } from './components/Financeiro'
 
 const MODULOS = [
   { id: 'conteudos', nome: 'Conteúdos', pronto: true },
-  { id: 'clientes', nome: 'Clientes' },
-  { id: 'contratos', nome: 'Contratos' },
-  { id: 'financeiro', nome: 'Financeiro' },
+  { id: 'clientes', nome: 'Clientes', pronto: true },
+  { id: 'financeiro', nome: 'Financeiro', pronto: true, socios: true },
   { id: 'agenda', nome: 'Agenda' },
-  { id: 'arquivos', nome: 'Arquivos' },
+  { id: 'contratos', nome: 'Contratos' },
 ]
 
 export default function App() {
@@ -68,6 +69,7 @@ export default function App() {
 
 function Hub({ sessao, onTrocarPerfil }) {
   const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], atividades: [], comentarios: {} })
+  const [modulo, setModulo] = useState('conteudos')
   const [visao, setVisao] = useState('kanban')
   const [filtros, setFiltros] = useState({ cliente: '', responsavel: '', meus: false, busca: '' })
   const [modal, setModal] = useState({ aberto: false, conteudo: null, padrao: {} })
@@ -159,17 +161,23 @@ function Hub({ sessao, onTrocarPerfil }) {
             TURBINE <span className="text-turbo-500">HUB</span>
           </h1>
           <nav className="scroll-x flex flex-1 gap-1 overflow-x-auto">
-            {MODULOS.map((m) => (
-              <span
-                key={m.id}
-                title={m.pronto ? '' : 'Em breve'}
-                className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${m.pronto ? 'bg-white/10 font-semibold' : 'text-slate-500'}`}
-              >
-                {m.nome}
-              </span>
-            ))}
+            {MODULOS.filter((m) => !m.socios || ehSocio(sessao)).map((m) =>
+              m.pronto ? (
+                <button
+                  key={m.id}
+                  onClick={() => setModulo(m.id)}
+                  className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${modulo === m.id ? 'bg-white/15 font-semibold text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}
+                >
+                  {m.nome}
+                </button>
+              ) : (
+                <span key={m.id} title="Em breve" className="whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-slate-600">
+                  {m.nome}
+                </span>
+              ),
+            )}
           </nav>
-          <button onClick={() => setFeedAberto((v) => !v)} className="rounded-lg px-2 py-1 text-sm text-slate-300 hover:bg-white/10 xl:hidden" title="Atividade">
+          <button onClick={() => setFeedAberto((v) => !v)} className={`${modulo === 'conteudos' ? '' : 'hidden'} rounded-lg px-2 py-1 text-sm text-slate-300 hover:bg-white/10 xl:hidden`} title="Atividade">
             🔔
           </button>
           <button onClick={onTrocarPerfil} className="flex items-center gap-2 text-sm text-slate-300 hover:text-white" title="Trocar perfil">
@@ -185,6 +193,28 @@ function Hub({ sessao, onTrocarPerfil }) {
         )}
       </header>
 
+      {modulo === 'clientes' && (
+        <Clientes
+          clientes={dados.clientes}
+          conteudos={dados.conteudos}
+          usuarios={dados.usuarios}
+          mapas={mapas}
+          onAlterado={(msg) => {
+            notificar(msg)
+            carregar()
+          }}
+          onVerConteudos={(cliente) => {
+            setFiltros((f) => ({ ...f, cliente }))
+            setModulo('conteudos')
+          }}
+        />
+      )}
+
+      {modulo === 'financeiro' && ehSocio(sessao) && (
+        <Financeiro clientes={dados.clientes} mapas={mapas} notificar={notificar} onSessaoExpirada={onTrocarPerfil} />
+      )}
+
+      {modulo === 'conteudos' && (
       <div className="flex min-h-0 flex-1">
         <main className="flex min-w-0 flex-1 flex-col">
           {/* Cabeçalho do módulo */}
@@ -265,6 +295,7 @@ function Hub({ sessao, onTrocarPerfil }) {
           </div>
         </aside>
       </div>
+      )}
 
       <ConteudoModal
         aberto={modal.aberto}

@@ -1,7 +1,7 @@
 // Modo demo: guarda tudo no navegador (localStorage). Mesma interface do pbStore.
 import { hojeISO } from './constants'
 
-const KEY = 'turbine-hub-demo-v2'
+const KEY = 'turbine-hub-demo-v3'
 const listeners = new Set()
 const uid = () => Math.random().toString(36).slice(2, 10)
 const agora = () => new Date().toISOString()
@@ -15,15 +15,35 @@ const somaDias = (n) => {
 function seed() {
   // perfis de exemplo — no modo demo o código de todos é 1234
   const usuarios = [
-    { id: 'u1', nome: 'Gestão', cor: '#ff6b1a', papeis: ['admin', 'financeiro'], codigo: '1234' },
-    { id: 'u2', nome: 'Social Media', cor: '#0ea5e9', papeis: ['criacao'], codigo: '1234' },
-    { id: 'u3', nome: 'Design e Vídeo', cor: '#a855f7', papeis: ['criacao'], codigo: '1234' },
-    { id: 'u4', nome: 'Tráfego', cor: '#22c55e', papeis: ['trafego'], codigo: '1234' },
+    { id: 'u1', nome: 'Sócio 1', cor: '#ff6b1a', papeis: ['socio', 'atendimento'], codigo: '1234' },
+    { id: 'u2', nome: 'Sócio 2', cor: '#0ea5e9', papeis: ['socio', 'social'], codigo: '1234' },
+    { id: 'u3', nome: 'Design', cor: '#a855f7', papeis: ['design'], codigo: '1234' },
+    { id: 'u4', nome: 'Sócio 3', cor: '#22c55e', papeis: ['socio', 'trafego'], codigo: '1234' },
   ]
+  const cli = (o) => ({ status: 'Ativo', segmento: '', cidade: '', contato_nome: '', whatsapp: '', email: '', instagram: '', servicos: '', inicio: '', link_drive: '', observacoes: '', responsavel: '', ...o })
   const clientes = [
-    { id: 'c1', empresa: 'Mercado Padrão', cor: '#ff6b1a' },
-    { id: 'c2', empresa: 'Super Pac', cor: '#0ea5e9' },
-    { id: 'c3', empresa: 'Farmácia Super Pac', cor: '#22c55e' },
+    cli({ id: 'c1', empresa: 'Mercado Padrão', cor: '#ff6b1a', segmento: 'Supermercado', cidade: 'Natal/RN', contato_nome: 'Seu José', whatsapp: '84999990000', instagram: '@mercadopadrao', servicos: 'Social media + Tráfego', responsavel: 'u2', inicio: somaDias(-200), link_drive: 'https://drive.google.com/drive/folders/exemplo' }),
+    cli({ id: 'c2', empresa: 'Super Pac', cor: '#0ea5e9', segmento: 'Atacarejo', cidade: 'Parnamirim/RN', contato_nome: 'Carla', whatsapp: '84988887777', instagram: '@superpac', servicos: 'Tráfego pago', responsavel: 'u4', inicio: somaDias(-90) }),
+    cli({ id: 'c3', empresa: 'Farmácia Super Pac', cor: '#22c55e', segmento: 'Farmácia', cidade: 'Natal/RN', servicos: 'Identidade visual + Social', responsavel: 'u3', status: 'Pausado' }),
+  ]
+  const mes = (dd, n = 0) => {
+    const d = new Date()
+    d.setMonth(d.getMonth() + n, dd)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+  const cob = (o) => ({ id: uid(), descricao: 'Mensalidade', status: 'aberto', pago_em: '', forma: '', comprovante: '', obs: '', ...o })
+  const cobrancas = [
+    cob({ cliente: 'c1', valor: 1800, vencimento: mes(5), status: 'pago', pago_em: mes(5), forma: 'Pix' }),
+    cob({ cliente: 'c2', valor: 1200, vencimento: mes(10) }),
+    cob({ cliente: 'c3', valor: 900, vencimento: mes(1) }),
+    cob({ cliente: 'c1', valor: 1800, vencimento: mes(5, -1), status: 'pago', pago_em: mes(4, -1), forma: 'Pix' }),
+    cob({ cliente: 'c2', valor: 1200, vencimento: mes(10, -1), status: 'pago', pago_em: mes(12, -1), forma: 'Boleto' }),
+  ]
+  const rec = (o) => ({ id: uid(), arquivo: '', obs: '', ...o })
+  const recibos = [
+    rec({ descricao: 'Canva Pro', categoria: 'Ferramentas e assinaturas', valor: 34.9, data: mes(3) }),
+    rec({ descricao: 'DAS Simples Nacional', categoria: 'Impostos', valor: 310.5, data: mes(20) }),
+    rec({ descricao: 'Adobe Creative Cloud', categoria: 'Ferramentas e assinaturas', valor: 124, data: mes(8, -1) }),
   ]
   const c = (o) => ({ id: uid(), legenda: '', link_drive: '', link_canva: '', link_post: '', arte: '', created: agora(), updated: agora(), ...o })
   const conteudos = [
@@ -42,7 +62,7 @@ function seed() {
   const comentarios = [
     { id: uid(), conteudo: conteudos[1].id, autor: 'u1', texto: 'Conferir os preços do hortifruti antes de liberar.', created: new Date(Date.now() - 30 * 60e3).toISOString() },
   ]
-  return { usuarios, clientes, conteudos, atividades, comentarios, conta: null, sessao: null }
+  return { usuarios, clientes, conteudos, atividades, comentarios, cobrancas, recibos, conta: null, sessao: null }
 }
 
 let db = (() => {
@@ -61,6 +81,18 @@ function persist() {
 }
 
 const me = () => db.sessao
+const socio = (p) => p?.papeis?.includes('socio')
+const publico = ({ codigo, ...p }) => p
+const PAPEIS_OK = ['socio', 'design', 'social', 'trafego', 'atendimento']
+function autorizado(aut) {
+  if (socio(db.usuarios.find((u) => u.id === me()))) return true
+  const p = aut && db.usuarios.find((u) => u.id === aut.perfil)
+  return Boolean(p && socio(p) && p.codigo === String(aut.codigo || ''))
+}
+function exigirSocio() {
+  if (!socio(db.usuarios.find((u) => u.id === me()))) throw new Error('Somente sócios acessam o Financeiro.')
+}
+const paraDataURL = (f) => new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f) })
 
 export const demoStore = {
   modo: 'demo',
@@ -93,24 +125,47 @@ export const demoStore = {
     persist()
     return this.getPerfil()
   },
-  async criarPerfil({ nome, cor, papeis, codigo }) {
+  async criarPerfil({ nome, cor, papeis, codigo, autorizacao }) {
     if (!nome?.trim()) throw new Error('Informe o nome do perfil.')
     if (!/^[0-9]{4,8}$/.test(codigo || '')) throw new Error('O código deve ter de 4 a 8 números.')
-    const p = { id: uid(), nome: nome.trim(), cor, papeis: papeis || [], codigo }
+    const lista = (papeis || []).filter((x) => PAPEIS_OK.includes(x))
+    const haSocio = db.usuarios.some(socio)
+    if (haSocio && !autorizado(autorizacao)) throw new Error('Para criar um perfil, um sócio precisa autorizar com o código dele.')
+    if (!haSocio && !lista.includes('socio')) throw new Error('O primeiro perfil precisa ser de um sócio.')
+    const p = { id: uid(), nome: nome.trim(), cor, papeis: lista, codigo }
     db.usuarios.push(p)
     persist()
-    const { codigo: _, ...pub } = p
-    return pub
+    return publico(p)
   },
-  async editarPerfil(id, { codigo_atual, codigo_novo, ...dados }) {
+  async editarPerfil(id, { codigo_atual, codigo_novo, autorizacao, papeis, ...dados }) {
     const i = db.usuarios.findIndex((u) => u.id === id)
     if (i < 0) throw new Error('Perfil não encontrado.')
-    if (db.usuarios[i].codigo !== String(codigo_atual || '')) throw new Error('Código atual incorreto.')
+    const r = db.usuarios[i]
+    const donoOk = r.codigo === String(codigo_atual || '')
+    const ok = autorizado(autorizacao) || (donoOk && socio(r))
+    if (!donoOk && !ok) throw new Error('Código atual incorreto.')
     if (codigo_novo && !/^[0-9]{4,8}$/.test(codigo_novo)) throw new Error('O código deve ter de 4 a 8 números.')
-    db.usuarios[i] = { ...db.usuarios[i], ...dados, ...(codigo_novo ? { codigo: codigo_novo } : {}) }
+    let novos = r.papeis
+    if (Array.isArray(papeis)) {
+      const lista = papeis.filter((x) => PAPEIS_OK.includes(x))
+      const mudou = lista.length !== r.papeis.length || lista.some((x) => !r.papeis.includes(x))
+      if (mudou) {
+        if (!ok) throw new Error('Só um sócio pode mudar as funções de um perfil.')
+        if (socio(r) && !lista.includes('socio') && db.usuarios.filter(socio).length <= 1) throw new Error('Precisa existir pelo menos um sócio.')
+        novos = lista
+      }
+    }
+    db.usuarios[i] = { ...r, ...dados, papeis: novos, ...(codigo_novo ? { codigo: codigo_novo } : {}) }
     persist()
-    const { codigo, ...pub } = db.usuarios[i]
-    return pub
+    return publico(db.usuarios[i])
+  },
+  async excluirPerfil(id, autorizacao) {
+    if (!autorizado(autorizacao)) throw new Error('Só um sócio pode excluir perfis.')
+    const r = db.usuarios.find((u) => u.id === id)
+    if (socio(r) && db.usuarios.filter(socio).length <= 1) throw new Error('Precisa existir pelo menos um sócio.')
+    db.usuarios = db.usuarios.filter((u) => u.id !== id)
+    if (db.sessao === id) db.sessao = null
+    persist()
   },
   async sairPerfil() {
     db.sessao = null
@@ -127,10 +182,56 @@ export const demoStore = {
     return [...db.clientes].sort((a, b) => a.empresa.localeCompare(b.empresa))
   },
   async createCliente(data) {
-    const rec = { id: uid(), ...data }
+    return this.saveCliente(data)
+  },
+  async saveCliente(data, id) {
+    if (!data.empresa?.trim() && !id) throw new Error('Informe o nome do cliente.')
+    if (id) {
+      const i = db.clientes.findIndex((c) => c.id === id)
+      db.clientes[i] = { ...db.clientes[i], ...data, id }
+      persist()
+      return db.clientes[i]
+    }
+    const rec = { status: 'Ativo', ...data, id: uid() }
     db.clientes.push(rec)
     persist()
     return rec
+  },
+
+  // ---- Financeiro (só sócios)
+  async listFin(col) {
+    exigirSocio()
+    const campo = col === 'cobrancas' ? 'vencimento' : 'data'
+    return [...(db[col] || [])].sort((a, b) => b[campo].localeCompare(a[campo]))
+  },
+  async saveFin(col, data, id) {
+    exigirSocio()
+    const campoArq = col === 'cobrancas' ? 'comprovante' : 'arquivo'
+    const { arquivo_novo, remover_arquivo, ...dados } = data
+    if (dados.valor !== undefined) dados.valor = Number(dados.valor) || 0
+    if (arquivo_novo) dados[campoArq] = await paraDataURL(arquivo_novo)
+    else if (remover_arquivo === 'true') dados[campoArq] = ''
+    if (id) {
+      const i = db[col].findIndex((x) => x.id === id)
+      db[col][i] = { ...db[col][i], ...dados }
+      persist()
+      return db[col][i]
+    }
+    const rec = { id: uid(), [campoArq]: '', ...(col === 'cobrancas' ? { status: 'aberto' } : {}), ...dados }
+    db[col].push(rec)
+    persist()
+    return rec
+  },
+  async deleteFin(col, id) {
+    exigirSocio()
+    db[col] = db[col].filter((x) => x.id !== id)
+    persist()
+  },
+  async abrirArquivoFin(col, registro) {
+    exigirSocio()
+    const url = registro.comprovante || registro.arquivo
+    const w = window.open()
+    if (w) w.document.write(`<iframe src="${url}" style="border:0;width:100%;height:100%"></iframe>`)
   },
   async listConteudos() {
     return db.conteudos
