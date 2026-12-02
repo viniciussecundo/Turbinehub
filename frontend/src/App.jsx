@@ -15,6 +15,7 @@ import { Equipe } from './components/Equipe'
 import { Agenda } from './components/Agenda'
 import { Alertas } from './components/Alertas'
 import { ehMinha, participantes, urgencia } from './lib/prazo'
+import { PERIODOS, noPeriodo } from './lib/periodo'
 import { BarraInferior, Fab, ICONES, useCelular } from './components/Shell'
 
 // "area" = precisa de uma tag que libere a área (CEO libera tudo)
@@ -86,7 +87,18 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   // se um CEO tirar a tag que liberava a área aberta, volta para a primeira liberada
   const modulo = liberados.some((m) => m.id === escolhido) ? escolhido : liberados[0]?.id || 'equipe'
   const [visao, setVisao] = useState('kanban')
-  const [filtros, setFiltros] = useState({ cliente: '', responsavel: '', meus: false, busca: '' })
+  const [filtros, setFiltros] = useState(() => {
+    let p = {}
+    try {
+      p = JSON.parse(localStorage.getItem('turbine-periodo') || '{}')
+    } catch {}
+    return { cliente: '', responsavel: '', meus: false, busca: '', periodo: p.periodo || 'tudo', de: p.de || '', ate: p.ate || '' }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem('turbine-periodo', JSON.stringify({ periodo: filtros.periodo, de: filtros.de, ate: filtros.ate }))
+    } catch {}
+  }, [filtros.periodo, filtros.de, filtros.ate])
   const [modal, setModal] = useState({ aberto: false, conteudo: null, padrao: {} })
   const [feedAberto, setFeedAberto] = useState(false)
   const [filtrosAbertos, setFiltrosAbertos] = useState(false)
@@ -167,6 +179,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         (!filtros.cliente || c.cliente === filtros.cliente) &&
         (!filtros.responsavel || c.responsavel === filtros.responsavel) &&
         (!filtros.meus || ehMinha(c, sessao.id)) &&
+        noPeriodo(c, filtros.periodo, filtros.de, filtros.ate) &&
         (!b || c.titulo.toLowerCase().includes(b) || c.legenda?.toLowerCase().includes(b)),
     )
   }, [dados.conteudos, filtros, sessao.id])
@@ -342,6 +355,11 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
                 <p className="text-sm text-slate-500">
                   <b className="text-turbo-600">{resumo.hoje}</b> para hoje · <b className={resumo.atrasados ? 'text-red-600' : ''}>{resumo.atrasados}</b> atrasados ·{' '}
                   <b>{resumo.meus}</b> comigo
+                  {filtrados.length !== dados.conteudos.length && (
+                    <span className="ml-1 rounded-full bg-turbo-100 px-2 py-0.5 text-xs font-medium text-turbo-700">
+                      Mostrando {filtrados.length} de {dados.conteudos.length}
+                    </span>
+                  )}
                 </p>
               </div>
               <div className="flex w-full items-center gap-2 md:w-auto">
@@ -370,7 +388,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
                 className={`relative flex items-center gap-1.5 rounded-lg border px-3 text-sm font-medium ${filtrosAbertos ? 'border-ink-900 bg-ink-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`}
               >
                 {ICONES.filtro} Filtros
-                {(filtros.cliente || filtros.responsavel || filtros.meus) && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-turbo-500 ring-2 ring-slate-100" />}
+                {(filtros.cliente || filtros.responsavel || filtros.meus || filtros.periodo !== 'tudo') && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-turbo-500 ring-2 ring-slate-100" />}
               </button>
             </div>
             <div className={`${filtrosAbertos ? 'grid' : 'hidden'} grid-cols-2 gap-2 md:flex md:flex-wrap`}>
@@ -394,6 +412,32 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
               >
                 Só os meus
               </button>
+              <select
+                value={filtros.periodo}
+                onChange={(e) => setFiltros((f) => ({ ...f, periodo: e.target.value }))}
+                className={`col-span-2 min-w-0 rounded-lg border px-2 py-2 text-sm md:col-span-1 md:py-1.5 ${filtros.periodo !== 'tudo' ? 'border-turbo-500 bg-turbo-50 font-medium text-turbo-700' : 'border-slate-300 bg-white'}`}
+                aria-label="Período"
+                title="Período (data de publicação)"
+              >
+                {Object.entries(PERIODOS).map(([id, nome]) => (
+                  <option key={id} value={id}>📅 {nome}</option>
+                ))}
+              </select>
+              {filtros.periodo === 'personalizado' && (
+                <div className="col-span-2 flex items-center gap-1.5 text-sm md:col-span-1">
+                  <input type="date" value={filtros.de} onChange={(e) => setFiltros((f) => ({ ...f, de: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" aria-label="De" />
+                  <span className="text-slate-400">até</span>
+                  <input type="date" value={filtros.ate} onChange={(e) => setFiltros((f) => ({ ...f, ate: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" aria-label="Até" />
+                </div>
+              )}
+              {(filtros.periodo !== 'tudo' || filtros.cliente || filtros.responsavel || filtros.meus) && (
+                <button
+                  onClick={() => setFiltros((f) => ({ ...f, cliente: '', responsavel: '', meus: false, periodo: 'tudo', de: '', ate: '' }))}
+                  className="col-span-2 px-2 py-1.5 text-sm text-slate-500 underline hover:text-slate-800 md:col-span-1"
+                >
+                  Limpar filtros
+                </button>
+              )}
             </div>
           </div>
 
