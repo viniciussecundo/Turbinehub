@@ -259,6 +259,23 @@ ok((await sAna.status(`/api/conteudos/${d1.id}`, { metodo: 'PATCH', form: exe2 }
 ok((await sAna.ok('/api/tudo')).conteudos.find((x) => x.id === d1.id).envolvidos.length === 2, 'lista de conteúdos traz quem participa')
 await sAna.ok(`/api/conteudos/${d1.id}`, { metodo: 'DELETE' })
 
+// --- Agenda particular x equipe
+const priv = await sAna.ok('/api/eventos', { metodo: 'POST', corpo: { titulo: 'Ligar pro contador', tipo: 'tarefa', data: '2026-12-11', escopo: 'pessoal' } })
+ok(priv.escopo === 'pessoal' && priv.dono === ana.id, 'tarefa particular fica com a própria pessoa')
+ok(!(await sEva.ok('/api/tudo')).eventos.some((e) => e.id === priv.id), 'tarefa particular NÃO aparece para outra pessoa')
+ok((await sEva.status(`/api/eventos/${priv.id}`, { metodo: 'PATCH', corpo: { titulo: 'x' } })) === 404, 'outra pessoa não edita a tarefa particular')
+ok((await sEva.status(`/api/eventos/${priv.id}`, { metodo: 'DELETE' })) === 404, 'outra pessoa não exclui a tarefa particular')
+const enviada = await sAna.ok('/api/eventos', { metodo: 'POST', corpo: { titulo: 'Gravar stories do açougue', tipo: 'tarefa', data: '2026-12-12', escopo: 'pessoal', dono: eva.id, conteudo: post.id } })
+ok(enviada.dono === eva.id && enviada.autor === ana.id && enviada.conteudo === post.id, 'tarefa enviada para outra pessoa, vinculada a um conteúdo')
+ok((await sEva.ok('/api/tudo')).eventos.some((e) => e.id === enviada.id), 'quem recebeu vê a tarefa na agenda dela')
+ok((await sAna.ok('/api/tudo')).eventos.some((e) => e.id === enviada.id), 'quem enviou também acompanha')
+ok(!(await sBia.ok('/api/tudo')).eventos.some((e) => e.id === enviada.id), 'terceiros não veem a tarefa enviada')
+ok((await sEva.ok(`/api/eventos/${enviada.id}`, { metodo: 'PATCH', corpo: { feito: true } })).feito === 1, 'quem recebeu marca como concluída')
+ok((await sAna.status('/api/eventos', { metodo: 'POST', corpo: { titulo: 'x', data: '2026-12-12', conteudo: 'naoexiste' } })) === 400, 'vínculo com conteúdo inexistente é recusado')
+const reuniao = await sAna.ok('/api/eventos', { metodo: 'POST', corpo: { titulo: 'Reunião geral', tipo: 'reuniao', data: '2026-12-13', escopo: 'equipe' } })
+ok((await sBia.ok('/api/tudo')).eventos.some((e) => e.id === reuniao.id) && (await sEva.ok('/api/tudo')).eventos.some((e) => e.id === reuniao.id), 'evento da equipe aparece para todos')
+for (const ev of [priv, enviada, reuniao]) await sAna.ok(`/api/eventos/${ev.id}`, { metodo: 'DELETE' })
+
 // --- Atividade "para quem" (marcados/mencionados)
 const mk = await sBia.ok('/api/atividades', { metodo: 'POST', corpo: { acao: 'marcou Ana em', descricao: 'X', conteudo: '', para: [ana.id, bia.id, 'naoexiste', ana.id] } })
 ok(mk.para.join() === ana.id, 'atividade guarda para quem é (sem o próprio autor, sem repetidos/inexistentes)')

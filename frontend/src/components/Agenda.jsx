@@ -4,6 +4,7 @@ import { brl, hojeISO, pode } from '../lib/constants'
 import { datasVarejo } from '../lib/varejo'
 import { Avatar, Campo, Modal, inputCls } from './ui'
 import { Fab } from './Shell'
+import { ehMinha } from '../lib/prazo'
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -15,15 +16,18 @@ const somaDiasISO = (dataISO, n) => {
 }
 
 export const TIPOS_EVENTO = {
+  tarefa: { nome: 'Tarefa', cor: '#10b981', icone: '✅' },
   reuniao: { nome: 'Reunião', cor: '#0ea5e9', icone: '👥' },
   entrega: { nome: 'Entrega', cor: '#8b5cf6', icone: '📦' },
-  gravacao: { nome: 'Gravação / foto', cor: '#ec4899', icone: '🎬' },
+  gravacao: { nome: 'Captura de mídia', cor: '#ec4899', icone: '🎬' },
+  evento: { nome: 'Evento', cor: '#f59e0b', icone: '🎉' },
   prazo: { nome: 'Prazo', cor: '#ef4444', icone: '⏰' },
   outro: { nome: 'Outro', cor: '#64748b', icone: '📌' },
 }
 
 const FILTROS = {
-  eventos: 'Compromissos',
+  eventos: 'Compromissos e tarefas',
+  enviadas: 'Que enviei p/ outros',
   varejo: 'Datas do varejo',
   posts: 'Posts',
   vencimentos: 'Vencimentos',
@@ -44,7 +48,9 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
   const [visao, setVisao] = useState('proximos')
   const verPosts = pode(sessao, 'conteudos')
   const verFin = pode(sessao, 'financeiro')
-  const [filtros, setFiltros] = useState({ eventos: true, varejo: true, posts: verPosts, vencimentos: verFin })
+  const eu = sessao.id
+  const [quem, setQuem] = useState('minha') // minha | equipe
+  const [filtros, setFiltros] = useState({ eventos: true, enviadas: false, varejo: true, posts: verPosts, vencimentos: verFin })
   const [cobrancas, setCobrancas] = useState([])
   const [modal, setModal] = useState(null) // null | { evento } | { padrao }
 
@@ -58,8 +64,19 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
     const out = []
     if (filtros.eventos) {
       for (const e of eventos) {
+        const pessoal = e.escopo === 'pessoal'
+        const meu = pessoal && e.dono === eu
+        const enviei = pessoal && e.autor === eu && e.dono !== eu
+        // Minha agenda: o que é meu + eventos da equipe (+ o que enviei, se ligado) | Equipe: só os da equipe
+        if (quem === 'equipe' ? pessoal : pessoal && !meu && !(enviei && filtros.enviadas)) continue
         const t = TIPOS_EVENTO[e.tipo] || TIPOS_EVENTO.outro
-        out.push({ chave: 'e' + e.id, tipo: 'evento', data: e.data, hora: e.hora, titulo: e.titulo, cor: t.cor, icone: t.icone, sub: [t.nome, mapas.clientes[e.cliente]?.empresa].filter(Boolean).join(' · '), ref: e, pessoa: mapas.usuarios[e.responsavel] })
+        const origem = !pessoal ? '👥 Equipe' : enviei ? `📨 Para ${mapas.usuarios[e.dono]?.nome || '—'}` : e.autor !== eu ? `📨 De ${mapas.usuarios[e.autor]?.nome || '—'}` : '🔒 Particular'
+        const vinculo = e.conteudo && conteudos.find((c) => c.id === e.conteudo)
+        out.push({
+          chave: 'e' + e.id, tipo: 'evento', data: e.data, hora: e.hora, titulo: e.titulo, cor: t.cor, icone: t.icone,
+          sub: [origem, t.nome, mapas.clientes[e.cliente]?.empresa, vinculo && `🔗 ${vinculo.titulo}`].filter(Boolean).join(' · '),
+          ref: e, pessoa: mapas.usuarios[pessoal ? e.dono : e.responsavel], checavel: pessoal, feito: Boolean(e.feito),
+        })
       }
     }
     if (filtros.varejo) {
@@ -73,6 +90,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
     if (filtros.posts && verPosts) {
       for (const c of conteudos) {
         if (!c.data_publicacao) continue
+        if (quem === 'minha' && !ehMinha(c, eu)) continue
         const cli = mapas.clientes[c.cliente]
         out.push({ chave: 'c' + c.id, tipo: 'post', data: c.data_publicacao, titulo: c.titulo, cor: cli?.cor || '#64748b', icone: c.status === 'postado' ? '✅' : '📱', sub: [cli?.empresa, c.formato].filter(Boolean).join(' · '), ref: c, pessoa: mapas.usuarios[c.responsavel] })
       }
@@ -85,13 +103,24 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
       }
     }
     return out.sort((a, b) => (a.data + (a.hora || '99')).localeCompare(b.data + (b.hora || '99')))
-  }, [filtros, eventos, conteudos, cobrancas, mapas, verPosts, verFin, hoje]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [filtros, eventos, conteudos, cobrancas, mapas, verPosts, verFin, hoje, quem, eu]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const porDia = useMemo(() => {
     const m = {}
     for (const i of itens) (m[i.data] ||= []).push(i)
     return m
   }, [itens])
+
+  async function marcarFeito(i) {
+    try {
+      await api.saveEvento({ feito: !i.feito }, i.ref.id)
+      notificar(i.feito ? 'Tarefa reaberta' : '✅ Tarefa concluída')
+      onAlterado()
+    } catch (err) {
+      if (err?.sessaoExpirada) return onSessaoExpirada()
+      notificar(err.message)
+    }
+  }
 
   function abrirItem(i) {
     if (i.tipo === 'evento') setModal({ evento: i.ref })
@@ -113,9 +142,19 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="space-y-3 px-4 pb-3 pt-3 sm:px-6 md:pt-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="hidden md:block">
-            <h2 className="text-xl font-bold">Agenda</h2>
-            <p className="text-sm text-slate-500">Compromissos da equipe, datas do varejo{verPosts && ', posts'}{verFin && ' e vencimentos'} num lugar só.</p>
+          <div className="flex w-full flex-col gap-2 md:w-auto">
+            <div className="flex rounded-xl bg-ink-900 p-1 md:w-fit">
+              {[['minha', '📅 Minha agenda'], ['equipe', '👥 Agenda da equipe']].map(([id, nome]) => (
+                <button key={id} onClick={() => setQuem(id)} className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold md:flex-none ${quem === id ? 'bg-white text-ink-900' : 'text-slate-300'}`}>
+                  {nome}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-slate-500">
+              {quem === 'minha'
+                ? 'Só você vê: suas tarefas, o que te enviaram e os eventos da equipe.'
+                : 'Todos veem: reuniões, eventos e capturas de mídia da equipe.'}
+            </p>
           </div>
           <div className="flex w-full items-center gap-2 md:w-auto">
             <div className="flex flex-1 rounded-lg bg-white p-0.5 shadow-sm md:flex-none">
@@ -126,13 +165,13 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
               ))}
             </div>
             <button onClick={() => setModal({ padrao: {} })} className="hidden rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600 md:block">
-              + Compromisso
+              {quem === 'equipe' ? '+ Na agenda da equipe' : '+ Tarefa'}
             </button>
           </div>
         </div>
         <div className="scroll-x -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
           {Object.entries(FILTROS)
-            .filter(([id]) => (id === 'posts' ? verPosts : id === 'vencimentos' ? verFin : true))
+            .filter(([id]) => (id === 'posts' ? verPosts : id === 'vencimentos' ? verFin : id === 'enviadas' ? quem === 'minha' : true))
             .map(([id, nome]) => (
               <button
                 key={id}
@@ -160,7 +199,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
               <section key={d}>
                 <h3 className={`mb-1.5 text-xs font-semibold uppercase tracking-wide ${d === hoje ? 'text-turbo-600' : 'text-slate-500'}`}>{rotuloDia(d, hoje)}</h3>
                 <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                  {porDia[d].map((i) => <Linha key={i.chave} item={i} onClick={() => abrirItem(i)} />)}
+                  {porDia[d].map((i) => <Linha key={i.chave} item={i} onClick={() => abrirItem(i)} onFeito={() => marcarFeito(i)} />)}
                 </div>
               </section>
             ))}
@@ -218,16 +257,20 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
         )}
       </div>
 
-      <Fab rotulo="Compromisso" onClick={() => setModal({ padrao: {} })} />
+      <Fab rotulo={quem === 'equipe' ? 'Evento' : 'Tarefa'} onClick={() => setModal({ padrao: {} })} />
 
       <EventoModal
         modal={modal}
+        quem={quem}
+        conteudos={conteudos}
+        mapas={mapas}
         clientes={clientes}
         usuarios={usuarios}
         sessao={sessao}
         onClose={() => setModal(null)}
-        onSalvo={(msg) => {
+        onSalvo={(msg, _salvo, abrirConteudo) => {
           setModal(null)
+          if (abrirConteudo) return onAbrirConteudo(abrirConteudo)
           notificar(msg)
           onAlterado()
         }}
@@ -237,9 +280,19 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
   )
 }
 
-function Linha({ item: i, onClick }) {
+function Linha({ item: i, onClick, onFeito }) {
   return (
-    <button onClick={onClick} className="flex w-full items-center gap-3 border-b border-slate-100 px-3 py-2.5 text-left last:border-0 hover:bg-slate-50">
+    <div className="flex w-full items-center gap-2 border-b border-slate-100 pl-2 last:border-0 hover:bg-slate-50">
+      {i.checavel && onFeito && (
+        <button
+          onClick={onFeito}
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border-2 text-sm ${i.feito ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300 text-transparent hover:border-emerald-400'}`}
+          aria-label={i.feito ? 'Reabrir tarefa' : 'Concluir tarefa'}
+        >
+          ✓
+        </button>
+      )}
+    <button onClick={onClick} className={`flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5 text-left ${i.feito ? 'opacity-50' : ''}`}>
       <span
         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-base ${i.tipo === 'planejar' ? 'border border-dashed border-amber-400 bg-amber-50' : ''}`}
         style={i.tipo === 'planejar' ? undefined : { background: i.cor + '22' }}
@@ -247,20 +300,25 @@ function Linha({ item: i, onClick }) {
         {i.icone}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium">{i.titulo}</span>
+        <span className={`block truncate text-sm font-medium ${i.feito ? 'line-through' : ''}`}>{i.titulo}</span>
         <span className="block truncate text-xs text-slate-500">{i.sub}</span>
       </span>
       {i.hora && <span className="text-sm font-semibold tabular-nums text-slate-700">{i.hora}</span>}
       {i.pessoa && <Avatar usuario={i.pessoa} />}
     </button>
+    </div>
   )
 }
 
-const vazio = { titulo: '', tipo: 'reuniao', data: '', hora: '', cliente: '', responsavel: '', descricao: '', link: '' }
+const vazio = { titulo: '', tipo: 'reuniao', data: '', hora: '', cliente: '', responsavel: '', descricao: '', link: '', conteudo: '' }
 
-function EventoModal({ modal, clientes, usuarios, sessao, onClose, onSalvo, onSessaoExpirada }) {
+function EventoModal({ modal, quem, conteudos, mapas, clientes, usuarios, sessao, onClose, onSalvo, onSessaoExpirada }) {
   const ev = modal?.evento
+  const eu = sessao.id
   const [f, setF] = useState(vazio)
+  const [para, setPara] = useState('mim') // mim | equipe | pessoa
+  const [dono, setDono] = useState('')
+  const [feito, setFeito] = useState(false)
   const [erro, setErro] = useState('')
   const [confirmar, setConfirmar] = useState(false)
   const [salvando, setSalvando] = useState(false)
@@ -269,21 +327,43 @@ function EventoModal({ modal, clientes, usuarios, sessao, onClose, onSalvo, onSe
     if (!modal) return
     setErro('')
     setConfirmar(false)
-    setF(ev ? { ...vazio, ...ev } : { ...vazio, data: hojeISO(), responsavel: sessao.id, ...modal.padrao })
-  }, [modal, ev, sessao.id])
+    if (ev) {
+      setF({ ...vazio, ...ev })
+      setPara(ev.escopo === 'equipe' ? 'equipe' : ev.dono === eu ? 'mim' : 'pessoa')
+      setDono(ev.dono || '')
+      setFeito(Boolean(ev.feito))
+    } else {
+      const daEquipe = quem === 'equipe'
+      setF({ ...vazio, tipo: daEquipe ? 'reuniao' : 'tarefa', data: hojeISO(), responsavel: daEquipe ? eu : '', ...modal.padrao })
+      setPara(daEquipe ? 'equipe' : 'mim')
+      setDono('')
+      setFeito(false)
+    }
+  }, [modal, ev, eu, quem])
 
   if (!modal) return null
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
+  const vinculo = f.conteudo && conteudos.find((c) => c.id === f.conteudo)
+  const recebido = ev && ev.escopo === 'pessoal' && ev.autor !== eu
 
   async function salvar(e) {
     e.preventDefault()
     if (!f.titulo.trim() || !f.data) return setErro('Preencha o título e a data.')
+    if (para === 'pessoa' && !dono) return setErro('Escolha para quem é a tarefa.')
     setSalvando(true)
     setErro('')
     try {
       const dados = Object.fromEntries(Object.keys(vazio).map((k) => [k, typeof f[k] === 'string' ? f[k].trim() : f[k]]))
-      await api.saveEvento(dados, ev?.id)
-      onSalvo(ev ? 'Compromisso atualizado' : 'Compromisso marcado')
+      dados.escopo = para === 'equipe' ? 'equipe' : 'pessoal'
+      dados.dono = para === 'equipe' ? '' : para === 'mim' ? eu : dono
+      if (para !== 'equipe') dados.feito = feito
+      const salvo = await api.saveEvento(dados, ev?.id)
+      // quem recebeu a tarefa é avisado (📣 Para você)
+      if (para === 'pessoa' && dono !== eu && (!ev || ev.dono !== dono)) {
+        const [, m, d] = dados.data.split('-')
+        await api.logAtividade({ acao: `enviou uma tarefa para ${mapas.usuarios[dono]?.nome} (dia ${d}/${m}):`, descricao: dados.titulo, conteudo: dados.conteudo, para: [dono] })
+      }
+      onSalvo(ev ? 'Atualizado' : para === 'pessoa' ? `Enviado para a agenda de ${mapas.usuarios[dono]?.nome}` : para === 'mim' ? 'Adicionado à sua agenda' : 'Adicionado à agenda da equipe', salvo)
     } catch (err) {
       if (err?.sessaoExpirada) return onSessaoExpirada()
       setErro(err.message)
@@ -295,17 +375,59 @@ function EventoModal({ modal, clientes, usuarios, sessao, onClose, onSalvo, onSe
   async function excluir() {
     try {
       await api.deleteEvento(ev.id)
-      onSalvo('Compromisso excluído')
+      onSalvo('Excluído')
     } catch (err) {
       setErro(err.message)
     }
   }
 
   return (
-    <Modal aberto onClose={onClose} titulo={ev ? 'Editar compromisso' : 'Novo compromisso'} largura="max-w-lg">
+    <Modal aberto onClose={onClose} titulo={ev ? 'Editar' : para === 'equipe' ? 'Novo na agenda da equipe' : 'Nova tarefa'} largura="max-w-lg">
       <form onSubmit={salvar} className="grid gap-4 p-5 sm:grid-cols-2">
+        {recebido && (
+          <p className="rounded-lg bg-turbo-50 px-3 py-2 text-sm text-turbo-700 sm:col-span-2">
+            📨 Enviado por <b>{mapas.usuarios[ev.autor]?.nome}</b>
+          </p>
+        )}
+        <div className="sm:col-span-2">
+          <span className="mb-1 block text-xs font-medium text-slate-600">Para quem?</span>
+          <div className="grid grid-cols-3 gap-1.5">
+            {[['mim', '🔒 Só para mim'], ['pessoa', '📨 Para uma pessoa'], ['equipe', '👥 Para a equipe']].map(([id, nome]) => (
+              <button
+                type="button"
+                key={id}
+                onClick={() => {
+                  setPara(id)
+                  if (id === 'equipe' && f.tipo === 'tarefa') setF((x) => ({ ...x, tipo: 'reuniao' }))
+                }}
+                className={`rounded-lg border px-2 py-2 text-xs font-medium sm:text-sm ${para === id ? 'border-ink-900 bg-ink-900 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}
+              >
+                {nome}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            {para === 'mim' && 'Só aparece na sua agenda.'}
+            {para === 'pessoa' && 'Aparece na agenda particular da pessoa, na data escolhida. Ela é avisada.'}
+            {para === 'equipe' && 'Aparece para todos (e na agenda de cada um).'}
+          </p>
+          {para === 'pessoa' && (
+            <select className={`${inputCls} mt-2`} value={dono} onChange={(e) => setDono(e.target.value)}>
+              <option value="">Escolha a pessoa…</option>
+              {usuarios.filter((u) => u.id !== eu).map((u) => (
+                <option key={u.id} value={u.id}>{u.nome}</option>
+              ))}
+            </select>
+          )}
+        </div>
         <Campo label="Título *" className="sm:col-span-2">
-          <input className={inputCls} value={f.titulo} onChange={set('titulo')} placeholder="Ex.: Reunião de pauta com o Mercado Padrão" autoFocus={!ev} />
+          <input
+            className={inputCls}
+            value={f.titulo}
+            onChange={set('titulo')}
+            placeholder={para === 'equipe' ? 'Ex.: Reunião de pauta com o Mercado Padrão' : 'Ex.: Enviar roteiro para o cliente gravar'}
+            autoFocus={!ev}
+          />
         </Campo>
         <div className="sm:col-span-2">
           <span className="mb-1 block text-xs font-medium text-slate-600">Tipo</span>
@@ -323,7 +445,7 @@ function EventoModal({ modal, clientes, usuarios, sessao, onClose, onSalvo, onSe
             ))}
           </div>
         </div>
-        <Campo label="Data *">
+        <Campo label={para === 'pessoa' ? 'Aparece para a pessoa em *' : 'Data *'}>
           <input className={inputCls} type="date" value={f.data} onChange={set('data')} required />
         </Campo>
         <Campo label="Horário (opcional)">
@@ -335,11 +457,29 @@ function EventoModal({ modal, clientes, usuarios, sessao, onClose, onSalvo, onSe
             {clientes.map((c) => <option key={c.id} value={c.id}>{c.empresa}</option>)}
           </select>
         </Campo>
-        <Campo label="Responsável">
-          <select className={inputCls} value={f.responsavel} onChange={set('responsavel')}>
-            <option value="">Ninguém</option>
-            {usuarios.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
+        {para === 'equipe' ? (
+          <Campo label="Responsável">
+            <select className={inputCls} value={f.responsavel} onChange={set('responsavel')}>
+              <option value="">Ninguém</option>
+              {usuarios.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
+            </select>
+          </Campo>
+        ) : (
+          <label className="flex items-center gap-2 self-end rounded-lg border border-slate-200 px-3 py-2.5 text-sm">
+            <input type="checkbox" className="h-4 w-4 accent-emerald-500" checked={feito} onChange={(e) => setFeito(e.target.checked)} />
+            Concluída
+          </label>
+        )}
+        <Campo label="Vincular a um conteúdo (opcional)" className="sm:col-span-2">
+          <select className={inputCls} value={f.conteudo} onChange={set('conteudo')}>
+            <option value="">Nenhum</option>
+            {conteudos.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.titulo} · {mapas.clientes[c.cliente]?.empresa || 'sem cliente'}
+              </option>
+            ))}
           </select>
+          {vinculo && <span className="mt-1 block text-xs text-slate-500">🔗 Ao abrir, dá para ir direto ao conteúdo.</span>}
         </Campo>
         <Campo label="Link (Meet, Zoom, Drive…)" className="sm:col-span-2">
           <input className={inputCls} type="url" value={f.link} onChange={set('link')} placeholder="https://meet.google.com/…" />
@@ -347,6 +487,11 @@ function EventoModal({ modal, clientes, usuarios, sessao, onClose, onSalvo, onSe
         <Campo label="Detalhes" className="sm:col-span-2">
           <textarea className={`${inputCls} min-h-20`} value={f.descricao} onChange={set('descricao')} />
         </Campo>
+        {ev?.conteudo && vinculo && (
+          <button type="button" onClick={() => onSalvo(null, null, vinculo)} className="rounded-lg bg-slate-100 px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-200 sm:col-span-2">
+            🔗 Abrir conteúdo: {vinculo.titulo} ↗
+          </button>
+        )}
         {ev?.link && (
           <a href={ev.link} target="_blank" rel="noreferrer" className="text-sm font-medium text-turbo-600 underline sm:col-span-2">
             Abrir link do compromisso ↗

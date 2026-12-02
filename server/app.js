@@ -411,7 +411,10 @@ app.get('/tudo', async (c) => {
     pode('conteudos') ? db.prepare('SELECT * FROM conteudos ORDER BY data_publicacao').all() : { results: [] },
     pode('conteudos') ? db.prepare('SELECT * FROM atividades ORDER BY created DESC LIMIT 100').all() : { results: [] },
     pode('conteudos') ? db.prepare('SELECT conteudo, COUNT(*) AS n FROM comentarios GROUP BY conteudo').all() : { results: [] },
-    pode('agenda') ? db.prepare('SELECT * FROM eventos ORDER BY data, hora').all() : { results: [] },
+    // agenda da equipe + a agenda particular de quem está logado (e as tarefas que ele enviou)
+    pode('agenda')
+      ? db.prepare("SELECT * FROM eventos WHERE escopo = 'equipe' OR dono = ?1 OR autor = ?1 ORDER BY data, hora").bind(c.get('perfil').id).all()
+      : { results: [] },
   ])
   const versao = await db.prepare("SELECT valor FROM meta WHERE chave = 'versao'").first()
   return c.json({
@@ -641,25 +644,45 @@ app.post('/atividades', async (c) => {
 // ---------------------------------------------------------------------------
 const SPEC_EVENTO = {
   titulo: { tipo: 'texto', max: 200, obrigatorio: true, nome: 'Título' },
-  tipo: { tipo: 'opcao', opcoes: ['reuniao', 'entrega', 'gravacao', 'prazo', 'outro'] },
+  tipo: { tipo: 'opcao', opcoes: ['tarefa', 'reuniao', 'entrega', 'gravacao', 'evento', 'prazo', 'outro'] },
   data: { tipo: 'data', obrigatorio: true, nome: 'Data' },
   hora: { tipo: 'texto', max: 5 },
   cliente: { tipo: 'texto', max: 20 },
   responsavel: { tipo: 'texto', max: 20 },
   descricao: { tipo: 'texto', max: 2000 },
   link: { tipo: 'url', max: 500, nome: 'Link' },
+  conteudo: { tipo: 'texto', max: 20 },
 }
+
+// quem pode ver/mexer: equipe = todos com a área; pessoal = o dono e quem enviou
+const podeMexer = (ev, eu) => ev.escopo === 'equipe' || ev.dono === eu || ev.autor === eu
 
 async function salvarEvento(c, id) {
   exigir(c, 'agenda')
   const db = c.env.DB
+  const eu = c.get('perfil').id
   const atual = id ? await db.prepare('SELECT * FROM eventos WHERE id = ?').bind(id).first() : null
-  if (id && !atual) throw erro(404, 'Compromisso não encontrado.')
-  const d = limpar(SPEC_EVENTO, await lerCorpo(c), { criando: !id })
+  if (id && (!atual || !podeMexer(atual, eu))) throw erro(404, 'Compromisso não encontrado.')
+  const body = await lerCorpo(c)
+  const d = limpar(SPEC_EVENTO, body, { criando: !id })
   if (d.hora && !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.hora)) throw erro(400, 'Horário inválido (use HH:MM).')
+  if (d.conteudo && !(await db.prepare('SELECT id FROM conteudos WHERE id = ?').bind(d.conteudo).first())) throw erro(400, 'Conteúdo vinculado não encontrado.')
   const t = agora()
-  const reg = id ? { ...atual, ...d, updated: t } : { tipo: 'reuniao', ...d, id: novoId(), autor: c.get('perfil').id, created: t, updated: t }
-  const cols = Object.keys(SPEC_EVENTO).filter((k) => !id || k in d).concat('updated', ...(id ? [] : ['id', 'autor', 'created']))
+  const reg = id
+    ? { ...atual, ...d, updated: t }
+    : { tipo: 'reuniao', escopo: 'equipe', dono: '', feito: 0, ...d, id: novoId(), autor: eu, created: t, updated: t }
+  // para quem é: equipe, só para mim, ou para outra pessoa
+  if (body.escopo !== undefined || body.dono !== undefined) {
+    const escopo = String(body.escopo ?? reg.escopo)
+    if (!['equipe', 'pessoal'].includes(escopo)) throw erro(400, 'Escolha se é da equipe ou particular.')
+    reg.escopo = escopo
+    reg.dono = escopo === 'pessoal' ? String(body.dono ?? reg.dono) || eu : ''
+    if (reg.dono && !(await acharPerfil(db, reg.dono))) throw erro(400, 'Pessoa não encontrada.')
+  }
+  if (body.feito !== undefined) reg.feito = body.feito === true || body.feito === 'true' || body.feito === 1 ? 1 : 0
+  const cols = Object.keys(SPEC_EVENTO)
+    .filter((k) => !id || k in d)
+    .concat('escopo', 'dono', 'feito', 'updated', ...(id ? [] : ['id', 'autor', 'created']))
   const sql = id
     ? `UPDATE eventos SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`
     : `INSERT INTO eventos (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
@@ -671,8 +694,8 @@ app.patch('/eventos/:id', (c) => salvarEvento(c, c.req.param('id')))
 app.delete('/eventos/:id', async (c) => {
   exigir(c, 'agenda')
   const db = c.env.DB
-  const r = await db.prepare('SELECT id FROM eventos WHERE id = ?').bind(c.req.param('id')).first()
-  if (!r) throw erro(404, 'Compromisso não encontrado.')
+  const r = await db.prepare('SELECT * FROM eventos WHERE id = ?').bind(c.req.param('id')).first()
+  if (!r || !podeMexer(r, c.get('perfil').id)) throw erro(404, 'Compromisso não encontrado.')
   await db.batch([db.prepare('DELETE FROM eventos WHERE id = ?').bind(r.id), bumpVersao(db)])
   return c.body(null, 204)
 })

@@ -267,12 +267,12 @@ export const demoStore = {
       conteudos: tem('conteudos') ? db.conteudos : [],
       atividades: tem('conteudos') ? await this.listAtividades(100) : [],
       comentarios: tem('conteudos') ? comentarios : {},
-      eventos: tem('agenda') ? [...(db.eventos || [])].sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora)) : [],
+      eventos: tem('agenda') ? [...(db.eventos || [])].filter((e) => e.escopo !== 'pessoal' || e.dono === me() || e.autor === me()).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora)) : [],
     }
   },
   async saveEvento(dados, id) {
     exigirArea('agenda')
-    if (!dados.titulo?.trim() || !dados.data) throw new Error('Preencha o título e a data.')
+    if (!id && (!dados.titulo?.trim() || !dados.data)) throw new Error('Preencha o título e a data.')
     db.eventos ||= []
     if (id) {
       const i = db.eventos.findIndex((e) => e.id === id)
@@ -280,7 +280,7 @@ export const demoStore = {
       persist()
       return db.eventos[i]
     }
-    const rec = { ...dados, id: uid(), autor: me() }
+    const rec = { escopo: 'equipe', dono: '', feito: false, conteudo: '', ...dados, id: uid(), autor: me() }
     db.eventos.push(rec)
     persist()
     return rec
