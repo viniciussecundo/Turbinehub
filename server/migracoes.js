@@ -178,4 +178,16 @@ export const MIGRACOES = [
       `ALTER TABLE atividades ADD COLUMN para TEXT NOT NULL DEFAULT '[]'`,
     ],
   },
+  {
+    id: '0006_agenda_pessoal',
+    sql: [
+      // equipe = todos veem | pessoal = só o dono (e quem enviou a tarefa)
+      `ALTER TABLE eventos ADD COLUMN escopo TEXT NOT NULL DEFAULT 'equipe'`,
+      `ALTER TABLE eventos ADD COLUMN dono TEXT NOT NULL DEFAULT ''`,
+      // conteúdo vinculado (opcional) e tarefa concluída
+      `ALTER TABLE eventos ADD COLUMN conteudo TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE eventos ADD COLUMN feito INTEGER NOT NULL DEFAULT 0`,
+      `CREATE INDEX IF NOT EXISTS idx_eventos_dono ON eventos (dono)`,
+    ],
+  },
 ]
