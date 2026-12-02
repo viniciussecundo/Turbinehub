@@ -265,7 +265,7 @@ export const demoStore = {
       tags: await this.listTags(),
       clientes: tem('clientes') ? await this.listClientes() : tem('conteudos') || tem('agenda') || tem('financeiro') ? (await this.listClientes()).map(({ id, empresa, cor, status }) => ({ id, empresa, cor, status })) : [],
       conteudos: tem('conteudos') ? db.conteudos : [],
-      atividades: tem('conteudos') ? await this.listAtividades(30) : [],
+      atividades: tem('conteudos') ? await this.listAtividades(100) : [],
       comentarios: tem('conteudos') ? comentarios : {},
       eventos: tem('agenda') ? [...(db.eventos || [])].sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora)) : [],
     }

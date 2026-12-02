@@ -409,7 +409,7 @@ app.get('/tudo', async (c) => {
         ? db.prepare('SELECT id, empresa, cor, status FROM clientes ORDER BY empresa COLLATE NOCASE').all()
         : { results: [] },
     pode('conteudos') ? db.prepare('SELECT * FROM conteudos ORDER BY data_publicacao').all() : { results: [] },
-    pode('conteudos') ? db.prepare('SELECT * FROM atividades ORDER BY created DESC LIMIT 30').all() : { results: [] },
+    pode('conteudos') ? db.prepare('SELECT * FROM atividades ORDER BY created DESC LIMIT 100').all() : { results: [] },
     pode('conteudos') ? db.prepare('SELECT conteudo, COUNT(*) AS n FROM comentarios GROUP BY conteudo').all() : { results: [] },
     pode('agenda') ? db.prepare('SELECT * FROM eventos ORDER BY data, hora').all() : { results: [] },
   ])
