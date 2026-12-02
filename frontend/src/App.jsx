@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './lib/api'
-import { STATUS, hojeISO, pode, statusNome } from './lib/constants'
+import { hojeISO, pode, statusNome } from './lib/constants'
 import { Kanban } from './components/Kanban'
 import { Calendario } from './components/Calendario'
 import { Lista } from './components/Lista'
@@ -16,6 +16,7 @@ import { Agenda } from './components/Agenda'
 import { Alertas } from './components/Alertas'
 import { ehMinha, participantes, urgencia } from './lib/prazo'
 import { PERIODOS, noPeriodo } from './lib/periodo'
+import { useTema } from './lib/tema'
 import { BarraInferior, Fab, ICONES, useCelular } from './components/Shell'
 
 // "area" = precisa de uma tag que libere a área (CEO libera tudo)
@@ -25,7 +26,6 @@ const MODULOS = [
   { id: 'financeiro', nome: 'Financeiro', pronto: true, area: 'financeiro' },
   { id: 'agenda', nome: 'Agenda', pronto: true, area: 'agenda' },
   { id: 'equipe', nome: 'Equipe', pronto: true },
-  { id: 'contratos', nome: 'Contratos' },
 ]
 
 export default function App() {
@@ -45,7 +45,7 @@ export default function App() {
   }, [recomecar])
 
   if (conta === undefined || (conta && perfil === undefined))
-    return <div className="flex h-full items-center justify-center bg-ink-950 text-slate-500">Carregando…</div>
+    return <div className="tema-fixo flex h-full items-center justify-center bg-ink-950 text-slate-500">Carregando…</div>
   if (!conta)
     return (
       <Login
@@ -103,6 +103,37 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   const [feedAberto, setFeedAberto] = useState(false)
   const [filtrosAbertos, setFiltrosAbertos] = useState(false)
   const celular = useCelular()
+  const [escuro, alternarTema] = useTema()
+  const [compacto, setCompacto] = useState(() => {
+    try {
+      return localStorage.getItem('turbine-kanban-compacto') === '1'
+    } catch {
+      return false
+    }
+  })
+  const trocarCompacto = () =>
+    setCompacto((v) => {
+      try {
+        localStorage.setItem('turbine-kanban-compacto', v ? '0' : '1')
+      } catch {}
+      return !v
+    })
+  // "Turbine Hub" volta para a tela inicial (a primeira área liberada)
+  const irInicio = () => {
+    setModulo(liberados[0]?.id || 'equipe')
+    setFeedAberto(false)
+    setFiltrosAbertos(false)
+  }
+  const botaoTema = () => (
+    <button
+      onClick={alternarTema}
+      className="flex h-10 w-10 items-center justify-center rounded-full text-slate-300 hover:bg-white/10 hover:text-white"
+      aria-label={escuro ? 'Usar modo claro' : 'Usar modo noturno'}
+      title={escuro ? 'Modo claro' : 'Modo noturno'}
+    >
+      {escuro ? ICONES.sol : ICONES.lua}
+    </button>
+  )
   const [aviso, setAviso] = useState('')
 
   // avisos de novidades feitas por outras pessoas
@@ -188,7 +219,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     const hoje = hojeISO()
     return {
       hoje: dados.conteudos.filter((c) => c.data_publicacao === hoje && c.status !== 'postado').length,
-      atrasados: dados.conteudos.filter((c) => c.data_publicacao && c.data_publicacao < hoje && !['agendado', 'postado'].includes(c.status)).length,
+      atrasados: dados.conteudos.filter((c) => urgencia(c)?.nivel === 'atrasado').length,
       meus: dados.conteudos.filter((c) => ehMinha(c, sessao.id) && c.status !== 'postado').length,
     }
   }, [dados.conteudos, sessao.id])
@@ -239,13 +270,14 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   return (
     <div className="flex h-[100dvh] flex-col">
       {/* Topo */}
-      <header className="shrink-0 bg-ink-950 text-white" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+      <header className="tema-fixo shrink-0 bg-ink-950 text-white" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         {/* Celular: barra compacta com o nome da área */}
         <div className="flex h-14 items-center gap-3 px-4 md:hidden">
-          <span className="text-lg font-black tracking-tight">
+          <button onClick={irInicio} className="rounded-md text-lg font-black tracking-tight" aria-label="Turbine Hub: voltar ao início" title="Início">
             T<span className="text-turbo-500">H</span>
-          </span>
+          </button>
           <h1 className="flex-1 truncate text-lg font-bold">{MODULOS.find((m) => m.id === modulo)?.nome}</h1>
+          {botaoTema()}
           {modulo === 'conteudos' && (
             <button onClick={() => setFeedAberto(true)} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-300 active:bg-white/10" aria-label="Atividade da equipe">
               {ICONES.sino}
@@ -258,32 +290,37 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
 
         {/* Computador: menu completo */}
         <div className="hidden items-center gap-4 px-6 py-3 md:flex">
-          <h1 className="text-lg font-black tracking-tight">
-            TURBINE <span className="text-turbo-500">HUB</span>
+          <h1>
+            <button onClick={irInicio} className="rounded-md text-lg font-black tracking-tight hover:opacity-80" title="Voltar ao início">
+              TURBINE <span className="text-turbo-500">HUB</span>
+            </button>
           </h1>
-          <nav className="scroll-x flex flex-1 gap-1 overflow-x-auto">
-            {MODULOS.filter((m) => !m.pronto || liberados.includes(m)).map((m) =>
-              m.pronto ? (
-                <button
-                  key={m.id}
-                  onClick={() => setModulo(m.id)}
-                  className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${modulo === m.id ? 'bg-white/15 font-semibold text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}
-                >
-                  {m.nome}
-                </button>
-              ) : (
-                <span key={m.id} title="Em breve" className="whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-slate-600">
-                  {m.nome}
-                </span>
-              ),
-            )}
+          <nav aria-label="Áreas do app" className="scroll-x flex flex-1 gap-1 overflow-x-auto">
+            {liberados.map((m) => (
+              <button
+                key={m.id}
+                onClick={() => setModulo(m.id)}
+                aria-current={modulo === m.id ? 'page' : undefined}
+                className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${modulo === m.id ? 'bg-white/15 font-semibold text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}
+              >
+                {m.nome}
+              </button>
+            ))}
           </nav>
-          <button onClick={() => setFeedAberto((v) => !v)} className={`${modulo === 'conteudos' ? '' : 'hidden'} rounded-lg px-2 py-1 text-sm text-slate-300 hover:bg-white/10 xl:hidden`} title="Atividade">
-            🔔
+          <button
+            onClick={() => setFeedAberto((v) => !v)}
+            className={`${modulo === 'conteudos' ? 'flex' : 'hidden'} h-10 w-10 items-center justify-center rounded-full text-slate-300 hover:bg-white/10 hover:text-white xl:hidden`}
+            aria-label="Atividade da equipe"
+            title="Atividade da equipe"
+          >
+            {ICONES.sino}
           </button>
-          <button onClick={onTrocarPerfil} className="flex items-center gap-2 text-sm text-slate-300 hover:text-white" title="Trocar perfil">
+          {botaoTema()}
+          <button onClick={onTrocarPerfil} className="flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm text-slate-300 hover:bg-white/10 hover:text-white" title="Trocar de perfil">
             <Avatar usuario={sessao} size="md" />
-            <span>{sessao.nome} · Trocar</span>
+            <span>
+              {sessao.nome} <span className="text-slate-500">·</span> Trocar
+            </span>
           </button>
         </div>
         {api.modo === 'demo' && (
@@ -365,11 +402,26 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
               <div className="flex w-full items-center gap-2 md:w-auto">
                 <div className="flex flex-1 rounded-lg bg-white p-0.5 shadow-sm md:flex-none">
                   {[['kanban', 'Kanban'], ['calendario', 'Calendário'], ['lista', 'Lista']].map(([id, nome]) => (
-                    <button key={id} onClick={() => setVisao(id)} className={`flex-1 rounded-md px-3 py-2 text-sm md:flex-none md:py-1.5 ${visao === id ? 'bg-ink-900 text-white' : 'text-slate-600'}`}>
+                    <button
+                      key={id}
+                      onClick={() => setVisao(id)}
+                      aria-pressed={visao === id}
+                      className={`flex-1 rounded-md px-3 py-2 text-sm md:flex-none md:py-1.5 ${visao === id ? 'bg-ink-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                    >
                       {nome}
                     </button>
                   ))}
                 </div>
+                {visao === 'kanban' && (
+                  <button
+                    onClick={trocarCompacto}
+                    aria-pressed={compacto}
+                    className={`hidden rounded-lg border px-3 py-1.5 text-sm md:block ${compacto ? 'border-ink-900 bg-ink-900 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}
+                    title="Cards menores, sem imagem: cabe mais na tela"
+                  >
+                    {compacto ? '▤ Compacto' : '▦ Compacto'}
+                  </button>
+                )}
                 <button onClick={() => novo()} className="hidden rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600 md:block">
                   + Novo
                 </button>
@@ -442,7 +494,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {visao === 'kanban' && <Kanban conteudos={filtrados} mapas={mapas} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
+            {visao === 'kanban' && <Kanban conteudos={filtrados} mapas={mapas} compacto={compacto} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
             {visao === 'calendario' && <Calendario conteudos={filtrados} mapas={mapas} onOpen={abrir} onNovoData={(data_publicacao) => novo({ data_publicacao })} />}
             {visao === 'lista' && <Lista conteudos={filtrados} mapas={mapas} onOpen={abrir} />}
           </div>
@@ -465,12 +517,6 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
               if (c) abrir(c)
             }}
           />
-          <div className="mt-6 rounded-xl bg-slate-50 p-3 text-xs text-slate-500">
-            <p className="mb-1 font-semibold text-slate-700">Etapas</p>
-            {STATUS.map((s) => (
-              <p key={s.id} className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${s.cor}`} /> {s.nome}</p>
-            ))}
-          </div>
         </aside>
       </div>
       )}

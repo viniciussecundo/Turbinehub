@@ -7,6 +7,7 @@
   --color-turbo-400: #ff8a3d;
   --color-turbo-500: #ff6b1a;
   --color-turbo-600: #e85a0c;
+  --color-turbo-700: #c2410c;
   --color-ink-950: #0b1020;
   --color-ink-900: #121a33;
   --color-ink-800: #1c2647;
@@ -28,3 +29,80 @@ body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
 @keyframes entrar { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 
 .scroll-fina { scrollbar-width: thin; scrollbar-color: rgb(148 163 184 / .6) transparent; }
+
+/* ------------------------------------------------------------------ */
+/* Interação: mãozinha, foco visível no teclado e transições suaves    */
+/* ------------------------------------------------------------------ */
+button:not(:disabled), [role='button'], a[href], select, summary, label:has(> input[type='file']), label:has(> input[type='checkbox']), input[type='checkbox'], input[type='date'], input[type='time'] { cursor: pointer; }
+button:disabled, input:disabled, select:disabled { cursor: not-allowed; }
+button, a, input, select, textarea, label { transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, opacity .15s, transform .1s; }
+button:not(:disabled):active { transform: translateY(1px); }
+:focus-visible { outline: 2px solid var(--color-turbo-500); outline-offset: 2px; border-radius: 6px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Modo noturno: <html class="escuro">. Troca a escala de cinzas e as   */
+/* superfícies brancas; as cores da marca continuam iguais.             */
+/* ------------------------------------------------------------------ */
+html.escuro {
+  color-scheme: dark;
+  --color-slate-50: #111a2c;
+  --color-slate-100: #0b1120;
+  --color-slate-200: #1f2a40;
+  --color-slate-300: #334155;
+  --color-slate-400: #74839b;
+  --color-slate-500: #94a3b8;
+  --color-slate-600: #b6c2d3;
+  --color-slate-700: #d4dbe6;
+  --color-slate-800: #e7ecf3;
+  --color-slate-900: #f3f6fa;
+  --color-slate-950: #ffffff;
+}
+html.escuro .bg-white, html.escuro .bg-white\/95 { background-color: #151f33; }
+html.escuro .ring-white { --tw-ring-color: #151f33; }
+html.escuro .bg-ink-900 { background-color: #3a4a68; }
+html.escuro .border-ink-900 { border-color: #3a4a68; }
+html.escuro .text-ink-900 { color: #f3f6fa; }
+html.escuro .shadow-sm, html.escuro .shadow, html.escuro .shadow-lg, html.escuro .shadow-xl, html.escuro .shadow-2xl { --tw-shadow-color: rgb(0 0 0 / .45); }
+/* tons claros de destaque viram translúcidos; textos escuros sobre eles clareiam */
+html.escuro .bg-turbo-50 { background-color: rgb(255 107 26 / .12); }
+html.escuro .bg-turbo-100 { background-color: rgb(255 107 26 / .2); }
+html.escuro .bg-red-50 { background-color: rgb(239 68 68 / .12); }
+html.escuro .bg-red-100 { background-color: rgb(239 68 68 / .2); }
+html.escuro .bg-amber-50 { background-color: rgb(245 158 11 / .12); }
+html.escuro .bg-amber-100 { background-color: rgb(245 158 11 / .2); }
+html.escuro .bg-yellow-100 { background-color: rgb(234 179 8 / .2); }
+html.escuro .bg-emerald-100 { background-color: rgb(16 185 129 / .2); }
+html.escuro .text-turbo-600, html.escuro .text-turbo-700 { color: #ff9a5c; }
+html.escuro .text-red-600, html.escuro .text-red-700, html.escuro .text-red-900 { color: #fca5a5; }
+html.escuro .text-amber-700, html.escuro .text-amber-800, html.escuro .text-amber-900\/80 { color: #fcd34d; }
+html.escuro .text-yellow-800 { color: #fde047; }
+html.escuro .text-emerald-600, html.escuro .text-emerald-700 { color: #6ee7b7; }
+html.escuro .text-sky-700 { color: #7dd3fc; }
+html.escuro .text-amber-900 { color: #fcd34d; }
+html.escuro .bg-emerald-50 { background-color: rgb(16 185 129 / .12); }
+html.escuro .bg-orange-50 { background-color: rgb(249 115 22 / .12); }
+html.escuro .bg-sky-50 { background-color: rgb(14 165 233 / .12); }
+html.escuro .bg-violet-50 { background-color: rgb(139 92 246 / .12); }
+
+/* Áreas que já são escuras por design (topo, login, perfis): mantêm as cores originais no modo noturno */
+html.escuro .tema-fixo {
+  --color-slate-50: #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+  --color-slate-950: #020617;
+}
+html.escuro .tema-fixo .bg-white { background-color: #fff; }
+html.escuro .tema-fixo .bg-ink-900 { background-color: var(--color-ink-900); }
+html.escuro .tema-fixo .text-ink-900 { color: var(--color-ink-900); }
+html.escuro .tema-fixo .border-ink-900 { border-color: var(--color-ink-900); }

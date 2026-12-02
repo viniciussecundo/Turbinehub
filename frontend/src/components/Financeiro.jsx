@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { CATEGORIAS_DESPESA, FORMAS_PAGAMENTO, brl, dataCurta, hojeISO, mesISO, nomeMes, somaMes } from '../lib/constants'
-import { Campo, Modal, inputCls } from './ui'
+import { Campo, Modal, clicavel, inputCls } from './ui'
 import { Fab } from './Shell'
 
 const situacao = (c) => {
@@ -128,7 +128,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
       <div className="space-y-3 px-4 pb-3 pt-3 sm:px-6 md:pt-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="hidden text-xl font-bold md:block">Financeiro <span className="ml-1 rounded-full bg-ink-900 px-2 py-0.5 align-middle text-[11px] font-medium text-white">só sócios</span></h2>
+            <h2 className="hidden text-xl font-bold md:block">Financeiro</h2>
             <div className="flex items-center gap-1 text-sm md:mt-1">
               <button onClick={() => setMes((m) => somaMes(m, -1))} className="flex h-9 w-9 items-center justify-center rounded-lg text-lg hover:bg-white active:bg-white" aria-label="Mês anterior">‹</button>
               <span className="min-w-36 text-center font-medium">{nomeMes(mes)}</span>
@@ -192,7 +192,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
                 return (
                   <div
                     key={c.id}
-                    onClick={() => setModal({ col: 'cobrancas', registro: c })}
+                    {...clicavel(() => setModal({ col: 'cobrancas', registro: c }), { semPapel: true })}
                     className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-4 py-3 last:border-0 hover:bg-slate-50"
                   >
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: cli?.cor || '#94a3b8' }} />
@@ -227,7 +227,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
             {doMes.recibos.map((r) => (
               <div
                 key={r.id}
-                onClick={() => setModal({ col: 'recibos', registro: r })}
+                {...clicavel(() => setModal({ col: 'recibos', registro: r }), { semPapel: true })}
                 className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-4 py-3 last:border-0 hover:bg-slate-50"
               >
                 <span className="w-12 text-xs text-slate-500">{dataCurta(r.data)}</span>
@@ -409,7 +409,7 @@ function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
               className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm"
             />
           )}
-          <p className="mt-1 text-xs text-slate-400">Até 10 MB. Fica guardado aqui e só sócios abrem.</p>
+          <p className="mt-1 text-xs text-slate-400">Até 10 MB. Só quem tem acesso ao Financeiro abre.</p>
         </div>
         <Campo label="Observações" className="sm:col-span-2">
           <textarea className={`${inputCls} min-h-16`} value={f.obs} onChange={set('obs')} />

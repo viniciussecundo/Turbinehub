@@ -85,3 +85,18 @@ export function TagChip({ nome, cor = '#64748b', ceo = false, onRemover, escuro 
     </span>
   )
 }
+
+// Torna um elemento clicável acessível pelo teclado (Tab + Enter/Espaço)
+// semPapel: para linhas que têm outros botões dentro (evita "botão dentro de botão")
+export const clicavel = (acao, { semPapel = false } = {}) => ({
+  ...(semPapel ? {} : { role: 'button' }),
+  tabIndex: 0,
+  onClick: acao,
+  onKeyDown: (e) => {
+    if (e.target !== e.currentTarget) return
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      acao(e)
+    }
+  },
+})

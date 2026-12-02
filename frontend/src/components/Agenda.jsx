@@ -143,10 +143,17 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
       <div className="space-y-3 px-4 pb-3 pt-3 sm:px-6 md:pt-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex w-full flex-col gap-2 md:w-auto">
-            <div className="flex rounded-xl bg-ink-900 p-1 md:w-fit">
-              {[['minha', '📅 Minha agenda'], ['equipe', '👥 Agenda da equipe']].map(([id, nome]) => (
-                <button key={id} onClick={() => setQuem(id)} className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold md:flex-none ${quem === id ? 'bg-white text-ink-900' : 'text-slate-300'}`}>
-                  {nome}
+            <div className="tema-fixo flex rounded-xl bg-ink-900 p-1 md:w-fit">
+              {[['minha', '📅 Minha', ' agenda'], ['equipe', '👥', ' Agenda da equipe']].map(([id, curto, resto]) => (
+                <button
+                  key={id}
+                  onClick={() => setQuem(id)}
+                  aria-pressed={quem === id}
+                  className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold md:flex-none ${quem === id ? 'bg-white text-ink-900' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}
+                >
+                  {curto}
+                  {id === 'equipe' && <span className="sm:hidden"> Equipe</span>}
+                  <span className="hidden sm:inline">{resto}</span>
                 </button>
               ))}
             </div>

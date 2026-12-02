@@ -13,6 +13,13 @@
     <link rel="icon" type="image/png" href="/icone-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Turbine Hub</title>
+    <script>
+      // aplica o tema antes de desenhar a tela (evita "piscar" branco)
+      try {
+        var t = localStorage.getItem('turbine-tema')
+        if (t === 'escuro' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('escuro')
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
