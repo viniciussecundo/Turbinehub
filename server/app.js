@@ -421,7 +421,7 @@ app.get('/tudo', async (c) => {
     tags,
     clientes: clientes.results,
     conteudos: conteudos.results.map((x) => ({ ...x, envolvidos: json(x.envolvidos) })),
-    atividades: atividades.results,
+    atividades: atividades.results.map((a) => ({ ...a, para: json(a.para) })),
     comentarios: Object.fromEntries(comentarios.results.map((r) => [r.conteudo, r.n])),
     eventos: eventos.results,
   })
@@ -618,16 +618,22 @@ app.post('/atividades', async (c) => {
     acao: String(b.acao || '').slice(0, 80),
     descricao: String(b.descricao || '').slice(0, 200),
     conteudo: String(b.conteudo || '').slice(0, 20),
+    para: '[]',
     created: agora(),
+  }
+  if (Array.isArray(b.para) && b.para.length) {
+    const { results } = await db.prepare('SELECT id FROM perfis').all()
+    const ids = new Set(results.map((r) => r.id))
+    reg.para = JSON.stringify([...new Set(b.para.map(String))].filter((id) => ids.has(id) && id !== reg.autor).slice(0, 20))
   }
   if (!reg.acao) throw erro(400, 'Ação vazia.')
   await db.batch([
-    db.prepare('INSERT INTO atividades (id, autor, acao, descricao, conteudo, created) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(reg.id, reg.autor, reg.acao, reg.descricao, reg.conteudo, reg.created),
+    db.prepare('INSERT INTO atividades (id, autor, acao, descricao, conteudo, para, created) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(reg.id, reg.autor, reg.acao, reg.descricao, reg.conteudo, reg.para, reg.created),
     db.prepare("DELETE FROM atividades WHERE id NOT IN (SELECT id FROM atividades ORDER BY created DESC LIMIT 500)"),
     bumpVersao(db),
   ])
-  return c.json(reg)
+  return c.json({ ...reg, para: json(reg.para) })
 })
 
 // ---------------------------------------------------------------------------

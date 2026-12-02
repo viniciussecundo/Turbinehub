@@ -171,4 +171,11 @@ export const MIGRACOES = [
       `ALTER TABLE conteudos ADD COLUMN link_resultado TEXT NOT NULL DEFAULT ''`,
     ],
   },
+  {
+    id: '0005_atividade_para',
+    sql: [
+      // Para quem a atividade é (quem foi marcado/mencionado ou participa da demanda)
+      `ALTER TABLE atividades ADD COLUMN para TEXT NOT NULL DEFAULT '[]'`,
+    ],
+  },
 ]

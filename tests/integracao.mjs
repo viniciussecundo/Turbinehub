@@ -259,6 +259,11 @@ ok((await sAna.status(`/api/conteudos/${d1.id}`, { metodo: 'PATCH', form: exe2 }
 ok((await sAna.ok('/api/tudo')).conteudos.find((x) => x.id === d1.id).envolvidos.length === 2, 'lista de conteúdos traz quem participa')
 await sAna.ok(`/api/conteudos/${d1.id}`, { metodo: 'DELETE' })
 
+// --- Atividade "para quem" (marcados/mencionados)
+const mk = await sBia.ok('/api/atividades', { metodo: 'POST', corpo: { acao: 'marcou Ana em', descricao: 'X', conteudo: '', para: [ana.id, bia.id, 'naoexiste', ana.id] } })
+ok(mk.para.join() === ana.id, 'atividade guarda para quem é (sem o próprio autor, sem repetidos/inexistentes)')
+ok((await sAna.ok('/api/tudo')).atividades.find((a) => a.id === mk.id).para.includes(ana.id), 'a pessoa marcada vê que a atividade é para ela')
+
 // --- Foto do perfil
 const png = () => new Blob([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 9, 9, 9])], { type: 'image/png' })
 const fotoForm = (extra = {}) => {
