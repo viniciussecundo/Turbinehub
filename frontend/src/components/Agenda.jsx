@@ -344,6 +344,17 @@ function EventoModal({ modal, quem, conteudos, mapas, clientes, usuarios, sessao
   if (!modal) return null
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
   const vinculo = f.conteudo && conteudos.find((c) => c.id === f.conteudo)
+  // só o que ainda não foi publicado (mantém o já vinculado), por cliente e pela data
+  const opcoesConteudo = Object.entries(
+    conteudos
+      .filter((c) => c.status !== 'postado' || c.id === f.conteudo)
+      .sort((a, b) => (a.data_publicacao || '9999').localeCompare(b.data_publicacao || '9999') || a.titulo.localeCompare(b.titulo))
+      .reduce((g, c) => {
+        const nome = mapas.clientes[c.cliente]?.empresa || 'Sem cliente'
+        ;(g[nome] ||= []).push(c)
+        return g
+      }, {}),
+  ).sort(([a], [b]) => a.localeCompare(b))
   const recebido = ev && ev.escopo === 'pessoal' && ev.autor !== eu
 
   async function salvar(e) {
@@ -473,10 +484,16 @@ function EventoModal({ modal, quem, conteudos, mapas, clientes, usuarios, sessao
         <Campo label="Vincular a um conteúdo (opcional)" className="sm:col-span-2">
           <select className={inputCls} value={f.conteudo} onChange={set('conteudo')}>
             <option value="">Nenhum</option>
-            {conteudos.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.titulo} · {mapas.clientes[c.cliente]?.empresa || 'sem cliente'}
-              </option>
+            {opcoesConteudo.map(([cliente, lista]) => (
+              <optgroup key={cliente} label={cliente}>
+                {lista.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.data_publicacao ? `${c.data_publicacao.slice(8, 10)}/${c.data_publicacao.slice(5, 7)} · ` : ''}
+                    {c.titulo}
+                    {c.status === 'postado' ? ' (já publicado)' : ''}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
           {vinculo && <span className="mt-1 block text-xs text-slate-500">🔗 Ao abrir, dá para ir direto ao conteúdo.</span>}
