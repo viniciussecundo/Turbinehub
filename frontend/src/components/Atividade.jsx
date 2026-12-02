@@ -1,19 +1,113 @@
+import { useMemo, useState } from 'react'
 import { tempoAtras } from '../lib/constants'
 import { Avatar } from './ui'
 
+// Dia local (AAAA-MM-DD) de um horário ISO
+const diaDe = (iso) => {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const rotuloDia = (dia) => {
+  const hoje = diaDe(new Date().toISOString())
+  const ontem = diaDe(new Date(Date.now() - 86400e3).toISOString())
+  if (dia === hoje) return 'hoje'
+  if (dia === ontem) return 'ontem'
+  const [, m, d] = dia.split('-')
+  return `em ${d}/${m}`
+}
+
+// Junta ações repetidas em sequência (ex.: "editou X" 3 vezes vira uma linha com 3x)
+function compactar(itens) {
+  const out = []
+  for (const a of itens) {
+    const ult = out[out.length - 1]
+    if (ult && ult.acao === a.acao && ult.descricao === a.descricao && ult.conteudo === a.conteudo) ult.vezes++
+    else out.push({ ...a, vezes: 1 })
+  }
+  return out
+}
+
+// Agrupa por pessoa + dia: quem fez muita coisa no dia vira um bloco só, que abre ao tocar
+function agrupar(itens) {
+  const grupos = new Map()
+  for (const a of itens) {
+    const chave = `${a.autor}|${diaDe(a.created)}`
+    if (!grupos.has(chave)) grupos.set(chave, { chave, autor: a.autor, dia: diaDe(a.created), itens: [] })
+    grupos.get(chave).itens.push(a)
+  }
+  return [...grupos.values()].map((g) => ({ ...g, linhas: compactar(g.itens) }))
+}
+
+function Linha({ a, nome, onOpenId, compacta }) {
+  return (
+    <button
+      onClick={() => a.conteudo && onOpenId(a.conteudo)}
+      className={`w-full rounded-lg text-left text-sm leading-snug text-slate-600 hover:bg-slate-100 ${compacta ? 'px-2 py-1' : 'p-1'}`}
+    >
+      {nome && <b className="text-slate-900">{nome} </b>}
+      {a.acao} <span className="font-medium text-slate-900">“{a.descricao}”</span>
+      {a.vezes > 1 && <span className="ml-1 rounded bg-slate-200 px-1 text-[11px] font-semibold text-slate-600">{a.vezes}x</span>}
+      <span className="block text-xs text-slate-400">{tempoAtras(a.created)}</span>
+    </button>
+  )
+}
+
 export function Atividade({ itens, mapas, onOpenId }) {
+  const [abertos, setAbertos] = useState({})
+  const grupos = useMemo(() => agrupar(itens), [itens])
+
   return (
     <div className="space-y-3">
-      {itens.map((a) => (
-        <button key={a.id} onClick={() => a.conteudo && onOpenId(a.conteudo)} className="flex w-full gap-2 rounded-lg p-1 text-left hover:bg-slate-100">
-          <Avatar usuario={mapas.usuarios[a.autor]} size="md" />
-          <p className="text-sm leading-snug text-slate-600">
-            <b className="text-slate-900">{mapas.usuarios[a.autor]?.nome ?? 'Alguém'}</b> {a.acao}{' '}
-            <span className="font-medium text-slate-900">“{a.descricao}”</span>
-            <span className="block text-xs text-slate-400">{tempoAtras(a.created)}</span>
-          </p>
-        </button>
-      ))}
+      {grupos.map((g) => {
+        const pessoa = mapas.usuarios[g.autor]
+        const nome = pessoa?.nome ?? 'Alguém'
+        const [ultima, ...resto] = g.linhas
+        const total = g.itens.length
+        const aberto = abertos[g.chave]
+
+        if (g.linhas.length === 1)
+          return (
+            <div key={g.chave} className="flex gap-2">
+              <Avatar usuario={pessoa} size="md" />
+              <div className="min-w-0 flex-1">
+                <Linha a={ultima} nome={nome} onOpenId={onOpenId} />
+              </div>
+            </div>
+          )
+
+        return (
+          <div key={g.chave} className="flex gap-2">
+            <Avatar usuario={pessoa} size="md" />
+            <div className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white">
+              <button
+                onClick={() => setAbertos((x) => ({ ...x, [g.chave]: !x[g.chave] }))}
+                className="flex w-full items-center justify-between gap-2 px-2 pt-1.5 text-left"
+                aria-expanded={Boolean(aberto)}
+              >
+                <span className="text-sm text-slate-600">
+                  <b className="text-slate-900">{nome}</b> · {total} atualizações {rotuloDia(g.dia)}
+                </span>
+                <span className={`text-xs text-slate-400 transition ${aberto ? 'rotate-180' : ''}`}>▾</span>
+              </button>
+              <Linha a={ultima} onOpenId={onOpenId} compacta />
+              {aberto ? (
+                <div className="border-t border-slate-100 pb-1">
+                  {resto.map((a) => (
+                    <Linha key={a.id} a={a} onOpenId={onOpenId} compacta />
+                  ))}
+                </div>
+              ) : (
+                <button
+                  onClick={() => setAbertos((x) => ({ ...x, [g.chave]: true }))}
+                  className="w-full border-t border-slate-100 px-2 py-1.5 text-left text-xs font-medium text-turbo-600 hover:bg-slate-50"
+                >
+                  Ver mais {resto.length} {resto.length === 1 ? 'atualização' : 'atualizações'}
+                </button>
+              )}
+            </div>
+          </div>
+        )
+      })}
       {itens.length === 0 && <p className="text-sm text-slate-400">Sem movimentações ainda.</p>}
     </div>
   )

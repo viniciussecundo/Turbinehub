@@ -3,7 +3,7 @@ import { dataCurta, hojeISO } from '../lib/constants'
 import { Avatar } from './ui'
 import { tipoArquivo } from '../lib/arquivos'
 
-export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, usuarios = {}, onOpen, overlay = false, semArrastar = false }) {
+export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, usuarios = {}, onOpen, overlay = false, semArrastar = false, compacto = false }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: c.id, disabled: overlay || semArrastar })
   const hoje = hojeISO()
   const atrasado = c.data_publicacao && c.data_publicacao < hoje && !['agendado', 'postado'].includes(c.status)
@@ -15,12 +15,12 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
       {...(overlay || semArrastar ? {} : listeners)}
       {...(overlay || semArrastar ? {} : attributes)}
       onClick={() => !overlay && onOpen(c)}
-      className={`group relative cursor-grab touch-manipulation select-none overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md active:cursor-grabbing ${
+      className={`group relative shrink-0 cursor-grab touch-manipulation select-none overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md active:cursor-grabbing ${
         isDragging ? 'opacity-30' : ''
       } ${overlay ? 'rotate-2 shadow-xl' : ''}`}
     >
       <span className="absolute inset-y-0 left-0 w-1" style={{ background: cliente?.cor || '#94a3b8' }} />
-      {arteUrl &&
+      {arteUrl && !compacto &&
         (tipoArquivo(c.arte) === 'video' ? (
           <video
             src={arteUrl.startsWith('data:') ? arteUrl : `${arteUrl}#t=0.1`}
@@ -32,14 +32,17 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
         ) : (
           <img src={arteUrl} alt="" loading="lazy" className={`w-full object-cover ${semArrastar ? 'h-40' : 'h-28'}`} draggable={false} />
         ))}
-      <div className="space-y-2 p-3 pl-4">
+      <div className={compacto ? 'space-y-1 px-3 py-2 pl-4' : 'space-y-2 p-3 pl-4'}>
         <div className="flex items-center justify-between gap-2">
           <span className="truncate text-[11px] font-semibold uppercase tracking-wide" style={{ color: cliente?.cor }}>
             {cliente?.empresa ?? 'Sem cliente'}
           </span>
           <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">{c.formato}</span>
         </div>
-        <p className="text-sm font-medium leading-snug text-slate-900">{c.titulo}</p>
+        <p className={`text-sm font-medium leading-snug text-slate-900 ${compacto ? 'line-clamp-1' : ''}`}>
+          {compacto && arteUrl && <span className="mr-1" title="Tem arte">🖼️</span>}
+          {c.titulo}
+        </p>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs">
             {c.data_publicacao && (

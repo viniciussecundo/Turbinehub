@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './lib/api'
 import { STATUS, hojeISO, pode, statusNome } from './lib/constants'
 import { Kanban } from './components/Kanban'
@@ -13,6 +13,7 @@ import { Clientes } from './components/Clientes'
 import { Financeiro } from './components/Financeiro'
 import { Equipe } from './components/Equipe'
 import { Agenda } from './components/Agenda'
+import { Alertas } from './components/Alertas'
 import { BarraInferior, Fab, ICONES, useCelular } from './components/Shell'
 
 // "area" = precisa de uma tag que libere a área (CEO libera tudo)
@@ -91,10 +92,22 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   const celular = useCelular()
   const [aviso, setAviso] = useState('')
 
+  // avisos de novidades feitas por outras pessoas
+  const [alertas, setAlertas] = useState([])
+  const vistos = useRef(null)
+  const eu = useRef(sessao.id)
+  eu.current = sessao.id
+  const fecharAlerta = useCallback((id) => setAlertas((l) => l.filter((a) => a.id !== id)), [])
+
   const carregar = useCallback(async () => {
     try {
       const { perfil, conteudos, clientes, usuarios, tags, atividades, comentarios, eventos = [] } = await api.carregarTudo()
       setDados({ conteudos, clientes, usuarios, tags, atividades, comentarios, eventos })
+      if (vistos.current) {
+        const novas = atividades.filter((a) => !vistos.current.has(a.id) && a.autor !== eu.current).reverse()
+        if (novas.length) setAlertas((l) => [...l, ...novas].slice(-8))
+      }
+      vistos.current = new Set(atividades.map((a) => a.id))
       // as tags da pessoa podem ter mudado: atualiza as áreas liberadas
       if (perfil) onPerfilAtualizado(perfil)
     } catch (err) {
@@ -389,6 +402,18 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         onClose={() => setModal({ aberto: false, conteudo: null, padrao: {} })}
         onSalvo={aoSalvar}
         onExcluir={excluir}
+      />
+
+      <Alertas
+        alertas={alertas}
+        mapas={mapas}
+        celular={celular}
+        onFechar={fecharAlerta}
+        onAbrir={(a) => {
+          fecharAlerta(a.id)
+          const c = dados.conteudos.find((x) => x.id === a.conteudo)
+          if (c) abrir(c)
+        }}
       />
 
       {modulo === 'conteudos' && <Fab rotulo="Novo post" onClick={() => novo()} />}
