@@ -7,7 +7,7 @@ import { useCelular } from './Shell'
 function Coluna({ status, children, total, onNovo }) {
   const { setNodeRef, isOver } = useDroppable({ id: status.id })
   return (
-    <section className="flex w-[82vw] max-w-[300px] shrink-0 snap-start flex-col sm:w-72">
+    <section className="flex min-h-0 w-[82vw] max-w-[300px] shrink-0 snap-start flex-col sm:w-72">
       <header className="mb-2 flex items-center justify-between px-1">
         <div className="flex items-center gap-2">
           <span className={`h-2.5 w-2.5 rounded-full ${status.cor}`} />
@@ -20,7 +20,7 @@ function Coluna({ status, children, total, onNovo }) {
       </header>
       <div
         ref={setNodeRef}
-        className={`flex min-h-32 flex-1 flex-col gap-2 rounded-2xl p-2 transition ${isOver ? 'bg-turbo-50 ring-2 ring-turbo-400' : 'bg-slate-200/60'}`}
+        className={`scroll-fina flex min-h-32 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain rounded-2xl p-2 transition ${isOver ? 'bg-turbo-50 ring-2 ring-turbo-400' : 'bg-slate-200/60'}`}
       >
         {children}
         {total === 0 && <p className="py-6 text-center text-xs text-slate-400">Arraste um card para cá</p>}
@@ -73,9 +73,24 @@ function KanbanCelular({ conteudos, props, onMover }) {
   )
 }
 
+const lerCompacto = () => {
+  try {
+    return localStorage.getItem('turbine-kanban-compacto') === '1'
+  } catch {
+    return false
+  }
+}
+
 export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo }) {
   const celular = useCelular()
   const [ativo, setAtivo] = useState(null)
+  const [compacto, setCompacto] = useState(lerCompacto)
+  const trocarCompacto = (v) => {
+    setCompacto(v)
+    try {
+      localStorage.setItem('turbine-kanban-compacto', v ? '1' : '0')
+    } catch {}
+  }
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 6 } }),
@@ -88,6 +103,7 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo }) {
     arteUrl: mapas.arteUrl(c),
     usuarios: mapas.usuarios,
     onOpen,
+    compacto,
   })
 
   if (celular) return <KanbanCelular conteudos={conteudos} props={props} onMover={onMover} />
@@ -103,7 +119,17 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo }) {
         if (c && e.over && e.over.id !== c.status) onMover(c, e.over.id)
       }}
     >
-      <div className="scroll-x flex h-full snap-x gap-3 overflow-x-auto px-4 pb-4 sm:px-6">
+      <div className="flex h-full flex-col">
+      <div className="flex shrink-0 justify-end px-4 pb-2 sm:px-6">
+        <div className="flex rounded-lg bg-white p-0.5 text-xs shadow-sm">
+          {[[false, 'Cards completos'], [true, 'Compacto']].map(([v, nome]) => (
+            <button key={nome} onClick={() => trocarCompacto(v)} className={`rounded-md px-2.5 py-1 ${compacto === v ? 'bg-ink-900 text-white' : 'text-slate-600'}`}>
+              {nome}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="scroll-x flex min-h-0 flex-1 snap-x gap-3 overflow-x-auto px-4 pb-4 sm:px-6">
         {STATUS.map((s) => {
           const itens = conteudos
             .filter((c) => c.status === s.id)
@@ -116,6 +142,7 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo }) {
             </Coluna>
           )
         })}
+      </div>
       </div>
       <DragOverlay>{ativo ? <CardConteudo {...props(ativo)} overlay /> : null}</DragOverlay>
     </DndContext>

@@ -168,7 +168,7 @@ export const cfStore = {
     window.location.href = '/api/backup'
   },
 
-  // ---- Atualização automática: confere a "versão" a cada 15 s (só com a aba aberta)
+  // ---- Atualização automática: confere a "versão" a cada 10 s (só com a aba aberta)
   subscribe(fn) {
     let parado = false
     const conferir = async () => {
@@ -181,7 +181,7 @@ export const cfStore = {
         }
       } catch {}
     }
-    const t = setInterval(conferir, 15000)
+    const t = setInterval(conferir, 10000)
     const aoVoltar = () => document.visibilityState === 'visible' && conferir()
     document.addEventListener('visibilitychange', aoVoltar)
     return () => {
