@@ -40,7 +40,7 @@ export function Login({ onEntrar }) {
   }
 
   return (
-    <div className="flex min-h-full items-center justify-center bg-ink-950 p-4">
+    <div className="tema-fixo flex min-h-full items-center justify-center bg-ink-950 p-4">
       <div className="w-full max-w-sm text-center">
         <h1 className="mb-1 text-4xl font-black tracking-tight text-white">
           TURBINE <span className="text-turbo-500">HUB</span>

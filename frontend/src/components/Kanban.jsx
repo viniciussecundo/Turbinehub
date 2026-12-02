@@ -14,7 +14,7 @@ function Coluna({ status, children, total, onNovo }) {
           <h3 className="text-sm font-semibold text-slate-700">{status.nome}</h3>
           <span className="rounded-full bg-slate-200 px-2 text-xs font-medium text-slate-600">{total}</span>
         </div>
-        <button onClick={() => onNovo(status.id)} className="rounded-md px-2 text-lg leading-none text-slate-400 hover:bg-slate-200 hover:text-slate-700" title="Novo nesta etapa">
+        <button onClick={() => onNovo(status.id)} className="rounded-md px-2 text-lg leading-none text-slate-400 hover:bg-slate-200 hover:text-slate-700" title={`Novo em ${status.nome}`} aria-label={`Novo conteúdo em ${status.nome}`}>
           +
         </button>
       </header>
@@ -73,24 +73,9 @@ function KanbanCelular({ conteudos, props, onMover }) {
   )
 }
 
-const lerCompacto = () => {
-  try {
-    return localStorage.getItem('turbine-kanban-compacto') === '1'
-  } catch {
-    return false
-  }
-}
-
-export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo }) {
+export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = false }) {
   const celular = useCelular()
   const [ativo, setAtivo] = useState(null)
-  const [compacto, setCompacto] = useState(lerCompacto)
-  const trocarCompacto = (v) => {
-    setCompacto(v)
-    try {
-      localStorage.setItem('turbine-kanban-compacto', v ? '1' : '0')
-    } catch {}
-  }
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 6 } }),
@@ -120,15 +105,6 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo }) {
       }}
     >
       <div className="flex h-full flex-col">
-      <div className="flex shrink-0 justify-end px-4 pb-2 sm:px-6">
-        <div className="flex rounded-lg bg-white p-0.5 text-xs shadow-sm">
-          {[[false, 'Cards completos'], [true, 'Compacto']].map(([v, nome]) => (
-            <button key={nome} onClick={() => trocarCompacto(v)} className={`rounded-md px-2.5 py-1 ${compacto === v ? 'bg-ink-900 text-white' : 'text-slate-600'}`}>
-              {nome}
-            </button>
-          ))}
-        </div>
-      </div>
       <div className="scroll-x flex min-h-0 flex-1 snap-x gap-3 overflow-x-auto px-4 pb-4 sm:px-6">
         {STATUS.map((s) => {
           const itens = conteudos

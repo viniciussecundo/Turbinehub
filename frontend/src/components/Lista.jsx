@@ -1,5 +1,6 @@
 import { STATUS, dataCurta } from '../lib/constants'
 import { Avatar } from './ui'
+import { ESTILO_URGENCIA, urgencia } from '../lib/prazo'
 
 export function Lista({ conteudos, mapas, onOpen }) {
   const ordenados = [...conteudos].sort((a, b) => (a.data_publicacao || '9').localeCompare(b.data_publicacao || '9'))
@@ -22,8 +23,21 @@ export function Lista({ conteudos, mapas, onOpen }) {
               const st = STATUS.find((s) => s.id === c.status)
               const cli = mapas.clientes[c.cliente]
               return (
-                <tr key={c.id} onClick={() => onOpen(c)} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50">
-                  <td className="px-4 py-2.5 text-slate-600">{dataCurta(c.data_publicacao) || '—'}</td>
+                <tr
+                  key={c.id}
+                  onClick={() => onOpen(c)}
+                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen(c))}
+                  tabIndex={0}
+                  className="cursor-pointer border-t border-slate-100 hover:bg-slate-50 focus-visible:bg-slate-50"
+                >
+                  <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">
+                    {dataCurta(c.data_publicacao) || '—'}
+                    {urgencia(c) && (
+                      <span className={`ml-2 rounded px-1.5 py-0.5 text-[11px] font-semibold ${ESTILO_URGENCIA[urgencia(c).nivel].selo}`}>
+                        {urgencia(c).rotulo.replace(/^[^\p{L}\d]+/u, '')}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-2.5 font-medium" style={{ color: cli?.cor }}>{cli?.empresa}</td>
                   <td className="px-4 py-2.5">{c.titulo}</td>
                   <td className="px-4 py-2.5 text-slate-600">{c.formato}</td>

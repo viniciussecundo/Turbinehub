@@ -314,7 +314,7 @@ export function SelecaoPerfil({ conta, onEntrou, onSairConta }) {
   }, [])
 
   return (
-    <div className="flex min-h-full flex-col bg-ink-950 px-4 py-8">
+    <div className="tema-fixo flex min-h-full flex-col bg-ink-950 px-4 py-8">
       <h1 className="text-center text-lg font-black tracking-tight text-white">
         TURBINE <span className="text-turbo-500">HUB</span>
       </h1>

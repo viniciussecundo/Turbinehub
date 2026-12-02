@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { CORES_CLIENTE, STATUS_CLIENTE, dataCurta, hojeISO, linkInsta, linkWhats } from '../lib/constants'
-import { Avatar, Campo, Modal, inputCls } from './ui'
+import { Avatar, Campo, Modal, clicavel, inputCls } from './ui'
 import { Fab } from './Shell'
 
 const vazio = () => ({
@@ -111,7 +111,7 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
             return (
               <div
                 key={c.id}
-                onClick={() => setModal(c)}
+                {...clicavel(() => setModal(c), { semPapel: true })}
                 className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-turbo-400 hover:shadow"
               >
                 <div className="flex items-start gap-3">

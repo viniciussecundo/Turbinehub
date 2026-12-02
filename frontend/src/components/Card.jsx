@@ -16,6 +16,9 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
       {...(overlay || semArrastar ? {} : listeners)}
       {...(overlay || semArrastar ? {} : attributes)}
       onClick={() => !overlay && onOpen(c)}
+      onKeyDown={(e) => !overlay && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen(c))}
+      tabIndex={overlay ? -1 : 0}
+      aria-label={`${c.titulo}${cliente ? ` · ${cliente.empresa}` : ''}`}
       className={`group relative shrink-0 cursor-grab touch-manipulation select-none overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md active:cursor-grabbing ${
         isDragging ? 'opacity-30' : ''
       } ${overlay ? 'rotate-2 shadow-xl' : ''} ${estilo?.borda || ''}`}

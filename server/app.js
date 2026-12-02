@@ -612,7 +612,7 @@ app.post('/conteudos/:id/comentarios', async (c) => {
 
 // Feed "quem fez o quê" — o autor é sempre o perfil da sessão
 app.post('/atividades', async (c) => {
-  exigir(c, 'conteudos', 'clientes')
+  exigir(c, 'conteudos', 'clientes', 'agenda')
   const db = c.env.DB
   const b = await lerCorpo(c)
   const reg = {

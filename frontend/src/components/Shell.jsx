@@ -58,6 +58,17 @@ export const ICONES = {
       <path d="M10 20a2 2 0 0 0 4 0" />
     </svg>
   ),
+  lua: (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" {...tracos}>
+      <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" />
+    </svg>
+  ),
+  sol: (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" {...tracos}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </svg>
+  ),
   filtro: (
     <svg viewBox="0 0 24 24" className="h-5 w-5" {...tracos}>
       <path d="M4 5h16l-6 7.5V19l-4 1.5v-8z" />
