@@ -406,8 +406,8 @@ export const demoStore = {
   async listAtividades(limite = 30) {
     return [...db.atividades].sort((a, b) => b.created.localeCompare(a.created)).slice(0, limite)
   },
-  async logAtividade({ acao, descricao, conteudo }) {
-    db.atividades.push({ id: uid(), autor: me(), acao, descricao, conteudo, created: agora() })
+  async logAtividade({ acao, descricao, conteudo, para = [] }) {
+    db.atividades.push({ id: uid(), autor: me(), acao, descricao, conteudo, para: [...new Set(para)].filter((id) => id !== me()), created: agora() })
     persist()
   },
   subscribe(fn) {

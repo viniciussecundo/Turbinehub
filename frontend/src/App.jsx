@@ -14,6 +14,7 @@ import { Financeiro } from './components/Financeiro'
 import { Equipe } from './components/Equipe'
 import { Agenda } from './components/Agenda'
 import { Alertas } from './components/Alertas'
+import { ehMinha, participantes, urgencia } from './lib/prazo'
 import { BarraInferior, Fab, ICONES, useCelular } from './components/Shell'
 
 // "area" = precisa de uma tag que libere a área (CEO libera tudo)
@@ -98,6 +99,14 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   const eu = useRef(sessao.id)
   eu.current = sessao.id
   const fecharAlerta = useCallback((id) => setAlertas((l) => l.filter((a) => a.id !== id)), [])
+  // (2) Turbine Hub na aba enquanto houver novidade para mim não vista
+  const [naoVistas, setNaoVistas] = useState(0)
+  useEffect(() => {
+    document.title = naoVistas ? `(${naoVistas}) Turbine Hub` : 'Turbine Hub'
+    const voltar = () => document.visibilityState === 'visible' && setNaoVistas(0)
+    document.addEventListener('visibilitychange', voltar)
+    return () => document.removeEventListener('visibilitychange', voltar)
+  }, [naoVistas])
 
   const carregar = useCallback(async () => {
     try {
@@ -106,6 +115,27 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
       if (vistos.current) {
         const novas = atividades.filter((a) => !vistos.current.has(a.id) && a.autor !== eu.current).reverse()
         if (novas.length) setAlertas((l) => [...l, ...novas].slice(-8))
+        const minhas = novas.filter((a) => (a.para || []).includes(eu.current)).length
+        if (minhas && document.visibilityState !== 'visible') setNaoVistas((n) => n + minhas)
+      } else {
+        // primeira carga: lembrete das minhas entregas (uma vez por dia)
+        const minhas = conteudos.filter((c) => ehMinha(c, eu.current)).map(urgencia).filter(Boolean)
+        const conta = (n) => minhas.filter((u) => u.nivel === n).length
+        const partes = [
+          conta('atrasado') && `${conta('atrasado')} atrasada${conta('atrasado') > 1 ? 's' : ''}`,
+          conta('hoje') && `${conta('hoje')} para hoje`,
+          conta('amanha') && `${conta('amanha')} para amanhã`,
+        ].filter(Boolean)
+        const chave = `turbine-lembrete-${eu.current}-${new Date().toDateString()}`
+        let jaViu = false
+        try {
+          jaViu = localStorage.getItem(chave) === '1'
+          localStorage.setItem(chave, '1')
+        } catch {}
+        if (partes.length && !jaViu) {
+          const txt = partes.length > 1 ? partes.slice(0, -1).join(', ') + ' e ' + partes.at(-1) : partes[0]
+          setAlertas((l) => [...l, { id: 'lembrete', tipo: 'lembrete', texto: `Você tem ${txt}.` }])
+        }
       }
       vistos.current = new Set(atividades.map((a) => a.id))
       // as tags da pessoa podem ter mudado: atualiza as áreas liberadas
@@ -136,7 +166,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
       (c) =>
         (!filtros.cliente || c.cliente === filtros.cliente) &&
         (!filtros.responsavel || c.responsavel === filtros.responsavel) &&
-        (!filtros.meus || (c.responsavel === sessao.id || c.envolvidos?.some((e) => e.perfil === sessao.id && !e.feito))) &&
+        (!filtros.meus || ehMinha(c, sessao.id)) &&
         (!b || c.titulo.toLowerCase().includes(b) || c.legenda?.toLowerCase().includes(b)),
     )
   }, [dados.conteudos, filtros, sessao.id])
@@ -146,7 +176,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     return {
       hoje: dados.conteudos.filter((c) => c.data_publicacao === hoje && c.status !== 'postado').length,
       atrasados: dados.conteudos.filter((c) => c.data_publicacao && c.data_publicacao < hoje && !['agendado', 'postado'].includes(c.status)).length,
-      meus: dados.conteudos.filter((c) => (c.responsavel === sessao.id || c.envolvidos?.some((e) => e.perfil === sessao.id && !e.feito)) && c.status !== 'postado').length,
+      meus: dados.conteudos.filter((c) => ehMinha(c, sessao.id) && c.status !== 'postado').length,
     }
   }, [dados.conteudos, sessao.id])
 
@@ -162,6 +192,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
       acao: novoStatus === 'postado' ? 'postou' : `moveu para ${statusNome(novoStatus)}`,
       descricao: c.titulo,
       conteudo: c.id,
+      para: participantes(c),
     })
     notificar(novoStatus === 'postado' ? `✅ “${c.titulo}” marcado como postado` : `Movido para ${statusNome(novoStatus)}`)
   }
@@ -169,14 +200,22 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   async function aoSalvar(salvo, antes) {
     let acao = 'criou'
     if (antes?.id) acao = antes.status !== salvo.status ? (salvo.status === 'postado' ? 'postou' : `moveu para ${statusNome(salvo.status)}`) : 'editou'
-    await api.logAtividade({ acao, descricao: salvo.titulo, conteudo: salvo.id })
+    // quem entrou agora na demanda recebe "marcou você"; os demais participantes, a atualização
+    const antes_ = new Set(participantes(antes))
+    const novos = participantes(salvo).filter((id) => !antes_.has(id) && id !== sessao.id)
+    const outros = participantes(salvo).filter((id) => !novos.includes(id))
+    if (novos.length) {
+      const nomes = novos.map((id) => mapas.usuarios[id]?.nome).filter(Boolean).join(', ')
+      await api.logAtividade({ acao: `marcou ${nomes} em`, descricao: salvo.titulo, conteudo: salvo.id, para: novos })
+    }
+    if (acao !== 'criou' || !novos.length) await api.logAtividade({ acao, descricao: salvo.titulo, conteudo: salvo.id, para: outros })
     notificar('Salvo')
     carregar()
   }
 
   async function excluir(c) {
     await api.deleteConteudo(c.id)
-    await api.logAtividade({ acao: 'excluiu', descricao: c.titulo, conteudo: null })
+    await api.logAtividade({ acao: 'excluiu', descricao: c.titulo, conteudo: null, para: participantes(c) })
     setModal({ aberto: false, conteudo: null, padrao: {} })
     carregar()
   }
@@ -374,6 +413,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
             <button onClick={() => setFeedAberto(false)} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 active:bg-slate-100 xl:hidden" aria-label="Fechar">✕</button>
           </div>
           <Atividade
+            eu={sessao.id}
             itens={dados.atividades}
             mapas={mapas}
             onOpenId={(id) => {
@@ -406,11 +446,17 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
 
       <Alertas
         alertas={alertas}
+        eu={sessao.id}
         mapas={mapas}
         celular={celular}
         onFechar={fecharAlerta}
         onAbrir={(a) => {
           fecharAlerta(a.id)
+          if (a.tipo === 'lembrete') {
+            setModulo('conteudos')
+            setFiltros((f) => ({ ...f, meus: true }))
+            return
+          }
           const c = dados.conteudos.find((x) => x.id === a.conteudo)
           if (c) abrir(c)
         }}

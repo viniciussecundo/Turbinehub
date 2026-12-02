@@ -2,12 +2,13 @@ import { useDraggable } from '@dnd-kit/core'
 import { dataCurta, hojeISO } from '../lib/constants'
 import { Avatar } from './ui'
 import { tipoArquivo } from '../lib/arquivos'
+import { ESTILO_URGENCIA, urgencia } from '../lib/prazo'
 
 export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, usuarios = {}, onOpen, overlay = false, semArrastar = false, compacto = false }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: c.id, disabled: overlay || semArrastar })
   const hoje = hojeISO()
-  const atrasado = c.data_publicacao && c.data_publicacao < hoje && !['agendado', 'postado'].includes(c.status)
-  const ehHoje = c.data_publicacao === hoje
+  const urg = urgencia(c)
+  const estilo = urg ? ESTILO_URGENCIA[urg.nivel] : null
 
   return (
     <div
@@ -17,8 +18,11 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
       onClick={() => !overlay && onOpen(c)}
       className={`group relative shrink-0 cursor-grab touch-manipulation select-none overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md active:cursor-grabbing ${
         isDragging ? 'opacity-30' : ''
-      } ${overlay ? 'rotate-2 shadow-xl' : ''}`}
+      } ${overlay ? 'rotate-2 shadow-xl' : ''} ${estilo?.borda || ''}`}
     >
+      {urg && (urg.nivel === 'atrasado' || urg.nivel === 'hoje') && (
+        <div className={`relative z-10 px-3 py-1 pl-4 text-[11px] font-bold uppercase tracking-wide ${estilo.selo}`}>{urg.rotulo}</div>
+      )}
       <span className="absolute inset-y-0 left-0 w-1" style={{ background: cliente?.cor || '#94a3b8' }} />
       {arteUrl && !compacto &&
         (tipoArquivo(c.arte) === 'video' ? (
@@ -48,11 +52,12 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
             {c.data_publicacao && (
               <span
                 className={`rounded-md px-1.5 py-0.5 font-medium ${
-                  atrasado ? 'bg-red-100 text-red-700' : ehHoje ? 'bg-turbo-100 text-turbo-600' : 'text-slate-500'
+                  urg?.nivel === 'amanha' || urg?.nivel === 'breve' ? estilo.selo : urg ? 'text-slate-700' : 'text-slate-500'
                 }`}
+                title={urg?.rotulo}
               >
-                {ehHoje ? 'Hoje' : dataCurta(c.data_publicacao)}
-                {atrasado && ' · atrasado'}
+                {c.data_publicacao === hoje ? 'Hoje' : dataCurta(c.data_publicacao)}
+                {(urg?.nivel === 'amanha' || urg?.nivel === 'breve') && ` · ${urg.nivel === 'amanha' ? 'amanhã' : urg.rotulo.toLowerCase()}`}
               </span>
             )}
             {comentarios > 0 && <span className="text-slate-400">💬 {comentarios}</span>}

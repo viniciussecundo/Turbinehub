@@ -88,7 +88,16 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
     e.preventDefault()
     if (!novoComentario.trim()) return
     await api.addComentario(conteudo.id, novoComentario.trim())
-    await api.logAtividade({ acao: 'comentou em', descricao: conteudo.titulo, conteudo: conteudo.id })
+    // @nome chama a pessoa; quem participa da demanda também é avisado
+    const texto = novoComentario.toLowerCase()
+    const mencionados = usuarios.filter((u) => texto.includes('@' + u.nome.toLowerCase().split(' ')[0])).map((u) => u.id)
+    const envolvidos = [conteudo.responsavel, ...(conteudo.envolvidos || []).map((e) => e.perfil)].filter(Boolean)
+    await api.logAtividade({
+      acao: mencionados.length ? `mencionou ${usuarios.filter((u) => mencionados.includes(u.id)).map((u) => u.nome).join(', ')} em` : 'comentou em',
+      descricao: conteudo.titulo,
+      conteudo: conteudo.id,
+      para: [...new Set([...mencionados, ...envolvidos])],
+    })
     setNovoComentario('')
     setComentarios(await api.listComentarios(conteudo.id))
   }
