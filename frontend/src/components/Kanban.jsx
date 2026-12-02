@@ -86,6 +86,7 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo }) {
     responsavel: mapas.usuarios[c.responsavel],
     comentarios: mapas.comentarios[c.id] || 0,
     arteUrl: mapas.arteUrl(c),
+    usuarios: mapas.usuarios,
     onOpen,
   })
 

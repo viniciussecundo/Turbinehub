@@ -123,7 +123,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
       (c) =>
         (!filtros.cliente || c.cliente === filtros.cliente) &&
         (!filtros.responsavel || c.responsavel === filtros.responsavel) &&
-        (!filtros.meus || c.responsavel === sessao.id) &&
+        (!filtros.meus || (c.responsavel === sessao.id || c.envolvidos?.some((e) => e.perfil === sessao.id && !e.feito))) &&
         (!b || c.titulo.toLowerCase().includes(b) || c.legenda?.toLowerCase().includes(b)),
     )
   }, [dados.conteudos, filtros, sessao.id])
@@ -133,7 +133,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     return {
       hoje: dados.conteudos.filter((c) => c.data_publicacao === hoje && c.status !== 'postado').length,
       atrasados: dados.conteudos.filter((c) => c.data_publicacao && c.data_publicacao < hoje && !['agendado', 'postado'].includes(c.status)).length,
-      meus: dados.conteudos.filter((c) => c.responsavel === sessao.id && c.status !== 'postado').length,
+      meus: dados.conteudos.filter((c) => (c.responsavel === sessao.id || c.envolvidos?.some((e) => e.perfil === sessao.id && !e.feito)) && c.status !== 'postado').length,
     }
   }, [dados.conteudos, sessao.id])
 

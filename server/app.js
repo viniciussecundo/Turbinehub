@@ -11,7 +11,7 @@ import { Hono } from 'hono'
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
 import { HTTPException } from 'hono/http-exception'
 import {
-  AREAS, MAX_CEOS, SESSAO_DIAS, MIME_DOC, MIME_IMAGEM,
+  AREAS, MAX_CEOS, SESSAO_DIAS, MIME_DOC, MIME_IMAGEM, MIME_MIDIA, MIME_BRUTO, MAX_MIDIA_MB,
   agora, assinar, bumpVersao, codigoValido, confereCodigo, erro, garantirBanco, hashCodigo,
   json, lerCorpo, limpar, novoId, salvarArquivo, servirArquivo, verificar,
 } from './lib.js'
@@ -420,7 +420,7 @@ app.get('/tudo', async (c) => {
     usuarios: perfis.results.map(publico),
     tags,
     clientes: clientes.results,
-    conteudos: conteudos.results,
+    conteudos: conteudos.results.map((x) => ({ ...x, envolvidos: json(x.envolvidos) })),
     atividades: atividades.results,
     comentarios: Object.fromEntries(comentarios.results.map((r) => [r.conteudo, r.n])),
     eventos: eventos.results,
@@ -491,6 +491,36 @@ const SPEC_CONTEUDO = {
   link_drive: { tipo: 'url', max: 500, nome: 'Link do Drive' },
   link_canva: { tipo: 'url', max: 500, nome: 'Link do Canva' },
   link_post: { tipo: 'url', max: 500, nome: 'Link do post' },
+  link_bruto: { tipo: 'url', max: 500, nome: 'Link do material bruto' },
+  link_resultado: { tipo: 'url', max: 500, nome: 'Link do resultado' },
+}
+
+// Arquivos da demanda: arte final, material bruto e resultado (editado)
+const ARQ_CONTEUDO = {
+  arte: { pasta: 'artes', tipos: MIME_MIDIA },
+  bruto: { pasta: 'brutos', tipos: MIME_BRUTO },
+  resultado: { pasta: 'resultados', tipos: MIME_MIDIA },
+}
+
+// [{ perfil, tarefa, feito }] — quem participa e o que cada um faz
+async function envolvidosValidos(db, valor) {
+  let lista = valor
+  if (typeof lista === 'string') lista = json(lista, null)
+  if (!Array.isArray(lista)) throw erro(400, 'Lista de envolvidos inválida.')
+  if (lista.length > 12) throw erro(400, 'No máximo 12 pessoas por demanda.')
+  const { results } = await db.prepare('SELECT id FROM perfis').all()
+  const ids = new Set(results.map((r) => r.id))
+  const vistos = new Set()
+  const out = []
+  for (const e of lista) {
+    const perfil = String(e?.perfil || '')
+    if (!ids.has(perfil) || vistos.has(perfil)) continue
+    vistos.add(perfil)
+    const tarefa = String(e?.tarefa || '').trim()
+    if (tarefa.length > 500) throw erro(400, 'Descrição da tarefa passou de 500 caracteres.')
+    out.push({ perfil, tarefa, feito: e?.feito === true || e?.feito === 'true' })
+  }
+  return JSON.stringify(out)
 }
 
 async function salvarConteudo(c, id) {
@@ -502,20 +532,29 @@ async function salvarConteudo(c, id) {
   const d = limpar(SPEC_CONTEUDO, body, { criando: !id })
   if (d.cliente && !(await db.prepare('SELECT id FROM clientes WHERE id = ?').bind(d.cliente).first())) throw erro(400, 'Cliente não encontrado.')
   const t = agora()
-  const reg = id ? { ...atual, ...d, updated: t } : { formato: 'Feed', status: 'ideia', ...d, id: novoId(), arte: '', created: t, updated: t }
+  const reg = id
+    ? { ...atual, ...d, updated: t }
+    : { formato: 'Feed', status: 'ideia', envolvidos: '[]', ...d, id: novoId(), arte: '', bruto: '', resultado: '', created: t, updated: t }
+  const temEnvolvidos = body.envolvidos !== undefined
+  if (temEnvolvidos) reg.envolvidos = await envolvidosValidos(db, body.envolvidos)
 
-  const novaArte = await salvarArquivo(c.env.ARQUIVOS, 'artes', reg.id, body.arte, { tipos: MIME_IMAGEM, maxMB: 15 })
-  const antiga = atual?.arte
-  if (novaArte) reg.arte = novaArte
-  else if (String(body.remover_arte || '') === 'true') reg.arte = ''
+  const antigos = []
+  for (const [campo, cfg] of Object.entries(ARQ_CONTEUDO)) {
+    const novo = await salvarArquivo(c.env.ARQUIVOS, cfg.pasta, reg.id, body[campo], { tipos: cfg.tipos, maxMB: MAX_MIDIA_MB })
+    if (novo) reg[campo] = novo
+    else if (String(body[`remover_${campo}`] || '') === 'true') reg[campo] = ''
+    if (atual?.[campo] && atual[campo] !== reg[campo]) antigos.push(atual[campo])
+  }
 
-  const cols = Object.keys(SPEC_CONTEUDO).filter((k) => !id || k in d).concat('arte', 'updated', ...(id ? [] : ['id', 'created']))
+  const cols = Object.keys(SPEC_CONTEUDO)
+    .filter((k) => !id || k in d)
+    .concat(Object.keys(ARQ_CONTEUDO), 'updated', ...(id && !temEnvolvidos ? [] : ['envolvidos']), ...(id ? [] : ['id', 'created']))
   const sql = id
     ? `UPDATE conteudos SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`
     : `INSERT INTO conteudos (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
   await db.batch([db.prepare(sql).bind(...cols.map((k) => reg[k] ?? ''), ...(id ? [id] : [])), bumpVersao(db)])
-  if (antiga && antiga !== reg.arte) await c.env.ARQUIVOS?.delete(antiga)
-  return c.json(reg)
+  for (const k of antigos) await c.env.ARQUIVOS?.delete(k)
+  return c.json({ ...reg, envolvidos: json(reg.envolvidos) })
 }
 app.post('/conteudos', (c) => salvarConteudo(c, null))
 app.patch('/conteudos/:id', (c) => salvarConteudo(c, c.req.param('id')))
@@ -530,14 +569,22 @@ app.delete('/conteudos/:id', async (c) => {
     db.prepare('DELETE FROM comentarios WHERE conteudo = ?').bind(atual.id),
     bumpVersao(db),
   ])
-  if (atual.arte) await c.env.ARQUIVOS?.delete(atual.arte)
+  for (const campo of Object.keys(ARQ_CONTEUDO)) if (atual[campo]) await c.env.ARQUIVOS?.delete(atual[campo])
   return c.body(null, 204)
 })
 
 app.get('/conteudos/:id/arte', async (c) => {
   exigir(c, 'conteudos')
   const r = await c.env.DB.prepare('SELECT arte FROM conteudos WHERE id = ?').bind(c.req.param('id')).first()
-  return servirArquivo(c.env.ARQUIVOS, r?.arte)
+  return servirArquivo(c.env.ARQUIVOS, r?.arte, c.req.header('range'))
+})
+
+app.get('/conteudos/:id/arquivo/:campo', async (c) => {
+  exigir(c, 'conteudos')
+  const campo = c.req.param('campo')
+  if (!ARQ_CONTEUDO[campo]) throw erro(404, 'Não encontrado.')
+  const r = await c.env.DB.prepare(`SELECT ${campo} AS k FROM conteudos WHERE id = ?`).bind(c.req.param('id')).first()
+  return servirArquivo(c.env.ARQUIVOS, r?.k, c.req.header('range'))
 })
 
 app.get('/conteudos/:id/comentarios', async (c) => {

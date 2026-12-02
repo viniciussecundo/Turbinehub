@@ -159,4 +159,16 @@ export const MIGRACOES = [
       `ALTER TABLE perfis ADD COLUMN foto TEXT NOT NULL DEFAULT ''`,
     ],
   },
+  {
+    id: '0004_demandas',
+    sql: [
+      // Pessoas envolvidas na demanda, cada uma com a sua tarefa: [{ perfil, tarefa, feito }]
+      `ALTER TABLE conteudos ADD COLUMN envolvidos TEXT NOT NULL DEFAULT '[]'`,
+      // Material bruto para trabalhar e o resultado (editado), como arquivo e/ou link
+      `ALTER TABLE conteudos ADD COLUMN bruto TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE conteudos ADD COLUMN link_bruto TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE conteudos ADD COLUMN resultado TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE conteudos ADD COLUMN link_resultado TEXT NOT NULL DEFAULT ''`,
+    ],
+  },
 ]

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { CORES_CLIENTE, FORMATOS, STATUS, tempoAtras } from '../lib/constants'
 import { Avatar, Campo, Modal, inputCls } from './ui'
+import { ArquivoBox } from './ArquivoBox'
+import { CAMPOS_ARQUIVO, MAX_MB } from '../lib/arquivos'
 
 const vazio = (padrao) => ({
   titulo: '',
@@ -14,13 +16,20 @@ const vazio = (padrao) => ({
   link_drive: '',
   link_canva: '',
   link_post: '',
+  link_bruto: '',
+  link_resultado: '',
   ...padrao,
+  envolvidos: Array.isArray(padrao?.envolvidos) ? padrao.envolvidos.map((e) => ({ ...e })) : [],
 })
+
+const semArquivos = { arte: null, bruto: null, resultado: null }
+const semRemocao = { arte: false, bruto: false, resultado: false }
 
 export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, sessao, mapas, onClose, onSalvo, onExcluir }) {
   const editando = Boolean(conteudo?.id)
   const [form, setForm] = useState(vazio())
-  const [arquivo, setArquivo] = useState(null)
+  const [arquivos, setArquivos] = useState(semArquivos)
+  const [remover, setRemover] = useState(semRemocao)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
   const [comentarios, setComentarios] = useState([])
@@ -31,7 +40,8 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
   useEffect(() => {
     if (!aberto) return
     setForm(conteudo ? vazio(conteudo) : vazio({ responsavel: sessao?.id, ...padrao }))
-    setArquivo(null)
+    setArquivos(semArquivos)
+    setRemover(semRemocao)
     setErro('')
     setNovoComentario('')
     setNovoCliente(null)
@@ -47,8 +57,16 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
     if (!form.titulo.trim() || !form.cliente) return setErro('Preencha o título e o cliente.')
     setSalvando(true)
     try {
-      const { id, created, updated, collectionId, arte, ...dados } = form
-      if (arquivo) dados.arte = arquivo
+      const { id, created, updated, collectionId, arte, bruto, resultado, ...dados } = form
+      for (const k of CAMPOS_ARQUIVO) {
+        const f = arquivos[k]
+        if (f && f.size > MAX_MB * 1024 * 1024) throw new Error(`O arquivo "${f.name}" passa de ${MAX_MB} MB. Use o link do Drive.`)
+        if (f) dados[k] = f
+        else if (remover[k]) dados[`remover_${k}`] = 'true'
+      }
+      const soma = CAMPOS_ARQUIVO.reduce((t, k) => t + (arquivos[k]?.size || 0), 0)
+      if (soma > MAX_MB * 1024 * 1024) throw new Error(`Os arquivos juntos passam de ${MAX_MB} MB. Envie um por vez ou use o link do Drive.`)
+      dados.envolvidos = form.envolvidos.filter((e) => e.perfil)
       const salvo = await api.saveConteudo(dados, conteudo?.id)
       await onSalvo(salvo, conteudo)
       onClose()
@@ -75,7 +93,22 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
     setComentarios(await api.listComentarios(conteudo.id))
   }
 
-  const arteAtual = conteudo?.id ? mapas.arteUrl(conteudo) : ''
+  const urlDe = (campo) => (conteudo?.id && conteudo[campo] ? api.arquivoUrl(conteudo, campo) : '')
+  const caixa = (campo) => ({
+    arquivo: arquivos[campo],
+    atualUrl: urlDe(campo),
+    removido: remover[campo],
+    onEscolher: (f) => {
+      setArquivos((a) => ({ ...a, [campo]: f }))
+      setRemover((r) => ({ ...r, [campo]: false }))
+    },
+    onRemover: () => {
+      setArquivos((a) => ({ ...a, [campo]: null }))
+      setRemover((r) => ({ ...r, [campo]: Boolean(conteudo?.[campo]) }))
+    },
+  })
+  const setEnv = (i, mud) => setForm((f) => ({ ...f, envolvidos: f.envolvidos.map((e, j) => (j === i ? { ...e, ...mud } : e)) }))
+  const livres = (i) => usuarios.filter((u) => !form.envolvidos.some((e, j) => j !== i && e.perfil === u.id))
 
   return (
     <Modal aberto={aberto} onClose={onClose} titulo={editando ? 'Editar conteúdo' : 'Novo conteúdo'}>
@@ -145,16 +178,95 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
           <textarea className={`${inputCls} min-h-24`} value={form.legenda} onChange={set('legenda')} placeholder="Texto do post, hashtags, CTA…" />
         </Campo>
 
-        <Campo label="Arte final (imagem leve)" className="sm:col-span-2">
-          <div className="flex items-center gap-3">
-            {(arquivo || arteAtual) && (
-              <img src={arquivo ? URL.createObjectURL(arquivo) : arteAtual} alt="" className="h-16 w-16 rounded-lg object-cover" />
+        {/* Quem participa: cada pessoa com o que vai fazer */}
+        <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-semibold text-slate-800">👥 Quem participa</p>
+              <p className="text-xs text-slate-500">Marque quem está envolvido e o que cada um vai fazer.</p>
+            </div>
+            {form.envolvidos.length > 0 && (
+              <span className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-slate-600">
+                ✓ {form.envolvidos.filter((e) => e.feito).length}/{form.envolvidos.length}
+              </span>
             )}
-            <input type="file" accept="image/*" onChange={(e) => setArquivo(e.target.files?.[0] || null)} className="text-sm" />
           </div>
-        </Campo>
+          {form.envolvidos.map((e, i) => (
+            <div key={i} className={`flex items-start gap-2 rounded-lg border bg-white p-2 ${e.feito ? 'border-emerald-200' : 'border-slate-200'}`}>
+              <button
+                type="button"
+                onClick={() => setEnv(i, { feito: !e.feito })}
+                className={`mt-1.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border text-sm ${e.feito ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300 text-transparent'}`}
+                title={e.feito ? 'Feito' : 'Marcar como feito'}
+                aria-label="Feito"
+              >
+                ✓
+              </button>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <select className={`${inputCls} py-1.5`} value={e.perfil} onChange={(ev) => setEnv(i, { perfil: ev.target.value })}>
+                  <option value="">Escolha a pessoa…</option>
+                  {livres(i).map((u) => (
+                    <option key={u.id} value={u.id}>{u.nome}</option>
+                  ))}
+                </select>
+                <textarea
+                  rows={2}
+                  className={`${inputCls} py-1.5 ${e.feito ? 'text-slate-400 line-through' : ''}`}
+                  value={e.tarefa}
+                  maxLength={500}
+                  onChange={(ev) => setEnv(i, { tarefa: ev.target.value })}
+                  placeholder="O que essa pessoa vai fazer? Ex.: enviar roteiro para o cliente gravar"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, envolvidos: f.envolvidos.filter((_, j) => j !== i) }))}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-red-600"
+                aria-label="Tirar pessoa"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+          {form.envolvidos.length < usuarios.length && (
+            <button
+              type="button"
+              onClick={() => setForm((f) => ({ ...f, envolvidos: [...f.envolvidos, { perfil: '', tarefa: '', feito: false }] }))}
+              className="w-full rounded-lg border border-dashed border-slate-300 bg-white py-2 text-sm font-medium text-slate-600 hover:border-turbo-400 hover:text-turbo-600"
+            >
+              + Marcar pessoa
+            </button>
+          )}
+        </div>
 
-        <Campo label="Link do Google Drive (vídeos, brutos)">
+        {/* Arquivos da demanda */}
+        <div className="sm:col-span-2">
+          <p className="mb-2 text-sm font-semibold text-slate-800">📁 Arquivos</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <ArquivoBox
+              titulo="Material bruto"
+              dica="Para a equipe trabalhar"
+              icone="🎞️"
+              aceita="image/*,video/*,audio/*,.pdf,.zip"
+              {...caixa('bruto')}
+              link={form.link_bruto}
+              onLink={(v) => setForm((f) => ({ ...f, link_bruto: v }))}
+            />
+            <ArquivoBox
+              titulo="Resultado (editado)"
+              dica="Vídeo/arte pronto para aprovar"
+              icone="🎬"
+              aceita="image/*,video/*"
+              {...caixa('resultado')}
+              link={form.link_resultado}
+              onLink={(v) => setForm((f) => ({ ...f, link_resultado: v }))}
+            />
+            <ArquivoBox titulo="Arte final" dica="O que vai ser postado (aparece no card)" icone="🖼️" aceita="image/*,video/*" {...caixa('arte')} />
+          </div>
+          <p className="mt-2 text-xs text-slate-500">Arquivos até {MAX_MB} MB. Vídeos maiores: suba no Drive e cole o link.</p>
+        </div>
+
+        <Campo label="Pasta do Google Drive (geral)">
           <input className={inputCls} value={form.link_drive} onChange={set('link_drive')} placeholder="https://drive.google.com/…" />
         </Campo>
         <Campo label="Link do Canva">

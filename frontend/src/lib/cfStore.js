@@ -117,13 +117,29 @@ export const cfStore = {
 
   // ---- Conteúdos
   saveConteudo(data, id) {
-    const { arte, id: _i, created, updated, ...dados } = data
-    const corpo = corpoCom(dados, 'arte', arte instanceof File ? arte : null)
+    const { id: _i, created, updated, ...dados } = data
+    const arquivos = {}
+    for (const k of ['arte', 'bruto', 'resultado']) {
+      if (dados[k] instanceof File) arquivos[k] = dados[k]
+      delete dados[k]
+    }
+    let corpo = dados
+    if (Object.keys(arquivos).length) {
+      corpo = new FormData()
+      for (const [k, v] of Object.entries(dados)) {
+        if (v === undefined || v === null) continue
+        corpo.append(k, typeof v === 'object' ? JSON.stringify(v) : v)
+      }
+      for (const [k, f] of Object.entries(arquivos)) corpo.append(k, f)
+    }
     return req(`/conteudos${id ? '/' + id : ''}`, { metodo: id ? 'PATCH' : 'POST', corpo })
+  },
+  arquivoUrl(c, campo) {
+    return c?.[campo] ? `/api/conteudos/${c.id}/arquivo/${campo}?v=${encodeURIComponent(c[campo].split('/').pop())}` : ''
   },
   deleteConteudo: (id) => req(`/conteudos/${id}`, { metodo: 'DELETE' }),
   arteUrl(c) {
-    return c.arte ? `/api/conteudos/${c.id}/arte?v=${encodeURIComponent(c.arte.split('/').pop())}` : ''
+    return this.arquivoUrl(c, 'arte')
   },
   listComentarios: (conteudoId) => req(`/conteudos/${conteudoId}/comentarios`),
   addComentario: (conteudoId, texto) => req(`/conteudos/${conteudoId}/comentarios`, { metodo: 'POST', corpo: { texto } }),
