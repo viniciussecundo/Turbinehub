@@ -1,8 +1,9 @@
 import { useDraggable } from '@dnd-kit/core'
 import { dataCurta, hojeISO } from '../lib/constants'
 import { Avatar } from './ui'
+import { tipoArquivo } from '../lib/arquivos'
 
-export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, onOpen, overlay = false, semArrastar = false }) {
+export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, usuarios = {}, onOpen, overlay = false, semArrastar = false }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: c.id, disabled: overlay || semArrastar })
   const hoje = hojeISO()
   const atrasado = c.data_publicacao && c.data_publicacao < hoje && !['agendado', 'postado'].includes(c.status)
@@ -19,7 +20,18 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, on
       } ${overlay ? 'rotate-2 shadow-xl' : ''}`}
     >
       <span className="absolute inset-y-0 left-0 w-1" style={{ background: cliente?.cor || '#94a3b8' }} />
-      {arteUrl && <img src={arteUrl} alt="" loading="lazy" className={`w-full object-cover ${semArrastar ? 'h-40' : 'h-28'}`} draggable={false} />}
+      {arteUrl &&
+        (tipoArquivo(c.arte) === 'video' ? (
+          <video
+            src={arteUrl.startsWith('data:') ? arteUrl : `${arteUrl}#t=0.1`}
+            muted
+            playsInline
+            preload="metadata"
+            className={`pointer-events-none w-full bg-black object-cover ${semArrastar ? 'h-40' : 'h-28'}`}
+          />
+        ) : (
+          <img src={arteUrl} alt="" loading="lazy" className={`w-full object-cover ${semArrastar ? 'h-40' : 'h-28'}`} draggable={false} />
+        ))}
       <div className="space-y-2 p-3 pl-4">
         <div className="flex items-center justify-between gap-2">
           <span className="truncate text-[11px] font-semibold uppercase tracking-wide" style={{ color: cliente?.cor }}>
@@ -41,9 +53,24 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, on
               </span>
             )}
             {comentarios > 0 && <span className="text-slate-400">💬 {comentarios}</span>}
+            {c.envolvidos?.length > 0 && (
+              <span className={c.envolvidos.every((e) => e.feito) ? 'font-medium text-emerald-600' : 'text-slate-500'} title="Tarefas feitas">
+                ✓ {c.envolvidos.filter((e) => e.feito).length}/{c.envolvidos.length}
+              </span>
+            )}
+            {(c.bruto || c.link_bruto) && <span title="Tem material bruto">🎞️</span>}
+            {(c.resultado || c.link_resultado) && <span title="Tem resultado editado">🎬</span>}
             {c.link_post && <span title="Publicado">🔗</span>}
           </div>
-          {responsavel && <Avatar usuario={responsavel} />}
+          <div className="flex -space-x-1.5">
+            {responsavel && <Avatar usuario={responsavel} />}
+            {(c.envolvidos || [])
+              .filter((e) => e.perfil !== responsavel?.id && usuarios[e.perfil])
+              .slice(0, 3)
+              .map((e) => (
+                <Avatar key={e.perfil} usuario={usuarios[e.perfil]} />
+              ))}
+          </div>
         </div>
       </div>
     </div>

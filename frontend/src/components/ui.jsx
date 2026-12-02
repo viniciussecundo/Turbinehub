@@ -1,8 +1,21 @@
 import { useEffect } from 'react'
 import { iniciais } from '../lib/constants'
+import { api } from '../lib/api'
 
 export function Avatar({ usuario, size = 'sm' }) {
   const s = size === 'sm' ? 'h-6 w-6 text-[10px]' : 'h-8 w-8 text-xs'
+  const foto = usuario?.foto && api.fotoUrl(usuario)
+  if (foto)
+    return (
+      <img
+        src={foto}
+        alt={usuario.nome}
+        title={usuario?.nome}
+        loading="lazy"
+        className={`${s} inline-block shrink-0 rounded-full object-cover ring-2 ring-white`}
+        style={{ background: usuario.cor }}
+      />
+    )
   return (
     <span
       title={usuario?.nome}

@@ -226,6 +226,65 @@ ok((await sAna.status('/api/backup')) === 403, 'backup só para CEO')
 const bk = await sBia.req('/api/backup')
 ok(bk.status === 200 && bk.dados.clientes.length === 1 && bk.dados.perfis.length > 0 && Array.isArray(bk.dados.eventos), 'CEO baixa o backup completo (com a agenda)')
 
+// --- Demanda com várias pessoas e arquivos (bruto, resultado, arte em vídeo)
+const dem = new FormData()
+dem.append('titulo', 'Vídeo última promo do ano')
+dem.append('cliente', cli.id)
+dem.append('envolvidos', JSON.stringify([
+  { perfil: eva.id, tarefa: 'Enviar roteiro para o cliente gravar', feito: false },
+  { perfil: ana.id, tarefa: 'Editar o vídeo', feito: false },
+  { perfil: eva.id, tarefa: 'duplicado é ignorado' },
+  { perfil: 'naoexiste', tarefa: 'x' },
+]))
+dem.append('link_bruto', 'https://drive.google.com/drive/folders/bruto')
+dem.append('bruto', new Blob([new Uint8Array(3000).fill(7)], { type: 'video/mp4' }), 'bruto.mp4')
+dem.append('arte', new Blob([new Uint8Array(5000).fill(9)], { type: 'video/mp4' }), 'final.mp4')
+const d1 = await sAna.ok('/api/conteudos', { metodo: 'POST', form: dem })
+ok(d1.envolvidos.length === 2 && d1.envolvidos[0].tarefa.startsWith('Enviar'), 'demanda com 2 pessoas, cada uma com sua tarefa (duplicados/inexistentes ignorados)')
+ok(d1.bruto.startsWith('brutos/') && d1.arte.startsWith('artes/') && d1.link_bruto, 'material bruto e arte final em vídeo enviados')
+const parcial = await fetch(BASE + `/api/conteudos/${d1.id}/arquivo/arte`, { headers: { cookie: Object.entries(sAna.cookies).map(([k, v]) => `${k}=${v}`).join('; '), range: 'bytes=0-99' } })
+ok(parcial.status === 206 && parcial.headers.get('content-range') === 'bytes 0-99/5000' && (await parcial.arrayBuffer()).byteLength === 100, 'vídeo carrega em partes (prévia no iPhone)')
+const marcado = await sEva.ok(`/api/conteudos/${d1.id}`, { metodo: 'PATCH', corpo: { envolvidos: [{ ...d1.envolvidos[0], feito: true }, d1.envolvidos[1]] } })
+ok(marcado.envolvidos[0].feito === true && marcado.arte === d1.arte, 'tarefa marcada como feita sem perder os arquivos')
+const res = new FormData()
+res.append('resultado', new Blob([new Uint8Array(100)], { type: 'image/png' }), 'editado.png')
+res.append('remover_bruto', 'true')
+const d2 = await sAna.ok(`/api/conteudos/${d1.id}`, { metodo: 'PATCH', form: res })
+ok(d2.resultado.startsWith('resultados/') && d2.bruto === '' && d2.envolvidos.length === 2, 'resultado enviado e bruto removido (envolvidos mantidos)')
+ok((await sAna.status(`/api/conteudos/${d1.id}/arquivo/bruto`)) === 404, 'arquivo removido some de verdade')
+ok((await sAna.status(`/api/conteudos/${d1.id}/arquivo/senha`)) === 404, 'campo de arquivo inválido é recusado')
+const exe2 = new FormData()
+exe2.append('bruto', new Blob(['MZ'], { type: 'application/x-msdownload' }), 'v.exe')
+ok((await sAna.status(`/api/conteudos/${d1.id}`, { metodo: 'PATCH', form: exe2 })) === 400, 'material bruto não aceita executável')
+ok((await sAna.ok('/api/tudo')).conteudos.find((x) => x.id === d1.id).envolvidos.length === 2, 'lista de conteúdos traz quem participa')
+await sAna.ok(`/api/conteudos/${d1.id}`, { metodo: 'DELETE' })
+
+// --- Foto do perfil
+const png = () => new Blob([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 9, 9, 9])], { type: 'image/png' })
+const fotoForm = (extra = {}) => {
+  const f = new FormData()
+  f.append('foto', png(), 'eu.png')
+  for (const [k, v] of Object.entries(extra)) f.append(k, v)
+  return f
+}
+const comFoto = await sAna.ok(`/api/perfis/${ana.id}/foto`, { metodo: 'POST', form: fotoForm() })
+ok(comFoto.foto && comFoto.foto.startsWith('perfis/'), 'a própria pessoa troca a foto pela sessão')
+ok((await conta.ok('/api/perfis')).find((p) => p.id === ana.id).foto === comFoto.foto, 'lista de perfis mostra a foto')
+const img = await conta.req(`/api/perfis/${ana.id}/foto`)
+ok(img.status === 200 && new Uint8Array(img.dados)[1] === 0x50, 'foto abre na tela de perfis (só com a conta Google)')
+ok((await anon.status(`/api/perfis/${ana.id}/foto`)) === 401, 'foto não abre sem login')
+ok((await sEva.status(`/api/perfis/${ana.id}/foto`, { metodo: 'POST', form: fotoForm() })) === 403, 'outra pessoa (não CEO) não troca a foto de ninguém')
+ok((await conta.status(`/api/perfis/${ana.id}/foto`, { metodo: 'POST', form: fotoForm({ codigo_atual: '0000' }) })) === 403, 'código errado não troca a foto')
+const txt = new FormData()
+txt.append('foto', new Blob(['oi'], { type: 'text/plain' }), 'x.txt')
+ok((await sAna.status(`/api/perfis/${ana.id}/foto`, { metodo: 'POST', form: txt })) === 400, 'só aceita imagem')
+const viaCEO = await sBia.ok(`/api/perfis/${ana.id}/foto`, { metodo: 'POST', form: fotoForm() })
+ok(viaCEO.foto && viaCEO.foto !== comFoto.foto, 'CEO troca a foto de outra pessoa')
+const rm = new FormData()
+rm.append('remover', 'true')
+rm.append('codigo_atual', '4321')
+ok((await conta.ok(`/api/perfis/${ana.id}/foto`, { metodo: 'POST', form: rm })).foto === '', 'remove a foto com o código da pessoa (tela de perfis)')
+
 // --- Sair
 await sAna.ok('/api/perfis/sair', { metodo: 'POST' })
 ok((await sAna.status('/api/tudo')) === 403, 'trocar perfil encerra a sessão do perfil')

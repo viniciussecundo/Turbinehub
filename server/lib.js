@@ -151,6 +151,14 @@ export async function lerCorpo(c) {
 // ---------------------------------------------------------------------------
 export const MIME_IMAGEM = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 export const MIME_DOC = [...MIME_IMAGEM, 'image/heic', 'application/pdf']
+export const MIME_VIDEO = ['video/mp4', 'video/quicktime', 'video/webm']
+export const MIME_MIDIA = [...MIME_IMAGEM, ...MIME_VIDEO]
+export const MIME_BRUTO = [
+  ...MIME_MIDIA, 'image/heic', 'application/pdf', 'application/zip', 'application/x-zip-compressed',
+  'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/wav', 'audio/x-wav', 'audio/aac', 'audio/ogg',
+]
+// O Cloudflare aceita até 100 MB por envio; arquivos maiores vão pelo link do Drive
+export const MAX_MIDIA_MB = 95
 
 export async function salvarArquivo(r2, pasta, id, arquivo, { tipos, maxMB }) {
   if (!(arquivo instanceof File) || !arquivo.size) return null
@@ -163,14 +171,39 @@ export async function salvarArquivo(r2, pasta, id, arquivo, { tipos, maxMB }) {
   return key
 }
 
-export async function servirArquivo(r2, key) {
+// Serve o arquivo; aceita "Range" (o iPhone exige isso para tocar vídeo)
+export async function servirArquivo(r2, key, faixa) {
   if (!key) throw erro(404, 'Sem arquivo anexado.')
   if (!r2) throw erro(500, 'Armazenamento de arquivos não está ligado ao projeto (binding "ARQUIVOS").')
+  const nome = key.split('/').pop().replace(/^\d+-/, '')
+  const m = /^bytes=(\d*)-(\d*)$/.exec(faixa || '')
+  if (m && (m[1] || m[2])) {
+    const head = await r2.head(key)
+    if (!head) throw erro(404, 'Arquivo não encontrado.')
+    const total = head.size
+    let ini = m[1] ? Number(m[1]) : Math.max(0, total - Number(m[2]))
+    let fim = m[1] && m[2] ? Math.min(Number(m[2]), total - 1) : total - 1
+    if (ini >= total || ini > fim) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } })
+    const parte = await r2.get(key, { range: { offset: ini, length: fim - ini + 1 } })
+    return new Response(parte.body, {
+      status: 206,
+      headers: {
+        'Content-Type': head.httpMetadata?.contentType || 'application/octet-stream',
+        'Content-Range': `bytes ${ini}-${fim}/${total}`,
+        'Content-Length': String(fim - ini + 1),
+        'Accept-Ranges': 'bytes',
+        'Content-Disposition': `inline; filename="${nome}"`,
+        'Cache-Control': 'private, max-age=3600',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    })
+  }
   const obj = await r2.get(key)
   if (!obj) throw erro(404, 'Arquivo não encontrado.')
-  const nome = key.split('/').pop().replace(/^\d+-/, '')
   return new Response(obj.body, {
     headers: {
+      'Accept-Ranges': 'bytes',
+      'Content-Length': String(obj.size),
       'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
       'Content-Disposition': `inline; filename="${nome}"`,
       'Cache-Control': 'private, max-age=3600',

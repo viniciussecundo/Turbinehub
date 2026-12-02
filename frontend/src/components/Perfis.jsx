@@ -6,14 +6,15 @@ import { TagChip } from './ui'
 const inputEscuro =
   'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2.5 text-white outline-none placeholder:text-slate-500 focus:border-turbo-500'
 
-function Bloco({ perfil, onClick, editando, grande = true, tags }) {
+function Bloco({ perfil, onClick, editando, grande = true, tags, fotoSrc }) {
+  const foto = fotoSrc ?? (perfil.foto ? api.fotoUrl(perfil) : '')
   return (
     <button onClick={onClick} className="group flex flex-col items-center gap-3 focus:outline-none">
       <span
         className={`relative flex ${grande ? 'h-24 w-24 text-3xl sm:h-32 sm:w-32 sm:text-4xl' : 'h-20 w-20 text-2xl'} items-center justify-center rounded-2xl font-black text-white shadow-lg ring-white transition group-hover:ring-4 group-focus-visible:ring-4`}
         style={{ background: perfil.cor || '#ff6b1a' }}
       >
-        {iniciais(perfil.nome)}
+        {foto ? <img src={foto} alt="" className="absolute inset-0 h-full w-full rounded-2xl object-cover" /> : iniciais(perfil.nome)}
         {editando && (
           <span className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/55 text-2xl">✎</span>
         )}
@@ -135,6 +136,15 @@ function FormPerfil({ perfil, perfis, onCancelar, onSalvo }) {
   const [esqueci, setEsqueci] = useState(false)
   const [excluir, setExcluir] = useState(false)
   const [erro, setErro] = useState('')
+  const [foto, setFoto] = useState(null) // File novo
+  const [removerFoto, setRemoverFoto] = useState(false)
+  const [previa, setPrevia] = useState('')
+  useEffect(() => {
+    if (!foto) return setPrevia('')
+    const u = URL.createObjectURL(foto)
+    setPrevia(u)
+    return () => URL.revokeObjectURL(u)
+  }, [foto])
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: k.startsWith('codigo') || k === 'confirmar' ? e.target.value.replace(/\D/g, '').slice(0, 8) : e.target.value }))
 
   const precisaCEO = !primeiro && (!editando || esqueci || excluir)
@@ -150,7 +160,10 @@ function FormPerfil({ perfil, perfis, onCancelar, onSalvo }) {
         return onSalvo()
       }
       if (f.codigo && f.codigo !== f.confirmar) return setErro('Os códigos não conferem.')
+      if (foto && foto.size > 3 * 1024 * 1024) return setErro('A foto passa de 3 MB.')
       if (editando) {
+        // a foto vai antes, enquanto o código atual ainda vale
+        if (foto || removerFoto) await api.salvarFoto(perfil.id, foto, { codigo_atual: esqueci ? '' : f.codigo_atual, autorizacao })
         await api.editarPerfil(perfil.id, {
           nome: f.nome,
           cor: f.cor,
@@ -159,7 +172,8 @@ function FormPerfil({ perfil, perfis, onCancelar, onSalvo }) {
           ...(f.codigo ? { codigo_novo: f.codigo } : {}),
         })
       } else {
-        await api.criarPerfil({ nome: f.nome, cor: f.cor, codigo: f.codigo, autorizacao })
+        const novo = await api.criarPerfil({ nome: f.nome, cor: f.cor, codigo: f.codigo, autorizacao })
+        if (foto) await api.salvarFoto(novo.id, foto, { codigo_atual: f.codigo })
       }
       onSalvo()
     } catch (err) {
@@ -171,8 +185,41 @@ function FormPerfil({ perfil, perfis, onCancelar, onSalvo }) {
     <form onSubmit={salvar} className="mx-auto w-full max-w-md space-y-4 text-left">
       <h2 className="text-center text-2xl font-bold text-white">{excluir ? 'Excluir perfil' : editando ? 'Editar perfil' : 'Novo perfil'}</h2>
       <div className="flex justify-center">
-        <Bloco perfil={{ nome: f.nome || '?', cor: f.cor }} onClick={() => {}} grande={false} />
+        <Bloco
+          perfil={{ nome: f.nome || '?', cor: f.cor }}
+          fotoSrc={previa || (!removerFoto && perfil?.foto ? api.fotoUrl(perfil) : '')}
+          onClick={() => {}}
+          grande={false}
+        />
       </div>
+      {!excluir && (
+        <div className="flex items-center justify-center gap-3 text-sm">
+          <label className="cursor-pointer rounded-lg border border-white/20 px-3 py-2 text-slate-200 hover:bg-white/5">
+            📷 {previa || perfil?.foto ? 'Trocar foto' : 'Escolher foto'}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="hidden"
+              onChange={(e) => {
+                setFoto(e.target.files?.[0] || null)
+                setRemoverFoto(false)
+              }}
+            />
+          </label>
+          {(previa || (perfil?.foto && !removerFoto)) && (
+            <button
+              type="button"
+              onClick={() => {
+                setFoto(null)
+                setRemoverFoto(Boolean(perfil?.foto))
+              }}
+              className="text-slate-400 underline hover:text-white"
+            >
+              Remover
+            </button>
+          )}
+        </div>
+      )}
       {primeiro && !editando && (
         <p className="rounded-lg bg-white/5 p-3 text-sm text-slate-300">
           Primeiro acesso: este perfil será <b>👑 CEO</b> (até 3 vagas). Depois, novos perfis precisam da autorização de um CEO, que distribui as tags na área <b>Equipe</b>.

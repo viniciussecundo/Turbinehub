@@ -203,6 +203,19 @@ export const demoStore = {
     if (db.sessao === id) db.sessao = null
     persist()
   },
+  fotoUrl(p) {
+    return p?.foto || ''
+  },
+  async salvarFoto(id, arquivo, auth = {}) {
+    const r = db.usuarios.find((u) => u.id === id)
+    if (!r) throw new Error('Perfil não encontrado.')
+    const ok = me() === id || r.codigo === String(auth.codigo_atual || '') || autorizado(auth.autorizacao)
+    if (!ok) throw new Error('Só a própria pessoa (com o código) ou um CEO troca a foto.')
+    if (arquivo && arquivo.size > 3 * 1024 * 1024) throw new Error('Arquivo maior que 3 MB.')
+    r.foto = arquivo ? await paraDataURL(arquivo) : ''
+    persist()
+    return publico(r)
+  },
   async atualizarPerfil() {
     return this.getPerfil()
   },
@@ -346,16 +359,21 @@ export const demoStore = {
     return db.conteudos
   },
   async saveConteudo(data, id) {
-    // arte: File -> dataURL (só no demo)
-    let arte = data.arte
-    if (arte instanceof File) arte = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(arte) })
+    // arquivos: File -> dataURL (só no demo; vídeos grandes podem não caber no navegador)
+    const dados = { ...data }
+    for (const k of ['arte', 'bruto', 'resultado']) {
+      if (dados[k] instanceof File) dados[k] = await paraDataURL(dados[k])
+      else if (dados[`remover_${k}`] === 'true') dados[k] = ''
+      else delete dados[k]
+      delete dados[`remover_${k}`]
+    }
     if (id) {
       const i = db.conteudos.findIndex((c) => c.id === id)
-      db.conteudos[i] = { ...db.conteudos[i], ...data, arte: arte === undefined ? db.conteudos[i].arte : arte, updated: agora() }
+      db.conteudos[i] = { ...db.conteudos[i], ...dados, updated: agora() }
       persist()
       return db.conteudos[i]
     }
-    const rec = { id: uid(), legenda: '', link_drive: '', link_canva: '', link_post: '', ...data, arte: arte ?? '', created: agora(), updated: agora() }
+    const rec = { id: uid(), legenda: '', link_drive: '', link_canva: '', link_post: '', link_bruto: '', link_resultado: '', envolvidos: [], arte: '', bruto: '', resultado: '', ...dados, created: agora(), updated: agora() }
     db.conteudos.push(rec)
     persist()
     return rec
@@ -367,6 +385,9 @@ export const demoStore = {
   },
   arteUrl(conteudo) {
     return conteudo.arte || ''
+  },
+  arquivoUrl(conteudo, campo) {
+    return conteudo?.[campo] || ''
   },
   async listComentarios(conteudoId) {
     return db.comentarios.filter((c) => c.conteudo === conteudoId).sort((a, b) => a.created.localeCompare(b.created))
