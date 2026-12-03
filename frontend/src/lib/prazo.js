@@ -12,6 +12,47 @@ const diasAte = (iso) => {
   return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(hy, hm - 1, hd)) / 86400e3)
 }
 
+// Urgência de uma data qualquer (ex.: entrega de uma pessoa)
+export function urgenciaData(iso) {
+  if (!iso) return null
+  const d = diasAte(iso)
+  if (d < 0) return { nivel: 'atrasado', dias: -d, rotulo: d === -1 ? '⚠️ Atrasado 1 dia' : `⚠️ Atrasado ${-d} dias` }
+  if (d === 0) return { nivel: 'hoje', dias: 0, rotulo: '🔥 Hoje' }
+  if (d === 1) return { nivel: 'amanha', dias: 1, rotulo: '⏰ Amanhã' }
+  if (d <= 3) return { nivel: 'breve', dias: d, rotulo: `Em ${d} dias` }
+  return null
+}
+
+// Volta N dias úteis (pula sábado e domingo). Ex.: publica segunda → entrega quinta (2 dias úteis antes)
+export function diasUteisAntes(iso, n = 2) {
+  if (!iso) return ''
+  const [y, m, d] = iso.split('-').map(Number)
+  const x = new Date(y, m - 1, d)
+  let falta = n
+  while (falta > 0) {
+    x.setDate(x.getDate() - 1)
+    if (x.getDay() !== 0 && x.getDay() !== 6) falta--
+  }
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`
+}
+
+export const fimDeSemana = (iso) => {
+  if (!iso) return false
+  const [y, m, d] = iso.split('-').map(Number)
+  const dia = new Date(y, m - 1, d).getDay()
+  return dia === 0 || dia === 6
+}
+
+// Minha entrega pendente nesta demanda (se eu tiver tarefa com data)
+export const minhaEntrega = (c, eu) => (c?.envolvidos || []).find((e) => e.perfil === eu && !e.feito && e.entrega)
+
+// Urgência "para mim": minha data de entrega se houver; senão a da publicação
+export const urgenciaPara = (c, eu) => {
+  if (['agendado', 'postado'].includes(c?.status)) return null
+  const minha = minhaEntrega(c, eu)
+  return minha ? urgenciaData(minha.entrega) : urgencia(c)
+}
+
 // nivel: atrasado | hoje | amanha | breve | null (só para o que ainda não foi agendado/postado)
 export function urgencia(c) {
   if (!c?.data_publicacao || ['agendado', 'postado'].includes(c.status)) return null

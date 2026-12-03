@@ -521,7 +521,9 @@ async function envolvidosValidos(db, valor) {
     vistos.add(perfil)
     const tarefa = String(e?.tarefa || '').trim()
     if (tarefa.length > 500) throw erro(400, 'Descrição da tarefa passou de 500 caracteres.')
-    out.push({ perfil, tarefa, feito: e?.feito === true || e?.feito === 'true' })
+    const entrega = String(e?.entrega || '').slice(0, 10)
+    if (entrega && !/^\d{4}-\d{2}-\d{2}$/.test(entrega)) throw erro(400, 'Data de entrega inválida.')
+    out.push({ perfil, tarefa, feito: e?.feito === true || e?.feito === 'true', entrega })
   }
   return JSON.stringify(out)
 }

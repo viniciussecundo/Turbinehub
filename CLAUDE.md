@@ -1,0 +1,193 @@
+# Turbine Hub — regras do projeto (leia antes de qualquer tarefa)
+
+Este arquivo é a "memória" do projeto. Ele é carregado automaticamente pelo Claude Code em toda sessão.
+**Mantenha-o atualizado**: ao terminar uma entrega que muda arquitetura, regras, telas ou o jeito de publicar,
+atualize as seções correspondentes (principalmente "Estado atual" e "Histórico") no mesmo PR.
+
+---
+
+## 1. Quem é o cliente e como falar com ele
+
+- **Turbine Tech**: agência de marketing digital (redes sociais, conteúdo, tráfego pago Google/Meta) para o **varejo**
+  (supermercados, atacarejos, farmácias). Clientes reais citados: Mercado Padrão (Largo do Aarão), Super Pac, Farma Pac.
+- **Equipe**: 3 sócios (fazem de tudo) + 1 designer digital (artes e identidade visual). Pode crescer.
+- O usuário (Vinícius, sócio) **não é programador**. Usa muito o **celular**, manda **prints**.
+- **SEMPRE responder em português do Brasil** — inclusive mensagens curtas de andamento e respostas a avisos
+  automáticos (CI, notificações). Ele já pediu isso 2× ("SEMPRE EM PORTUGUÊS").
+- Tom: objetivo, profissional e acessível; respostas práticas e prontas para uso.
+- Quando ele precisar mexer em painel (Cloudflare, Google, GitHub): **uma tela de cada vez**, com o nome exato dos
+  botões, pedindo print do resultado. Nada de "siga o guia" genérico.
+- **Nunca** peça para ele colar senhas/chaves no chat. Segredos vão direto no painel do Cloudflare.
+- Ele não gostou de avatares gerados em pixel art (descartados). Fotos de perfil: ele mesmo envia e sobe pelo app.
+
+## 2. O que é o Turbine Hub
+
+App interno da agência (tipo Notion "com a cara deles"). **No ar em**
+`https://turbinehub.agencia-turbinetech.workers.dev` (plano grátis do Cloudflare).
+
+Áreas (módulos) — cada uma pode ser liberada por **tag**:
+
+| Área | id | O que tem |
+|---|---|---|
+| Conteúdos | `conteudos` | Kanban (Ideia → Criação → Revisão interna → Agendado → Postado), Calendário, Lista; demanda com **várias pessoas e tarefas** (✓ feito, **data de entrega por pessoa**, sugerida 2 dias úteis antes da publicação), arquivos **bruto / resultado / arte final** com prévia (imagem/vídeo), links Drive/Canva/post, comentários com **@nome**, filtro de **período**, modo **compacto**, selos de **urgência** |
+| Clientes | `clientes` | Ficha (contato, WhatsApp, Instagram, serviços, responsável, pasta do Drive, observações) |
+| Financeiro | `financeiro` | Cobranças (aberto/pago/atrasado, comprovante, "repetir mês anterior"), recibos/despesas, resumo do mês |
+| Agenda | `agenda` | **📅 Minha agenda** (particular: tarefas próprias, tarefas recebidas, eventos da equipe, ✓ concluir) e **👥 Agenda da equipe** (reuniões, eventos, capturas de mídia); datas do varejo calculadas por ano com aviso "💡 Planejar"; vínculo opcional com conteúdo |
+| Equipe | (sempre visível) | Tags estilo Discord, membros, CEO (3 vagas), foto do perfil, botão de backup (CEO) |
+
+Recursos transversais: feed "Atividade da equipe" agrupado por pessoa/dia (sem flood), **pop-ups ao vivo**
+(checagem a cada 10 s) com destaque laranja **"📣 Para você"** para quem foi marcado/mencionado/envolvido,
+"(N)" no título da aba, lembrete diário de entregas, **modo noturno**, layout mobile com barra inferior + botão "+".
+
+## 3. Acesso e permissões (regra de negócio)
+
+1. **Conta Google da agência** (cookie `th_conta`): só e-mails da variável `TURBINE_EMAILS` entram.
+2. **Perfil + código** estilo Netflix (cookie `th_perfil`). Código guardado com HMAC (`codigo_hash`);
+   5 erros seguidos bloqueiam o perfil por 5 min.
+3. **Tags** (estilo Discord): cada tag libera áreas. Permissões da pessoa = tag base **@todos** + tags dela.
+   - **CEO**: máximo **3 vagas**, vê tudo, cria/edita tags, dá/tira tags, autoriza novos perfis, redefine código,
+     baixa backup. O **primeiro perfil criado vira CEO**. Nunca pode ficar sem CEO.
+   - @todos começa liberando `conteudos` e `agenda`.
+4. **Tudo é checado no servidor** (`exigir(c, area)` em `server/app.js`). O front só esconde; a segurança é a API.
+5. Agenda particular: evento `escopo='pessoal'` só sai do servidor para o **dono** e para **quem enviou** (`autor`).
+   Para os outros retorna 404 (ler/editar/excluir).
+6. Arquivos (artes, brutos, comprovantes, fotos) só abrem com sessão válida e área liberada.
+
+## 4. Arquitetura
+
+- **Cloudflare Worker** único (`wrangler.jsonc`, nome `turbinehub`): serve o site (static assets de `frontend/dist`)
+  e a API em `/api/*` (`run_worker_first`).
+- **API**: Hono em `server/app.js` (rotas), `server/lib.js` (sessão, HMAC, validação `limpar()`, R2, Range),
+  `server/migracoes.js` (banco), `server/worker.js` (entrada).
+- **Banco**: Cloudflare **D1** (SQLite), binding `DB`, banco `turbinehub`.
+- **Arquivos**: Cloudflare **R2**, binding `ARQUIVOS`, bucket `turbinehub`. Limite **95 MB por envio**
+  (o Worker aceita até 100 MB). Vídeos maiores → link do Drive. Servimos com **Range** (o iPhone exige para tocar vídeo).
+- Bindings são ligados **pelo nome** no `wrangler.jsonc` (sem IDs).
+- **Front-end**: React 19 + Vite + Tailwind 4 em `frontend/`. Sem roteador: `App.jsx` controla a área ativa.
+  - `lib/api.js` escolhe o "motor": `cfStore.js` (API real, padrão) ou `demoStore.js` (dados no navegador;
+    `VITE_DEMO=1` ou `build:demo`). **Os dois têm a mesma interface** — ao criar função nova no cfStore, crie no demoStore.
+  - Atualização "ao vivo": `GET /api/versao` a cada 10 s (só com a aba visível); se mudou, recarrega `GET /api/tudo`.
+    Toda escrita no servidor chama `bumpVersao(db)`.
+- **Variáveis/segredos** (painel Cloudflare → Workers & Pages → turbinehub → Settings → Variables and Secrets):
+  `SESSION_SECRET` (secret, 40+ caracteres; trocar desloga todos), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (secret),
+  `TURBINE_EMAILS`. **Nunca** configurar `DEV_LOGIN` em produção. `keep_vars: true` preserva as do painel no deploy.
+- Login Google: redirect URI `https://turbinehub.agencia-turbinetech.workers.dev/api/auth/callback`
+  (Google Cloud → Clientes OAuth; app em modo teste com o e-mail da agência como usuário de teste).
+
+### Mapa de arquivos do front
+
+| Arquivo | Papel |
+|---|---|
+| `App.jsx` | Login → seleção de perfil → Hub; topo, navegação, filtros de Conteúdos, feed, alertas, modais |
+| `components/Shell.jsx` | `useCelular()`, `BarraInferior`, `Fab` (botão "+"), `ICONES` (SVG) |
+| `components/ui.jsx` | `Avatar`, `Modal`, `Campo`, `inputCls`, `TagChip`, `clicavel()` (acessível por teclado) |
+| `components/ConteudoModal.jsx` + `ArquivoBox.jsx` | Ficha da demanda (pessoas/tarefas, 3 caixas de arquivo com prévia) |
+| `components/Kanban.jsx`, `Card.jsx`, `Calendario.jsx`, `Lista.jsx` | Visões de Conteúdos (no celular o Kanban mostra uma etapa por vez) |
+| `components/Agenda.jsx` | Minha agenda / Agenda da equipe, modal de evento/tarefa |
+| `components/Atividade.jsx`, `Alertas.jsx` | Feed agrupado e pop-ups |
+| `components/Equipe.jsx`, `Perfis.jsx` | Tags/membros/CEO/foto; tela "Quem está usando?" |
+| `lib/prazo.js` | `participantes()`, `ehMinha()`, `urgencia()` (da publicação), `urgenciaData()`, `urgenciaPara(c, eu)` (usa a **minha data de entrega** se houver), `minhaEntrega()`, `diasUteisAntes()` (pula sábado/domingo), `fimDeSemana()` — **fonte única** dessas regras |
+| `lib/periodo.js` | Filtro de período |
+| `lib/varejo.js` | Datas do varejo (Páscoa/Carnaval/Mães/Pais/Black Friday calculadas) |
+| `lib/arquivos.js` | Tipo/nome/tamanho de arquivo, `MAX_MB` |
+| `lib/tema.js` | Modo noturno (`useTema`) |
+
+## 5. Banco de dados — migrações
+
+Em `server/migracoes.js`, aplicadas **sozinhas** no primeiro acesso (tabela `_migracoes`).
+**NUNCA edite uma migração que já rodou** — crie uma nova no fim da lista (`0007_...`).
+`ALTER TABLE ... ADD COLUMN` não é idempotente: só use em migração nova.
+
+| Migração | O que fez |
+|---|---|
+| `0001_inicial` | meta(versao), perfis, tags (+5 padrão), clientes, conteudos, comentarios, atividades, cobrancas, recibos |
+| `0002_agenda` | tabela eventos; @todos ganha `agenda` |
+| `0003_foto_perfil` | perfis.foto |
+| `0004_demandas` | conteudos.envolvidos (`[{perfil,tarefa,feito,entrega}]` — `entrega` entrou depois, no JSON, sem migração), bruto, link_bruto, resultado, link_resultado |
+| `0005_atividade_para` | atividades.para (ids de quem a atividade "é para") |
+| `0006_agenda_pessoal` | eventos.escopo (`equipe`/`pessoal`), dono, conteudo, feito |
+
+Ao criar migração: testar o **upgrade de um banco antigo** (ver seção 7) além do banco zerado.
+
+## 6. Convenções de código
+
+- Textos da interface **em português**, linguagem simples. Código e comentários também em português.
+- Validação de entrada sempre no servidor via `limpar(SPEC, body)`; listas de opções (status, formatos, tipos) duplicadas
+  no front devem bater com o `SPEC_*` do servidor.
+- Nova área liberável por tag: incluir em `AREAS` de `server/lib.js` **e** de `frontend/src/lib/constants.js`,
+  e em `MODULOS` (`App.jsx`).
+- Mobile primeiro: testar em 390 px (iPhone). Ação principal da tela = `<Fab>` no celular (e botão normal no desktop).
+  Campos com 16 px no celular (evita zoom do iPhone). Respeitar `env(safe-area-inset-*)`.
+- Acessibilidade: botões com `aria-label` quando só têm ícone; elementos clicáveis que não são `<button>` usam
+  `clicavel()` (use `{ semPapel: true }` se tiverem botões/links dentro — nada de botão dentro de botão);
+  `aria-pressed` em alternadores; foco visível já é global.
+- **Tailwind 4 não põe cursor de mãozinha em botões** — já resolvido globalmente em `index.css`; não remover.
+- **Modo noturno**: implementado em `index.css` trocando as variáveis da escala `slate` e `.bg-white` quando
+  `<html class="escuro">`. Ao usar uma cor clara nova de destaque (ex.: `bg-xxx-50`, `text-xxx-700`), adicione a versão
+  escura no bloco "Modo noturno" do `index.css`. Áreas que já são escuras por design levam a classe `tema-fixo`
+  (topo, login, perfis, abas da Agenda). Sempre conferir prints em claro **e** escuro.
+- Cores da marca: `turbo-*` (laranja) e `ink-*` (azul-marinho) no `@theme` de `index.css`. Só existem os tons definidos
+  ali (50, 100, 400, 500, 600, 700) — usar outro tom não gera cor.
+- Datas: sempre `AAAA-MM-DD` (sem fuso). Use `hojeISO()`.
+- Não commitar fotos de pessoas nem segredos.
+
+## 7. Testes (rodar antes de todo PR)
+
+Tudo roda localmente com o Cloudflare simulado (`wrangler dev`, D1/R2 em `.wrangler/state`):
+
+```bash
+npm install            # raiz
+npm run build          # gera frontend/dist (obrigatório antes do wrangler)
+sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegador (Playwright)
+```
+
+- `tests/integracao.mjs` precisa de **banco zerado** (`rm -rf .wrangler/state`) e usa `POST /api/auth/dev`.
+  Ao criar funcionalidade de servidor, **acrescente verificações** aqui (inclusive as de permissão/privacidade).
+- `tests/e2e/*.cjs` (Playwright, 6 roteiros): `fluxo-completo.cjs` cria os dados (Bia CEO código 987654, Lara 2468,
+  "Mercado Teste", "Encarte da semana"); os demais dependem dele. Screenshots vão para `$SAIDA` (ou pasta temporária).
+  Dicas que já custaram tempo: use `{ exact: true }` em nomes de botão ("Equipe" × "Toda a equipe"); vários
+  `input[type=file]` no formulário de conteúdo (use `.nth(2)` para a arte final); "Salvar" pode existir em mais de um lugar.
+- O CI do GitHub (`.github/workflows/ci.yml`) roda build + integração em todo PR.
+- Mudança visual: tirar print no desktop (1280–1440 px) e no iPhone 13, em claro e escuro, e **olhar** antes de entregar.
+- Migração nova: simular upgrade aplicando as migrações antigas com `npx wrangler d1 execute turbinehub --local --file ...`,
+  depois subir o `npm run dev` e conferir com `--command "SELECT ..."` (ver histórico de PRs para exemplos).
+
+## 8. Como publicar (fluxo de trabalho)
+
+1. Trabalhar na branch indicada pela sessão (até agora `claude/quirky-einstein-m650rl`), sempre a partir da `main`
+   atualizada (`git fetch origin main && git merge --ff-only origin/main`).
+2. Commit em português, detalhado; abrir PR para `main` com resumo + testes feitos.
+3. **Quem faz o merge é o usuário** (o Claude não tem permissão de merge). Se o PR anterior ainda não foi mergeado,
+   os commits novos entram nele — atualize título/descrição do PR aberto em vez de tentar abrir outro.
+4. O **Cloudflare Workers Builds** publica sozinho a cada push na `main` (build `npm run build`, deploy
+   `npx wrangler deploy`).
+   - ⚠️ Em **Settings → Builds → Production**, o **"Disable builds" precisa ficar DESLIGADO** (cinza). Ele chegou a ficar
+     ligado e nenhum merge publicava — o paliativo era "Retry build".
+   - O check "Workers Builds" que falha em PRs é a **prévia** (preview build), não bloqueia nada.
+5. Conferir se entrou no ar: baixar o JS do site e procurar um texto novo, por exemplo
+   `curl -s https://turbinehub.agencia-turbinetech.workers.dev/ | grep -o 'assets/index-[^"]*\.js'` e dar `grep` no arquivo.
+6. O banco de produção migra sozinho no primeiro acesso após o deploy.
+
+## 9. Backup
+
+- Automático: D1 Time Travel (últimos dias; restauração por comando `wrangler d1 time-travel`).
+- Manual: CEO → Equipe → "⬇ Baixar backup dos dados" (JSON com todas as tabelas, **inclusive agendas particulares**).
+  Recomendado 1×/mês no Drive da agência. Arquivos do R2 não entram no JSON.
+
+## 10. Histórico de decisões (resumo)
+
+- Começou em **PocketBase** (VPS). O usuário não quis pagar VPS → reescrito para **Cloudflare (grátis)**: primeiro Pages
+  Functions, depois **Worker** (o painel do Cloudflare passou a criar Workers ao importar do Git).
+- Token de API do Cloudflare via formulário seguro falhou 3× ("formato inválido") → tudo foi configurado pelo painel, passo a passo.
+- "Sócios" virou o sistema de **tags + CEO (3 vagas)** a pedido do usuário (estilo Discord).
+- Pedidos já atendidos, em ordem: clientes, financeiro, tags, agenda, repaginada mobile, foto no perfil, demandas com várias
+  pessoas e arquivos, feed sem flood, pop-ups ao vivo, Kanban que não espreme cards + compacto, destaque "Para você",
+  urgência de prazo, agenda particular × equipe, vincular só a posts não publicados, filtro de período, revisão geral +
+  modo noturno, **data de entrega por pessoa** (pedido da designer: entregar ≥ 2 dias úteis antes da publicação e nunca
+  em fim de semana — a data de publicação continua separada).
+
+## 11. Ideias pendentes / próximos passos possíveis
+
+- Módulo **Contratos** (assinatura, renovação, valor, arquivo, aviso na Agenda) — removido do menu até existir.
+- Fotos reais da equipe no perfil (o usuário vai enviar; ele mesmo sobe pelo app em Equipe → seu nome → Escolher foto).
+- Domínio próprio (hoje é `*.workers.dev`).

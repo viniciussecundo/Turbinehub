@@ -4,6 +4,8 @@ import { CORES_CLIENTE, FORMATOS, STATUS, tempoAtras } from '../lib/constants'
 import { Avatar, Campo, Modal, inputCls } from './ui'
 import { ArquivoBox } from './ArquivoBox'
 import { CAMPOS_ARQUIVO, MAX_MB } from '../lib/arquivos'
+import { diasUteisAntes, fimDeSemana } from '../lib/prazo'
+import { dataCurta } from '../lib/constants'
 
 const vazio = (padrao) => ({
   titulo: '',
@@ -226,6 +228,31 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
                   onChange={(ev) => setEnv(i, { tarefa: ev.target.value })}
                   placeholder="O que essa pessoa vai fazer? Ex.: enviar roteiro para o cliente gravar"
                 />
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <label className="flex items-center gap-1.5 font-medium text-slate-600">
+                    📦 Entregar até
+                    <input
+                      type="date"
+                      value={e.entrega || ''}
+                      onChange={(ev) => setEnv(i, { entrega: ev.target.value })}
+                      className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
+                    />
+                  </label>
+                  {form.data_publicacao && e.entrega !== diasUteisAntes(form.data_publicacao, 2) && (
+                    <button
+                      type="button"
+                      onClick={() => setEnv(i, { entrega: diasUteisAntes(form.data_publicacao, 2) })}
+                      className="rounded-md px-1.5 py-1 text-turbo-600 underline hover:bg-turbo-50"
+                      title="2 dias úteis antes da publicação, sem cair em fim de semana"
+                    >
+                      Usar {dataCurta(diasUteisAntes(form.data_publicacao, 2))} (2 dias úteis antes)
+                    </button>
+                  )}
+                  {fimDeSemana(e.entrega) && <span className="font-medium text-amber-700">⚠️ Cai no fim de semana</span>}
+                  {e.entrega && form.data_publicacao && e.entrega > form.data_publicacao && (
+                    <span className="font-medium text-red-600">⚠️ Depois da publicação</span>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
@@ -240,7 +267,9 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
           {form.envolvidos.length < usuarios.length && (
             <button
               type="button"
-              onClick={() => setForm((f) => ({ ...f, envolvidos: [...f.envolvidos, { perfil: '', tarefa: '', feito: false }] }))}
+              onClick={() =>
+                setForm((f) => ({ ...f, envolvidos: [...f.envolvidos, { perfil: '', tarefa: '', feito: false, entrega: diasUteisAntes(f.data_publicacao, 2) }] }))
+              }
               className="w-full rounded-lg border border-dashed border-slate-300 bg-white py-2 text-sm font-medium text-slate-600 hover:border-turbo-400 hover:text-turbo-600"
             >
               + Marcar pessoa

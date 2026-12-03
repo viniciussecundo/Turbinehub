@@ -14,7 +14,7 @@ import { Financeiro } from './components/Financeiro'
 import { Equipe } from './components/Equipe'
 import { Agenda } from './components/Agenda'
 import { Alertas } from './components/Alertas'
-import { ehMinha, participantes, urgencia } from './lib/prazo'
+import { ehMinha, participantes, urgencia, urgenciaPara } from './lib/prazo'
 import { PERIODOS, noPeriodo } from './lib/periodo'
 import { useTema } from './lib/tema'
 import { BarraInferior, Fab, ICONES, useCelular } from './components/Shell'
@@ -162,7 +162,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         if (minhas && document.visibilityState !== 'visible') setNaoVistas((n) => n + minhas)
       } else {
         // primeira carga: lembrete das minhas entregas (uma vez por dia)
-        const minhas = conteudos.filter((c) => ehMinha(c, eu.current)).map(urgencia).filter(Boolean)
+        const minhas = conteudos.filter((c) => ehMinha(c, eu.current)).map((c) => urgenciaPara(c, eu.current)).filter(Boolean)
         const conta = (n) => minhas.filter((u) => u.nivel === n).length
         const partes = [
           conta('atrasado') && `${conta('atrasado')} atrasada${conta('atrasado') > 1 ? 's' : ''}`,

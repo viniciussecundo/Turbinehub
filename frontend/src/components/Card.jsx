@@ -2,12 +2,15 @@ import { useDraggable } from '@dnd-kit/core'
 import { dataCurta, hojeISO } from '../lib/constants'
 import { Avatar } from './ui'
 import { tipoArquivo } from '../lib/arquivos'
-import { ESTILO_URGENCIA, urgencia } from '../lib/prazo'
+import { ESTILO_URGENCIA, urgencia, urgenciaData } from '../lib/prazo'
 
 export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, usuarios = {}, onOpen, overlay = false, semArrastar = false, compacto = false }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: c.id, disabled: overlay || semArrastar })
   const hoje = hojeISO()
   const urg = urgencia(c)
+  // entregas por pessoa (no compacto, só a mais próxima pendente)
+  const comData = (c.envolvidos || []).filter((e) => e.entrega && usuarios[e.perfil]).sort((a, b) => a.entrega.localeCompare(b.entrega))
+  const entregas = compacto ? comData.filter((e) => !e.feito).slice(0, 1) : comData
   const estilo = urg ? ESTILO_URGENCIA[urg.nivel] : null
 
   return (
@@ -57,9 +60,9 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
                 className={`rounded-md px-1.5 py-0.5 font-medium ${
                   urg?.nivel === 'amanha' || urg?.nivel === 'breve' ? estilo.selo : urg ? 'text-slate-700' : 'text-slate-500'
                 }`}
-                title={urg?.rotulo}
+                title={`Publicação${urg ? ` · ${urg.rotulo}` : ''}`}
               >
-                {c.data_publicacao === hoje ? 'Hoje' : dataCurta(c.data_publicacao)}
+                📅 {c.data_publicacao === hoje ? 'Hoje' : dataCurta(c.data_publicacao)}
                 {(urg?.nivel === 'amanha' || urg?.nivel === 'breve') && ` · ${urg.nivel === 'amanha' ? 'amanhã' : urg.rotulo.toLowerCase()}`}
               </span>
             )}
@@ -83,6 +86,25 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
               ))}
           </div>
         </div>
+        {entregas.length > 0 && (
+          <ul className="space-y-1 border-t border-slate-100 pt-2" aria-label="Entregas da equipe">
+            {entregas.map((e) => {
+              const u = !e.feito && urgenciaData(e.entrega)
+              const cor = u ? ESTILO_URGENCIA[u.nivel].selo : e.feito ? 'text-slate-400 line-through' : 'text-slate-600'
+              return (
+                <li key={e.perfil} className="flex items-center gap-1.5 text-xs" title={`${usuarios[e.perfil]?.nome}: ${e.tarefa || 'tarefa'}`}>
+                  <Avatar usuario={usuarios[e.perfil]} />
+                  <span className="min-w-0 flex-1 truncate text-slate-600">{usuarios[e.perfil]?.nome?.split(' ')[0]}</span>
+                  <span className={`shrink-0 rounded-md px-1.5 py-0.5 font-medium ${cor}`}>
+                    {e.feito ? '✓ ' : '📦 '}
+                    {e.entrega === hoje ? 'hoje' : dataCurta(e.entrega)}
+                    {u?.nivel === 'atrasado' && ' · atrasada'}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </div>
     </div>
   )
