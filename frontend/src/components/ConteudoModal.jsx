@@ -21,7 +21,7 @@ const vazio = (padrao) => ({
   link_bruto: '',
   link_resultado: '',
   ...padrao,
-  envolvidos: Array.isArray(padrao?.envolvidos) ? padrao.envolvidos.map((e) => ({ ...e })) : [],
+  envolvidos: Array.isArray(padrao?.envolvidos) ? padrao.envolvidos.filter(Boolean).map((e) => ({ perfil: '', tarefa: '', entrega: '', ...e })) : [],
 })
 
 const semArquivos = { arte: null, bruto: null, resultado: null }
@@ -29,6 +29,7 @@ const semRemocao = { arte: false, bruto: false, resultado: false }
 
 export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, conteudos = [], eventos = [], sessao, mapas, onClose, onSalvo, onExcluir, onAceitar, onEntregar, onDevolver, onAprovar, onAgendar }) {
   const editando = Boolean(conteudo?.id)
+  const [jaPronto, setJaPronto] = useState(false)
   const [form, setForm] = useState(vazio())
   const [arquivos, setArquivos] = useState(semArquivos)
   const [remover, setRemover] = useState(semRemocao)
@@ -48,6 +49,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
     setNovoComentario('')
     setNovoCliente(null)
     setConfirmarExclusao(false)
+    setJaPronto(false)
     if (conteudo?.id) api.listComentarios(conteudo.id).then(setComentarios)
     else setComentarios([])
   }, [aberto, conteudo, padrao, sessao?.id]) // eslint-disable-line react-hooks/exhaustive-deps -- recarregar a tela troca o objeto da sessão; não pode apagar o que está sendo editado
@@ -78,10 +80,14 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
       }
       const soma = CAMPOS_ARQUIVO.reduce((t, k) => t + (arquivos[k]?.size || 0), 0)
       if (soma > MAX_MB * 1024 * 1024) throw new Error(`Os arquivos juntos passam de ${MAX_MB} MB. Envie um por vez ou use o link do Drive.`)
-      if (form.envolvidos.some((e) => !e.perfil && e.tarefa.trim())) throw new Error('Escolha a pessoa de cada etapa do fluxo (ou tire a etapa).')
+      if (form.envolvidos.some((e) => !e.perfil && (e.tarefa || '').trim())) throw new Error('Escolha a pessoa de cada etapa do fluxo (ou tire a etapa).')
       dados.envolvidos = form.envolvidos.filter((e) => e.perfil)
+      // qualquer pessoa pode começar: quem cria sem montar etapas entra como "Criação" e quem posta aprova no fim
+      const criacaoSozinho = !editando && !dados.envolvidos.length && form.responsavel && form.responsavel !== sessao.id
+      if (criacaoSozinho) dados.envolvidos = [{ id: Math.random().toString(36).slice(2, 12), perfil: sessao.id, tarefa: 'Criação', feito: false, entrega: '' }]
       const salvo = await api.saveConteudo(dados, conteudo?.id)
       await onSalvo(salvo, conteudo)
+      if (criacaoSozinho && jaPronto && onEntregar && salvo.envolvidos?.[0]) await onEntregar(salvo, salvo.envolvidos[0], '')
       onClose()
     } catch (err) {
       setErro(err?.message || 'Não foi possível salvar.')
@@ -206,6 +212,25 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
         <Campo label={`Legenda (${form.legenda.length} caracteres)`} className="sm:col-span-2">
           <textarea className={`${inputCls} min-h-24`} value={form.legenda} onChange={set('legenda')} placeholder="Texto do post, hashtags, CTA…" />
         </Campo>
+
+        {!editando && !form.envolvidos.some((e) => e.perfil) && form.responsavel !== sessao?.id && (
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-sm text-slate-700 sm:col-span-2">
+            {form.responsavel ? (
+              <>
+                <p>
+                  💡 Você está criando e quem posta é <b>{mapas.usuarios[form.responsavel]?.nome}</b>. Ao salvar, você entra como etapa
+                  “Criação” e, quando entregar, vai para {mapas.usuarios[form.responsavel]?.nome?.split(' ')[0]} aprovar.
+                </p>
+                <label className="mt-2 flex items-center gap-2 font-medium">
+                  <input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={jaPronto} onChange={(e) => setJaPronto(e.target.checked)} />
+                  ✅ Já terminei — mandar direto para {mapas.usuarios[form.responsavel]?.nome?.split(' ')[0]} aprovar
+                </label>
+              </>
+            ) : (
+              <p>💡 Criou algo por conta própria? Escolha <b>“Quem posta”</b> lá em cima para a social media aprovar quando você entregar.</p>
+            )}
+          </div>
+        )}
 
         <FluxoEtapas
           form={form}

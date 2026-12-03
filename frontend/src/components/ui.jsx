@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { Component, useEffect } from 'react'
 import { iniciais } from '../lib/constants'
 import { api } from '../lib/api'
 
@@ -100,3 +100,34 @@ export const clicavel = (acao, { semPapel = false } = {}) => ({
     }
   },
 })
+
+// Se algo quebrar dentro de uma janela, mostra um aviso com "Fechar" em vez da tela preta
+export class ProtegeErro extends Component {
+  state = { erro: null }
+  static getDerivedStateFromError(erro) {
+    return { erro }
+  }
+  componentDidCatch(erro) {
+    console.error('Erro na tela:', erro)
+  }
+  render() {
+    if (!this.state.erro) return this.props.children
+    return (
+      <div role="alertdialog" className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4">
+        <div className="max-w-sm rounded-2xl bg-white p-5 text-center shadow-xl">
+          <p className="text-lg font-semibold text-slate-900">Ops, essa tela deu um erro</p>
+          <p className="mt-1 text-sm text-slate-600">Seus dados estão salvos. Feche e tente abrir de novo; se repetir, mande um print para o suporte.</p>
+          <button
+            onClick={() => {
+              this.setState({ erro: null })
+              this.props.onFechar?.()
+            }}
+            className="mt-4 rounded-lg bg-turbo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-700"
+          >
+            Fechar
+          </button>
+        </div>
+      </div>
+    )
+  }
+}
