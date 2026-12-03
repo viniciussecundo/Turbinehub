@@ -1,11 +1,19 @@
+import { useEffect, useRef } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import { dataCurta, hojeISO } from '../lib/constants'
 import { Avatar } from './ui'
 import { tipoArquivo } from '../lib/arquivos'
 import { ESTILO_URGENCIA, urgencia, urgenciaData } from '../lib/prazo'
 
-export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, usuarios = {}, onOpen, overlay = false, semArrastar = false, compacto = false }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: c.id, disabled: overlay || semArrastar })
+// travado = quem não é o responsável pelo post não arrasta (evita mover sem querer)
+// brilho = card destacado a partir do feed de atividade
+export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, usuarios = {}, onOpen, overlay = false, semArrastar = false, compacto = false, travado = false, brilho = false }) {
+  const parado = overlay || semArrastar || travado
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: c.id, disabled: parado })
+  const ref = useRef(null)
+  useEffect(() => {
+    if (brilho) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
+  }, [brilho])
   const hoje = hojeISO()
   const urg = urgencia(c)
   // entregas por pessoa (no compacto, só a mais próxima pendente)
@@ -15,14 +23,23 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
 
   return (
     <div
-      ref={overlay ? undefined : setNodeRef}
-      {...(overlay || semArrastar ? {} : listeners)}
-      {...(overlay || semArrastar ? {} : attributes)}
+      ref={
+        overlay
+          ? undefined
+          : (n) => {
+              setNodeRef(n)
+              ref.current = n
+            }
+      }
+      {...(parado ? {} : listeners)}
+      {...(parado ? {} : attributes)}
+      data-card={c.id}
+      title={travado && !semArrastar ? 'Só o responsável pelo post pode arrastar' : undefined}
       onClick={() => !overlay && onOpen(c)}
       onKeyDown={(e) => !overlay && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen(c))}
       tabIndex={overlay ? -1 : 0}
       aria-label={`${c.titulo}${cliente ? ` · ${cliente.empresa}` : ''}`}
-      className={`group relative shrink-0 cursor-grab touch-manipulation select-none overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md active:cursor-grabbing ${
+      className={`group relative shrink-0 ${parado && !overlay ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'} touch-manipulation select-none overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md ${brilho ? 'brilho-card' : ''} ${
         isDragging ? 'opacity-30' : ''
       } ${overlay ? 'rotate-2 shadow-xl' : ''} ${estilo?.borda || ''}`}
     >

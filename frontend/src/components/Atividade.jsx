@@ -47,7 +47,7 @@ function Linha({ a, nome, onOpenId, compacta, eu, destaque }) {
     <button
       onClick={() => a.conteudo && onOpenId(a.conteudo)}
       data-atividade={a.ids.join(' ')}
-      title={a.conteudo ? 'Abrir o post' : undefined}
+      title={a.conteudo ? 'Mostrar o post no quadro' : undefined}
       className={`w-full rounded-lg text-left text-sm leading-snug text-slate-600 transition ${mim ? 'border-l-4 border-turbo-500 bg-turbo-50 hover:bg-turbo-100' : 'hover:bg-slate-100'} ${compacta ? 'px-2 py-1' : 'p-1'} ${marcado ? '!bg-turbo-100 ring-2 ring-turbo-500' : ''}`}
     >
       {mim && <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wide text-turbo-600">📣 Para você</span>}

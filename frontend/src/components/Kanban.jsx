@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DndContext, DragOverlay, PointerSensor, TouchSensor, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
 import { STATUS } from '../lib/constants'
 import { CardConteudo } from './Card'
@@ -30,9 +30,14 @@ function Coluna({ status, children, total, onNovo }) {
 }
 
 // Celular: uma etapa por vez (chips no topo) e botão para avançar o card
-function KanbanCelular({ conteudos, props, onMover }) {
+function KanbanCelular({ conteudos, props, onMover, eu, brilho }) {
   const contagem = Object.fromEntries(STATUS.map((s) => [s.id, conteudos.filter((c) => c.status === s.id).length]))
   const [etapa, setEtapa] = useState(() => STATUS.find((s) => s.id !== 'postado' && contagem[s.id])?.id || 'ideia')
+  // card destacado pelo feed: mostra a etapa dele
+  const etapaBrilho = brilho && conteudos.find((c) => c.id === brilho)?.status
+  useEffect(() => {
+    if (etapaBrilho) setEtapa(etapaBrilho)
+  }, [etapaBrilho, brilho])
   const idx = STATUS.findIndex((s) => s.id === etapa)
   const proxima = STATUS[idx + 1]
   const itens = conteudos
@@ -58,7 +63,7 @@ function KanbanCelular({ conteudos, props, onMover }) {
         {itens.map((c) => (
           <div key={c.id}>
             <CardConteudo {...props(c)} semArrastar />
-            {proxima && (
+            {proxima && c.responsavel === eu && (
               <button
                 onClick={() => onMover(c, proxima.id)}
                 className="mt-1 flex w-full items-center justify-end gap-1 px-1 py-1.5 text-sm font-medium text-slate-500 active:text-turbo-600"
@@ -73,11 +78,11 @@ function KanbanCelular({ conteudos, props, onMover }) {
   )
 }
 
-export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = false }) {
+export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = false, eu, brilho }) {
   const celular = useCelular()
   const [ativo, setAtivo] = useState(null)
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(PointerSensor, { activationConstraint: { distance: 12 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 6 } }),
   )
   const props = (c) => ({
@@ -89,9 +94,11 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = f
     usuarios: mapas.usuarios,
     onOpen,
     compacto,
+    travado: c.responsavel !== eu,
+    brilho: brilho === c.id,
   })
 
-  if (celular) return <KanbanCelular conteudos={conteudos} props={props} onMover={onMover} />
+  if (celular) return <KanbanCelular conteudos={conteudos} props={props} onMover={onMover} eu={eu} brilho={brilho} />
 
   return (
     <DndContext
@@ -101,7 +108,7 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = f
       onDragEnd={(e) => {
         setAtivo(null)
         const c = conteudos.find((x) => x.id === e.active.id)
-        if (c && e.over && e.over.id !== c.status) onMover(c, e.over.id)
+        if (c && c.responsavel === eu && e.over && e.over.id !== c.status) onMover(c, e.over.id)
       }}
     >
       <div className="flex h-full flex-col">
