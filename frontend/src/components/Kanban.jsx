@@ -63,7 +63,7 @@ function KanbanCelular({ conteudos, props, onMover, eu, brilho }) {
         {itens.map((c) => (
           <div key={c.id}>
             <CardConteudo {...props(c)} semArrastar />
-            {proxima && c.responsavel === eu && (
+            {proxima && (!c.responsavel || c.responsavel === eu) && (
               <button
                 onClick={() => onMover(c, proxima.id)}
                 className="mt-1 flex w-full items-center justify-end gap-1 px-1 py-1.5 text-sm font-medium text-slate-500 active:text-slate-900"
@@ -94,7 +94,7 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = f
     usuarios: mapas.usuarios,
     onOpen,
     compacto,
-    travado: c.responsavel !== eu,
+    travado: Boolean(c.responsavel) && c.responsavel !== eu,
     brilho: brilho === c.id,
   })
 
@@ -108,7 +108,7 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = f
       onDragEnd={(e) => {
         setAtivo(null)
         const c = conteudos.find((x) => x.id === e.active.id)
-        if (c && c.responsavel === eu && e.over && e.over.id !== c.status) onMover(c, e.over.id)
+        if (c && (!c.responsavel || c.responsavel === eu) && e.over && e.over.id !== c.status) onMover(c, e.over.id)
       }}
     >
       <div className="flex h-full flex-col">

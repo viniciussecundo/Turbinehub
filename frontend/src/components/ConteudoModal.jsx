@@ -4,7 +4,7 @@ import { CORES_CLIENTE, FORMATOS, STATUS, tempoAtras } from '../lib/constants'
 import { Avatar, Campo, Modal, inputCls } from './ui'
 import { ArquivoBox } from './ArquivoBox'
 import { CAMPOS_ARQUIVO, MAX_MB } from '../lib/arquivos'
-import { dataHora, diasUteisAntes, fimDeSemana, haQuanto } from '../lib/prazo'
+import { FluxoEtapas } from './FluxoEtapas'
 import { dataCurta } from '../lib/constants'
 
 const vazio = (padrao) => ({
@@ -27,8 +27,7 @@ const vazio = (padrao) => ({
 const semArquivos = { arte: null, bruto: null, resultado: null }
 const semRemocao = { arte: false, bruto: false, resultado: false }
 
-export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, sessao, mapas, onClose, onSalvo, onExcluir, onAceitar }) {
-  const [aceitando, setAceitando] = useState(false)
+export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, conteudos = [], eventos = [], sessao, mapas, onClose, onSalvo, onExcluir, onAceitar, onEntregar, onDevolver, onAprovar, onAgendar }) {
   const editando = Boolean(conteudo?.id)
   const [form, setForm] = useState(vazio())
   const [arquivos, setArquivos] = useState(semArquivos)
@@ -42,7 +41,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
 
   useEffect(() => {
     if (!aberto) return
-    setForm(conteudo ? vazio(conteudo) : vazio({ responsavel: sessao?.id, ...padrao }))
+    setForm(conteudo ? vazio(conteudo) : vazio(padrao))
     setArquivos(semArquivos)
     setRemover(semRemocao)
     setErro('')
@@ -51,9 +50,19 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
     setConfirmarExclusao(false)
     if (conteudo?.id) api.listComentarios(conteudo.id).then(setComentarios)
     else setComentarios([])
-  }, [aberto, conteudo, padrao, sessao])
+  }, [aberto, conteudo, padrao, sessao?.id]) // eslint-disable-line react-hooks/exhaustive-deps -- recarregar a tela troca o objeto da sessão; não pode apagar o que está sendo editado
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const vinculados = conteudo?.id ? eventos.filter((ev) => ev.conteudo === conteudo.id).sort((a, b) => (a.data + (a.hora || '')).localeCompare(b.data + (b.hora || ''))) : []
+  // ao escolher o cliente, sugere quem costuma postar para ele
+  const escolherCliente = (e) => {
+    const cliente = e.target.value
+    setForm((f) => {
+      if (f.responsavel || !cliente) return { ...f, cliente }
+      const ultimo = conteudos.filter((c) => c.cliente === cliente && c.responsavel).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''))[0]
+      return { ...f, cliente, responsavel: ultimo?.responsavel || '' }
+    })
+  }
 
   async function salvar(e) {
     e.preventDefault()
@@ -69,6 +78,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
       }
       const soma = CAMPOS_ARQUIVO.reduce((t, k) => t + (arquivos[k]?.size || 0), 0)
       if (soma > MAX_MB * 1024 * 1024) throw new Error(`Os arquivos juntos passam de ${MAX_MB} MB. Envie um por vez ou use o link do Drive.`)
+      if (form.envolvidos.some((e) => !e.perfil && e.tarefa.trim())) throw new Error('Escolha a pessoa de cada etapa do fluxo (ou tire a etapa).')
       dados.envolvidos = form.envolvidos.filter((e) => e.perfil)
       const salvo = await api.saveConteudo(dados, conteudo?.id)
       await onSalvo(salvo, conteudo)
@@ -119,8 +129,8 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
       setRemover((r) => ({ ...r, [campo]: Boolean(conteudo?.[campo]) }))
     },
   })
-  const setEnv = (i, mud) => setForm((f) => ({ ...f, envolvidos: f.envolvidos.map((e, j) => (j === i ? { ...e, ...mud } : e)) }))
-  const livres = (i) => usuarios.filter((u) => !form.envolvidos.some((e, j) => j !== i && e.perfil === u.id))
+  // a etapa do quadro (Agendado, Postado…) é de quem posta; o fluxo muda Criação/Revisão sozinho
+  const podeEtapa = !editando || !conteudo.responsavel || conteudo.responsavel === sessao?.id
 
   return (
     <Modal aberto={aberto} onClose={onClose} titulo={editando ? 'Editar conteúdo' : 'Novo conteúdo'}>
@@ -132,7 +142,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
         <Campo label="Cliente *">
           {novoCliente === null ? (
             <div className="flex gap-2">
-              <select className={inputCls} value={form.cliente} onChange={set('cliente')}>
+              <select className={inputCls} value={form.cliente} onChange={escolherCliente}>
                 <option value="">Selecione…</option>
                 {clientes.map((c) => (
                   <option key={c.id} value={c.id}>{c.empresa}</option>
@@ -150,9 +160,9 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
           )}
         </Campo>
 
-        <Campo label="Responsável">
+        <Campo label="📣 Quem posta (social media)">
           <select className={inputCls} value={form.responsavel} onChange={set('responsavel')}>
-            <option value="">Ninguém</option>
+            <option value="">Escolha…</option>
             {usuarios.map((u) => (
               <option key={u.id} value={u.id}>{u.nome}</option>
             ))}
@@ -169,141 +179,73 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
           <input type="date" className={inputCls} value={form.data_publicacao} onChange={set('data_publicacao')} />
         </Campo>
 
-        <Campo label="Etapa" className="sm:col-span-2">
+        <Campo label="Etapa no quadro" className="sm:col-span-2">
           <div className="flex flex-wrap gap-2">
             {STATUS.map((s) => (
               <button
                 type="button"
                 key={s.id}
+                disabled={!podeEtapa}
+                aria-pressed={form.status === s.id}
                 onClick={() => setForm((f) => ({ ...f, status: s.id }))}
                 className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
-                  form.status === s.id ? 'border-ink-900 bg-ink-900 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'
+                  form.status === s.id ? 'border-ink-900 bg-ink-900 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50'
                 }`}
               >
                 <span className={`h-2 w-2 rounded-full ${s.cor}`} /> {s.nome}
               </button>
             ))}
           </div>
+          <span className="mt-1 block text-xs text-slate-500">
+            {podeEtapa
+              ? 'Criação e Revisão interna mudam sozinhas conforme as entregas do fluxo.'
+              : `Só ${mapas.usuarios[conteudo.responsavel]?.nome || 'quem posta'} (quem posta) muda a etapa. O fluxo de produção move sozinho para Criação e Revisão.`}
+          </span>
         </Campo>
 
         <Campo label={`Legenda (${form.legenda.length} caracteres)`} className="sm:col-span-2">
           <textarea className={`${inputCls} min-h-24`} value={form.legenda} onChange={set('legenda')} placeholder="Texto do post, hashtags, CTA…" />
         </Campo>
 
-        {/* Quem participa: cada pessoa com o que vai fazer */}
-        <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-semibold text-slate-800">👥 Quem participa</p>
-              <p className="text-xs text-slate-500">Marque quem está envolvido e o que cada um vai fazer.</p>
+        <FluxoEtapas
+          form={form}
+          setForm={setForm}
+          conteudo={conteudo}
+          usuarios={usuarios}
+          mapas={mapas}
+          sessao={sessao}
+          onEntregar={onEntregar}
+          onDevolver={onDevolver}
+          onAprovar={onAprovar}
+          onAceitar={onAceitar}
+        />
+
+        {/* O que está marcado na agenda para este conteúdo (gravação, reunião…) */}
+        {editando && (vinculados.length > 0 || onAgendar) && (
+          <div className="rounded-xl border border-slate-200 p-3 sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-slate-800">📅 Na agenda</p>
+              {onAgendar && (
+                <button type="button" onClick={() => onAgendar(conteudo)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-50">
+                  + Marcar na agenda (gravação, reunião…)
+                </button>
+              )}
             </div>
-            {form.envolvidos.length > 0 && (
-              <span className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-slate-600">
-                ✓ {form.envolvidos.filter((e) => e.feito).length}/{form.envolvidos.length}
-              </span>
+            {vinculados.length === 0 ? (
+              <p className="mt-1 text-xs text-slate-500">Nada marcado ainda. As entregas do fluxo já aparecem na agenda de cada pessoa.</p>
+            ) : (
+              <ul className="mt-2 space-y-1">
+                {vinculados.map((ev) => (
+                  <li key={ev.id} className="flex items-center gap-2 text-sm">
+                    <span className="shrink-0 tabular-nums text-slate-600">{dataCurta(ev.data)}{ev.hora ? ` ${ev.hora}` : ''}</span>
+                    <span className="min-w-0 flex-1 truncate">{ev.titulo}</span>
+                    <span className="shrink-0 text-xs text-slate-500">{ev.escopo === 'equipe' ? '👥 Equipe' : `🔒 ${mapas.usuarios[ev.dono]?.nome?.split(' ')[0] || ''}`}</span>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
-          {form.envolvidos.map((e, i) => (
-            <div key={i} className={`flex items-start gap-2 rounded-lg border bg-white p-2 ${e.feito ? 'border-emerald-200' : 'border-slate-200'}`}>
-              <button
-                type="button"
-                onClick={() => setEnv(i, { feito: !e.feito })}
-                className={`mt-1.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border text-sm ${e.feito ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300 text-transparent'}`}
-                title={e.feito ? 'Feito' : 'Marcar como feito'}
-                aria-label="Feito"
-              >
-                ✓
-              </button>
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <select className={`${inputCls} py-1.5`} value={e.perfil} onChange={(ev) => setEnv(i, { perfil: ev.target.value })}>
-                  <option value="">Escolha a pessoa…</option>
-                  {livres(i).map((u) => (
-                    <option key={u.id} value={u.id}>{u.nome}</option>
-                  ))}
-                </select>
-                <textarea
-                  rows={2}
-                  className={`${inputCls} py-1.5 ${e.feito ? 'text-slate-400 line-through' : ''}`}
-                  value={e.tarefa}
-                  maxLength={500}
-                  onChange={(ev) => setEnv(i, { tarefa: ev.target.value })}
-                  placeholder="O que essa pessoa vai fazer? Ex.: enviar roteiro para o cliente gravar"
-                />
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <label className="flex items-center gap-1.5 font-medium text-slate-600">
-                    📦 Entregar até
-                    <input
-                      type="date"
-                      value={e.entrega || ''}
-                      onChange={(ev) => setEnv(i, { entrega: ev.target.value })}
-                      className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
-                    />
-                  </label>
-                  {form.data_publicacao && e.entrega !== diasUteisAntes(form.data_publicacao, 2) && (
-                    <button
-                      type="button"
-                      onClick={() => setEnv(i, { entrega: diasUteisAntes(form.data_publicacao, 2) })}
-                      className="rounded-md px-1.5 py-1 text-sky-700 underline hover:bg-sky-50"
-                      title="2 dias úteis antes da publicação, sem cair em fim de semana"
-                    >
-                      Usar {dataCurta(diasUteisAntes(form.data_publicacao, 2))} (2 dias úteis antes)
-                    </button>
-                  )}
-                  {fimDeSemana(e.entrega) && <span className="font-medium text-amber-700">⚠️ Cai no fim de semana</span>}
-                  {e.entrega && form.data_publicacao && e.entrega > form.data_publicacao && (
-                    <span className="font-medium text-red-600">⚠️ Depois da publicação</span>
-                  )}
-                </div>
-                {conteudo && e.perfil && (conteudo.envolvidos || []).some((x) => x.perfil === e.perfil) && (
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    {e.aceito ? (
-                      <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 font-medium text-emerald-700" title={`Aceitou em ${dataHora(e.aceito)}`}>
-                        ✅ Aceitou {dataHora(e.aceito)} ({haQuanto(e.aceito)})
-                      </span>
-                    ) : e.feito ? null : (
-                      <span className="rounded-md bg-amber-100 px-1.5 py-0.5 font-medium text-amber-700">⏳ Ainda não aceitou</span>
-                    )}
-                    {!e.aceito && !e.feito && e.perfil === sessao.id && onAceitar && (
-                      <button
-                        type="button"
-                        disabled={aceitando}
-                        onClick={async () => {
-                          setAceitando(true)
-                          const salvo = await onAceitar(conteudo)
-                          setAceitando(false)
-                          const meu = salvo?.envolvidos?.find((x) => x.perfil === sessao.id)
-                          if (meu?.aceito) setEnv(i, { aceito: meu.aceito })
-                        }}
-                        className="rounded-md bg-emerald-600 px-2 py-1 font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
-                      >
-                        {aceitando ? 'Aceitando…' : '✅ Aceitar agora'}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setForm((f) => ({ ...f, envolvidos: f.envolvidos.filter((_, j) => j !== i) }))}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-red-600"
-                aria-label="Tirar pessoa"
-              >
-                ✕
-              </button>
-            </div>
-          ))}
-          {form.envolvidos.length < usuarios.length && (
-            <button
-              type="button"
-              onClick={() =>
-                setForm((f) => ({ ...f, envolvidos: [...f.envolvidos, { perfil: '', tarefa: '', feito: false, entrega: diasUteisAntes(f.data_publicacao, 2) }] }))
-              }
-              className="w-full rounded-lg border border-dashed border-slate-300 bg-white py-2 text-sm font-medium text-slate-600 hover:border-slate-400 hover:text-slate-900"
-            >
-              + Marcar pessoa
-            </button>
-          )}
-        </div>
+        )}
 
         {/* Arquivos da demanda */}
         <div className="sm:col-span-2">

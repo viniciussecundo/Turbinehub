@@ -286,14 +286,13 @@ dem.append('cliente', cli.id)
 dem.append('envolvidos', JSON.stringify([
   { perfil: eva.id, tarefa: 'Enviar roteiro para o cliente gravar', feito: false },
   { perfil: ana.id, tarefa: 'Editar o vídeo', feito: false },
-  { perfil: eva.id, tarefa: 'duplicado é ignorado' },
   { perfil: 'naoexiste', tarefa: 'x' },
 ]))
 dem.append('link_bruto', 'https://drive.google.com/drive/folders/bruto')
 dem.append('bruto', new Blob([new Uint8Array(3000).fill(7)], { type: 'video/mp4' }), 'bruto.mp4')
 dem.append('arte', new Blob([new Uint8Array(5000).fill(9)], { type: 'video/mp4' }), 'final.mp4')
 const d1 = await sAna.ok('/api/conteudos', { metodo: 'POST', form: dem })
-ok(d1.envolvidos.length === 2 && d1.envolvidos[0].tarefa.startsWith('Enviar'), 'demanda com 2 pessoas, cada uma com sua tarefa (duplicados/inexistentes ignorados)')
+ok(d1.envolvidos.length === 2 && d1.envolvidos[0].tarefa.startsWith('Enviar'), 'demanda com 2 etapas, cada uma com sua tarefa (pessoa inexistente ignorada)')
 const comEntrega = await sAna.ok(`/api/conteudos/${d1.id}`, { metodo: 'PATCH', corpo: { envolvidos: [{ ...d1.envolvidos[0], entrega: '2026-12-03' }, d1.envolvidos[1]] } })
 ok(comEntrega.envolvidos[0].entrega === '2026-12-03' && comEntrega.envolvidos[1].entrega === '', 'cada pessoa tem sua data de entrega (separada da publicação)')
 ok((await sAna.status(`/api/conteudos/${d1.id}`, { metodo: 'PATCH', corpo: { envolvidos: [{ perfil: eva.id, entrega: '03/12/2026' }] } })) === 400, 'data de entrega inválida é recusada')
@@ -325,6 +324,55 @@ exe2.append('bruto', new Blob(['MZ'], { type: 'application/x-msdownload' }), 'v.
 ok((await sAna.status(`/api/conteudos/${d1.id}`, { metodo: 'PATCH', form: exe2 })) === 400, 'material bruto não aceita executável')
 ok((await sAna.ok('/api/tudo')).conteudos.find((x) => x.id === d1.id).envolvidos.length === 2, 'lista de conteúdos traz quem participa')
 await sAna.ok(`/api/conteudos/${d1.id}`, { metodo: 'DELETE' })
+
+// --- Fluxo de produção: etapas em ordem, entregar passa o bastão, pedir ajuste devolve
+const fp = await sAna.ok('/api/conteudos', {
+  metodo: 'POST',
+  corpo: {
+    titulo: 'Reels do açougue', cliente: cli.id, formato: 'Reels', responsavel: bia.id,
+    envolvidos: [
+      { id: 'etapa1', perfil: ana.id, tarefa: 'Roteiro' },
+      { id: 'etapa2', perfil: eva.id, tarefa: 'Captação' },
+      { id: 'etapa3', perfil: ana.id, tarefa: 'Edição' },
+    ],
+  },
+})
+ok(fp.envolvidos.length === 3 && fp.envolvidos[2].perfil === ana.id && fp.envolvidos.map((e) => e.id).join() === 'etapa1,etapa2,etapa3', 'a mesma pessoa pode ter mais de uma etapa (cada etapa com seu id, em ordem)')
+ok((await sAna.status(`/api/conteudos/${fp.id}`, { metodo: 'PATCH', corpo: { status: 'agendado' } })) === 403, 'só quem posta muda a etapa do quadro')
+ok((await sEva.status(`/api/conteudos/${fp.id}/entregar`, { metodo: 'POST', corpo: { etapa: 'etapa1' } })) === 403, 'ninguém entrega a etapa de outra pessoa')
+const ent1 = await sAna.ok(`/api/conteudos/${fp.id}/entregar`, { metodo: 'POST', corpo: { etapa: 'etapa1', nota: 'Roteiro no Drive' } })
+ok(ent1.proximo === eva.id && !ent1.pronto && ent1.conteudo.status === 'criacao', 'entregar passa o bastão para a próxima pessoa e o card vai para Criação')
+ok(ent1.conteudo.envolvidos[0].feito && ent1.conteudo.envolvidos[0].entregue && ent1.conteudo.envolvidos[0].nota === 'Roteiro no Drive', 'a entrega guarda o horário e o recado')
+const reEd = await sAna.ok(`/api/conteudos/${fp.id}`, { metodo: 'PATCH', corpo: { envolvidos: ent1.conteudo.envolvidos.map((e) => ({ ...e, entregue: '2020-01-01', nota: 'forjado' })) } })
+ok(reEd.envolvidos[0].entregue === ent1.conteudo.envolvidos[0].entregue && reEd.envolvidos[0].nota === 'Roteiro no Drive', 'editar a ficha não forja horário nem recado de entrega')
+await sEva.ok(`/api/conteudos/${fp.id}/entregar`, { metodo: 'POST', corpo: { etapa: 'etapa2' } })
+const ent3 = await sBia.ok(`/api/conteudos/${fp.id}/entregar`, { metodo: 'POST', corpo: { etapa: 'etapa3' } })
+ok(ent3.pronto && ent3.proximo === '' && ent3.conteudo.status === 'revisao', 'quem posta pode entregar por alguém; tudo entregue → Revisão interna')
+ok((await sAna.status(`/api/conteudos/${fp.id}/devolver`, { metodo: 'POST', corpo: { etapa: 'etapa2' } })) === 400, 'pedir ajuste exige o motivo')
+const dev = await sBia.ok(`/api/conteudos/${fp.id}/devolver`, { metodo: 'POST', corpo: { etapa: 'etapa2', motivo: 'Faltou o close da picanha' } })
+ok(!dev.envolvidos[1].feito && dev.envolvidos[1].ajuste === 'Faltou o close da picanha' && dev.status === 'criacao', 'pedir ajuste devolve a etapa para a pessoa e o card volta para Criação')
+const ent2b = await sEva.ok(`/api/conteudos/${fp.id}/entregar`, { metodo: 'POST', corpo: { etapa: 'etapa2' } })
+ok(ent2b.pronto && ent2b.conteudo.envolvidos[1].ajuste === '' && ent2b.conteudo.status === 'revisao', 'entregar o ajuste limpa o pedido e volta para Revisão')
+ok((await sBia.ok(`/api/conteudos/${fp.id}`, { metodo: 'PATCH', corpo: { status: 'postado' } })).status === 'postado', 'quem posta marca como postado')
+await sAna.ok(`/api/conteudos/${fp.id}`, { metodo: 'DELETE' })
+// etapas que correm juntas: o bastão só segue quando todas terminam
+const par = await sBia.ok('/api/conteudos', {
+  metodo: 'POST',
+  corpo: {
+    titulo: 'Carrossel de ofertas', cliente: cli.id, responsavel: bia.id,
+    envolvidos: [
+      { id: 'para1', perfil: ana.id, tarefa: 'Arte', paralelo: true },
+      { id: 'para2', perfil: eva.id, tarefa: 'Vídeo', paralelo: true },
+      { id: 'para3', perfil: ana.id, tarefa: 'Legenda' },
+    ],
+  },
+})
+ok(par.envolvidos[0].paralelo === false && par.envolvidos[1].paralelo === true, 'a 1ª etapa nunca é paralela; as outras podem correr junto com a anterior')
+const pv1 = await sEva.ok(`/api/conteudos/${par.id}/entregar`, { metodo: 'POST', corpo: { etapa: 'para2' } })
+ok(pv1.proximos.length === 0 && pv1.aguardando.join() === ana.id, 'quem termina antes espera a parte que corre junto (bastão não segue)')
+const pv2 = await sAna.ok(`/api/conteudos/${par.id}/entregar`, { metodo: 'POST', corpo: { etapa: 'para1' } })
+ok(pv2.proximos.join() === ana.id && !pv2.pronto, 'quando as duas terminam, o bastão vai para a próxima etapa')
+await sBia.ok(`/api/conteudos/${par.id}`, { metodo: 'DELETE' })
 
 // --- Agenda particular x equipe
 const priv = await sAna.ok('/api/eventos', { metodo: 'POST', corpo: { titulo: 'Ligar pro contador', tipo: 'tarefa', data: '2026-12-11', escopo: 'pessoal' } })

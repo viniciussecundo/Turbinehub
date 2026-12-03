@@ -266,8 +266,59 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     }
   }
 
+  // Fluxo de produção: entregar a etapa passa o bastão para a próxima pessoa
+  async function entregar(c, etapa, nota) {
+    const r = await api.entregarEtapa(c.id, { etapa: etapa.id, nota })
+    const nome = (id) => mapas.usuarios[id]?.nome?.split(' ')[0] || ''
+    const oque = etapa.tarefa ? `“${etapa.tarefa}”` : 'a sua parte'
+    const proximos = r.proximos || (r.proximo ? [r.proximo] : [])
+    const lista = (ids) => {
+      const n = ids.map(nome).filter(Boolean)
+      return n.length > 1 ? n.slice(0, -1).join(', ') + ' e ' + n.at(-1) : n[0] || ''
+    }
+    if (proximos.length) {
+      await api.logAtividade({ acao: `entregou ${oque} e passou o bastão para ${lista(proximos)} em`, descricao: c.titulo, conteudo: c.id, para: [...new Set([...proximos, c.responsavel].filter((x) => x && x !== sessao.id))] })
+      notificar(`📤 Entregue! Agora é a vez de ${lista(proximos)}`)
+    } else if (r.pronto) {
+      await api.logAtividade({ acao: `entregou a última etapa — pronto para ${nome(c.responsavel) || 'quem posta'} aprovar e agendar:`, descricao: c.titulo, conteudo: c.id, para: [c.responsavel].filter((x) => x && x !== sessao.id) })
+      notificar(`📤 Tudo entregue! Agora ${nome(c.responsavel) || 'quem posta'} aprova e agenda`)
+    } else {
+      await api.logAtividade({ acao: `entregou ${oque} em`, descricao: c.titulo, conteudo: c.id, para: [c.responsavel].filter((x) => x && x !== sessao.id) })
+      notificar(r.aguardando?.length ? `📤 Entregue! Falta ${lista(r.aguardando)} terminar a parte que corre junto` : '📤 Entregue!')
+    }
+    carregar()
+    return r
+  }
+
+  async function devolver(c, etapa, motivo) {
+    const salvo = await api.devolverEtapa(c.id, etapa.id, motivo)
+    const quem = mapas.usuarios[etapa.perfil]?.nome?.split(' ')[0] || ''
+    await api.logAtividade({ acao: `pediu ajuste para ${quem} (“${motivo.slice(0, 80)}”) em`, descricao: c.titulo, conteudo: c.id, para: [etapa.perfil].filter((x) => x !== sessao.id) })
+    notificar(`↩️ Devolvido para ${quem} ajustar`)
+    carregar()
+    return salvo
+  }
+
+  // Quem posta aprova o que foi entregue e agenda (pode ajustar a data)
+  async function aprovar(c, data) {
+    const salvo = await api.saveConteudo({ status: 'agendado', data_publicacao: data || c.data_publicacao || '' }, c.id)
+    const quando = salvo.data_publicacao ? ` para ${salvo.data_publicacao.slice(8, 10)}/${salvo.data_publicacao.slice(5, 7)}` : ''
+    await api.logAtividade({ acao: `aprovou e agendou${quando}:`, descricao: c.titulo, conteudo: c.id, para: participantes(c).filter((x) => x !== sessao.id) })
+    notificar(`✅ Aprovado e agendado${quando}`)
+    carregar()
+    return salvo
+  }
+
+  // "+ Marcar na agenda" a partir da ficha do conteúdo
+  const [agendaNovo, setAgendaNovo] = useState(null)
+  function agendarDoConteudo(c) {
+    setModal({ aberto: false, conteudo: null, padrao: {} })
+    setModulo('agenda')
+    setAgendaNovo({ conteudo: c.id, cliente: c.cliente, titulo: `Captura de mídia: ${c.titulo}`, tipo: 'gravacao', chave: Date.now() })
+  }
+
   async function mover(c, novoStatus) {
-    if (c.responsavel !== sessao.id) return notificar('Só o responsável pelo post pode movê-lo.')
+    if (c.responsavel && c.responsavel !== sessao.id) return notificar('Só quem posta (social media) pode mover este card.')
     setDados((d) => ({ ...d, conteudos: d.conteudos.map((x) => (x.id === c.id ? { ...x, status: novoStatus } : x)) }))
     await api.saveConteudo({ status: novoStatus }, c.id)
     await api.logAtividade({
@@ -406,6 +457,8 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           notificar={notificar}
           onAlterado={carregar}
           onAbrirConteudo={(c) => abrir(c)}
+          onEntregar={entregar}
+          novoPadrao={agendaNovo}
           onSessaoExpirada={onTrocarPerfil}
         />
       )}
@@ -605,6 +658,12 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         onSalvo={aoSalvar}
         onExcluir={excluir}
         onAceitar={aceitar}
+        onEntregar={entregar}
+        onDevolver={devolver}
+        onAprovar={aprovar}
+        onAgendar={pode(sessao, 'agenda') ? agendarDoConteudo : undefined}
+        conteudos={dados.conteudos}
+        eventos={dados.eventos}
       />
 
       <Alertas

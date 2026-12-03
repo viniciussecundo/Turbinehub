@@ -505,32 +505,131 @@ const ARQ_CONTEUDO = {
   resultado: { pasta: 'resultados', tipos: MIME_MIDIA },
 }
 
-// [{ perfil, tarefa, feito, entrega, aceito }] — quem participa e o que cada um faz.
-// aceito = quando a pessoa aceitou a requisição ("aceitar a missão"). Só o servidor grava:
-// vem do registro anterior, ou é agora se a pessoa marcou a si mesma.
+// Fluxo de produção: [{ id, perfil, tarefa, feito, entrega, aceito, entregue, nota, ajuste }] em ORDEM.
+// Cada item é uma etapa (a mesma pessoa pode ter mais de uma). id identifica a etapa.
+// aceito/entregue/nota/ajuste: só o servidor grava (vêm do registro anterior ou dos endpoints).
 async function envolvidosValidos(db, valor, anteriores = [], eu = '') {
   let lista = valor
   if (typeof lista === 'string') lista = json(lista, null)
   if (!Array.isArray(lista)) throw erro(400, 'Lista de envolvidos inválida.')
-  if (lista.length > 12) throw erro(400, 'No máximo 12 pessoas por demanda.')
+  if (lista.length > 12) throw erro(400, 'No máximo 12 etapas por demanda.')
   const { results } = await db.prepare('SELECT id FROM perfis').all()
   const ids = new Set(results.map((r) => r.id))
   const vistos = new Set()
+  const usados = new Set()
   const out = []
   for (const e of lista) {
     const perfil = String(e?.perfil || '')
-    if (!ids.has(perfil) || vistos.has(perfil)) continue
-    vistos.add(perfil)
+    if (!ids.has(perfil)) continue
+    let id = String(e?.id || '')
+    if (!/^[a-z0-9]{4,20}$/i.test(id) || vistos.has(id)) id = ''
+    // etapa antiga: pelo id; registros de antes das etapas (sem id) casam pela pessoa
+    let antes = id ? anteriores.find((x) => x.id === id) : null
+    if (!antes) antes = anteriores.find((x, k) => !x.id && x.perfil === perfil && !usados.has(k))
+    if (antes) usados.add(anteriores.indexOf(antes))
+    if (!id) id = novoId()
+    vistos.add(id)
     const tarefa = String(e?.tarefa || '').trim()
     if (tarefa.length > 500) throw erro(400, 'Descrição da tarefa passou de 500 caracteres.')
     const entrega = String(e?.entrega || '').slice(0, 10)
     if (entrega && !/^\d{4}-\d{2}-\d{2}$/.test(entrega)) throw erro(400, 'Data de entrega inválida.')
-    const antes = anteriores.find((x) => x.perfil === perfil)
-    const aceito = antes?.aceito || (perfil === eu ? agora() : '')
-    out.push({ perfil, tarefa, feito: e?.feito === true || e?.feito === 'true', entrega, aceito })
+    const jaAceitou = anteriores.find((x) => x.perfil === perfil && x.aceito)?.aceito
+    const aceito = antes?.aceito || jaAceitou || (perfil === eu ? agora() : '')
+    const feito = e?.feito === true || e?.feito === 'true'
+    const entregue = feito ? antes?.entregue || agora() : ''
+    // paralelo = corre ao mesmo tempo que a etapa anterior (a 1ª etapa nunca é paralela)
+    const paralelo = out.length > 0 && (e?.paralelo === true || e?.paralelo === 'true')
+    out.push({ id, perfil, tarefa, feito, entrega, aceito, entregue, nota: feito ? antes?.nota || '' : '', ajuste: antes?.ajuste || '', paralelo })
   }
   return JSON.stringify(out)
 }
+
+// Fluxo de produção: as etapas seguem a ordem da lista. Entregar passa o bastão para a próxima.
+// Muda a etapa do Kanban sozinho: começa → Criação; tudo entregue → Revisão interna.
+function statusAposFluxo(status, lista) {
+  const tudo = lista.length > 0 && lista.every((e) => e.feito)
+  if (tudo && ['ideia', 'criacao'].includes(status)) return 'revisao'
+  if (!tudo && lista.some((e) => e.feito) && status === 'ideia') return 'criacao'
+  if (!tudo && ['revisao', 'agendado'].includes(status)) return 'criacao'
+  return status
+}
+
+// grupos de etapas que correm juntas; "na vez" = pendentes do 1º grupo com pendência
+function gruposFluxo(lista) {
+  const g = []
+  lista.forEach((e, i) => (i > 0 && e.paralelo ? g[g.length - 1].push(i) : g.push([i])))
+  return g
+}
+function naVez(lista) {
+  for (const g of gruposFluxo(lista)) {
+    const p = g.filter((i) => !lista[i].feito)
+    if (p.length) return p
+  }
+  return []
+}
+
+async function lerConteudo(c) {
+  const atual = await c.env.DB.prepare('SELECT * FROM conteudos WHERE id = ?').bind(c.req.param('id')).first()
+  if (!atual) throw erro(404, 'Conteúdo não encontrado.')
+  return atual
+}
+
+async function gravarFluxo(c, atual, lista) {
+  const db = c.env.DB
+  const status = statusAposFluxo(atual.status, lista)
+  const t = agora()
+  await db.batch([
+    db.prepare('UPDATE conteudos SET envolvidos = ?, status = ?, updated = ? WHERE id = ?').bind(JSON.stringify(lista), status, t, atual.id),
+    bumpVersao(db),
+  ])
+  return { ...atual, envolvidos: lista, status, updated: t }
+}
+
+// Entregar a etapa (a própria; o responsável pelo post pode entregar por alguém)
+app.post('/conteudos/:id/entregar', async (c) => {
+  exigir(c, 'conteudos')
+  const eu = c.get('perfil').id
+  const body = await lerCorpo(c)
+  const atual = await lerConteudo(c)
+  const lista = json(atual.envolvidos)
+  const etapa = String(body.etapa || '')
+  const quem = String(body.perfil || eu)
+  // a etapa pedida, ou a primeira pendente da pessoa
+  const i = etapa ? lista.findIndex((e) => e.id === etapa) : lista.findIndex((e) => e.perfil === quem && !e.feito)
+  if (i < 0) throw erro(400, 'Etapa não encontrada nesta demanda.')
+  const perfil = lista[i].perfil
+  if (perfil !== eu && atual.responsavel !== eu && !c.get('perfil').ceo) throw erro(403, 'Só a própria pessoa ou o responsável pelo post entrega esta etapa.')
+  const nota = String(body.nota || '').trim()
+  if (nota.length > 500) throw erro(400, 'O recado passou de 500 caracteres.')
+  const e = lista[i]
+  if (!e.feito) {
+    Object.assign(e, { feito: true, entregue: agora(), nota, ajuste: '', aceito: e.aceito || agora() })
+  }
+  const salvo = await gravarFluxo(c, atual, lista)
+  // para quem vai o bastão: se o grupo desta etapa ainda tem gente trabalhando, ninguém novo (aguardando);
+  // senão, as pessoas do próximo grupo pendente
+  const grupo = gruposFluxo(lista).find((g) => g.includes(i))
+  const aguardando = [...new Set(grupo.filter((k) => !lista[k].feito).map((k) => lista[k].perfil))]
+  const proximos = aguardando.length ? [] : [...new Set(naVez(lista).map((k) => lista[k].perfil))]
+  return c.json({ conteudo: salvo, proximo: proximos[0] || '', proximos, aguardando, pronto: lista.every((x) => x.feito) })
+})
+
+// Pedir ajuste: reabre a etapa de uma pessoa (o bastão volta para ela) com o motivo
+app.post('/conteudos/:id/devolver', async (c) => {
+  exigir(c, 'conteudos')
+  const body = await lerCorpo(c)
+  const atual = await lerConteudo(c)
+  if (atual.status === 'postado') throw erro(400, 'Este post já foi publicado.')
+  const lista = json(atual.envolvidos)
+  const etapa = String(body.etapa || '')
+  const e = etapa ? lista.find((x) => x.id === etapa) : lista.findLast((x) => x.perfil === String(body.perfil || '') && x.feito)
+  if (!e) throw erro(400, 'Etapa não encontrada nesta demanda.')
+  const motivo = String(body.motivo || '').trim()
+  if (!motivo) throw erro(400, 'Escreva o que precisa ajustar.')
+  if (motivo.length > 500) throw erro(400, 'O motivo passou de 500 caracteres.')
+  Object.assign(e, { feito: false, entregue: '', ajuste: motivo })
+  return c.json(await gravarFluxo(c, atual, lista))
+})
 
 async function salvarConteudo(c, id) {
   exigir(c, 'conteudos')
@@ -539,6 +638,10 @@ async function salvarConteudo(c, id) {
   const atual = id ? await db.prepare('SELECT * FROM conteudos WHERE id = ?').bind(id).first() : null
   if (id && !atual) throw erro(404, 'Conteúdo não encontrado.')
   const d = limpar(SPEC_CONTEUDO, body, { criando: !id })
+  // a etapa do quadro é de quem posta (social media); o fluxo de produção muda Criação/Revisão sozinho
+  if (atual && d.status && d.status !== atual.status && atual.responsavel && atual.responsavel !== c.get('perfil').id) {
+    throw erro(403, 'Só quem posta este conteúdo muda a etapa do quadro.')
+  }
   if (d.cliente && !(await db.prepare('SELECT id FROM clientes WHERE id = ?').bind(d.cliente).first())) throw erro(400, 'Cliente não encontrado.')
   const t = agora()
   const reg = id
@@ -575,10 +678,11 @@ app.post('/conteudos/:id/aceitar', async (c) => {
   const atual = await db.prepare('SELECT * FROM conteudos WHERE id = ?').bind(c.req.param('id')).first()
   if (!atual) throw erro(404, 'Conteúdo não encontrado.')
   const lista = json(atual.envolvidos)
-  const minha = lista.find((e) => e.perfil === eu)
-  if (!minha) throw erro(403, 'Você não está nesta demanda.')
-  if (!minha.aceito) {
-    minha.aceito = agora()
+  const minhas = lista.filter((e) => e.perfil === eu)
+  if (!minhas.length) throw erro(403, 'Você não está nesta demanda.')
+  if (minhas.some((e) => !e.aceito)) {
+    const t = minhas.find((e) => e.aceito)?.aceito || agora()
+    for (const e of minhas) e.aceito ||= t
     await db.batch([db.prepare('UPDATE conteudos SET envolvidos = ?, updated = ? WHERE id = ?').bind(JSON.stringify(lista), agora(), atual.id), bumpVersao(db)])
   }
   return c.json({ ...atual, envolvidos: lista })
