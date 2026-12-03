@@ -30,8 +30,8 @@ App interno da agência (tipo Notion "com a cara deles"). **No ar em**
 | Área | id | O que tem |
 |---|---|---|
 | Conteúdos | `conteudos` | Kanban (Ideia → Criação → Revisão interna → Agendado → Postado), Calendário, Lista; demanda com **várias pessoas e tarefas** (✓ feito, **data de entrega por pessoa**, sugerida 2 dias úteis antes da publicação), arquivos **bruto / resultado / arte final** com prévia (imagem/vídeo), links Drive/Canva/post, comentários com **@nome**, filtro de **período**, modo **compacto**, selos de **urgência** |
-| Clientes | `clientes` | Ficha (contato, WhatsApp, Instagram, serviços, responsável, pasta do Drive, observações) |
-| Financeiro | `financeiro` | Cobranças (aberto/pago/atrasado, comprovante, "repetir mês anterior"), recibos/despesas, resumo do mês |
+| Clientes | `clientes` | Ficha (contato, WhatsApp, Instagram, serviços, responsável, pasta do Drive, observações); quem também tem `financeiro` vê os **contratos** do cliente na ficha e o selo de renovação no card |
+| Financeiro | `financeiro` | Abas **Visão geral** (recebimentos do mês por dia/empresa, resultado do mês, caixa e reserva, faturamento recorrente × meta, sobra prevista ÷ sócios, peso de cada cliente, renovações em 60 dias, últimos 6 meses), **Recebimentos** (cobranças aberto/pago/atrasado, comprovante), **Despesas** (recibos; categoria "Pró-labore" = retirada dos sócios) e **Contratos** (contrato de cada cliente: serviço, valor, dia do pagamento, início, **renovação**, reajuste, situação, PDF, detalhes + **despesas fixas**). **⚡ Gerar mês** lança as cobranças dos contratos ativos e as despesas fixas (sem duplicar). **📸 Quadro** = faturamento por dia para print. **⚙ Metas**: caixa inicial, meses de reserva, meta mensal, nº de sócios. Nenhum valor vem pré-cadastrado (os dados mudam; a equipe lança pelo app) |
 | Agenda | `agenda` | **📅 Minha agenda** (particular: tarefas próprias, tarefas recebidas, eventos da equipe, ✓ concluir) e **👥 Agenda da equipe** (reuniões, eventos, capturas de mídia); datas do varejo calculadas por ano com aviso "💡 Planejar"; vínculo opcional com conteúdo |
 | Equipe | (sempre visível) | Tags estilo Discord, membros, CEO (3 vagas), foto do perfil, botão de backup (CEO) |
 
@@ -88,6 +88,8 @@ Recursos transversais: feed "Atividade da equipe" agrupado por pessoa/dia (sem f
 | `components/Equipe.jsx`, `Perfis.jsx` | Tags/membros/CEO/foto; tela "Quem está usando?" |
 | `lib/prazo.js` | `participantes()`, `ehMinha()`, `urgencia()` (da publicação), `urgenciaData()`, `urgenciaPara(c, eu)` (usa a **minha data de entrega** se houver), `minhaEntrega()`, `diasUteisAntes()` (pula sábado/domingo), `fimDeSemana()` — **fonte única** dessas regras |
 | `lib/periodo.js` | Filtro de período |
+| `lib/financas.js` | `calcular()` (todos os números do Financeiro), `renovacao()` (selo de renovação), `dataNoMes()` — **fonte única** das contas |
+| `components/Financeiro.jsx` + `FinVisao.jsx` | Abas do Financeiro, formulários (cobrança, despesa, contrato, fixa, metas); Visão geral e Quadro para print |
 | `lib/varejo.js` | Datas do varejo (Páscoa/Carnaval/Mães/Pais/Black Friday calculadas) |
 | `lib/arquivos.js` | Tipo/nome/tamanho de arquivo, `MAX_MB` |
 | `lib/tema.js` | Modo noturno (`useTema`) |
@@ -106,6 +108,7 @@ Em `server/migracoes.js`, aplicadas **sozinhas** no primeiro acesso (tabela `_mi
 | `0004_demandas` | conteudos.envolvidos (`[{perfil,tarefa,feito,entrega}]` — `entrega` entrou depois, no JSON, sem migração), bruto, link_bruto, resultado, link_resultado |
 | `0005_atividade_para` | atividades.para (ids de quem a atividade "é para") |
 | `0006_agenda_pessoal` | eventos.escopo (`equipe`/`pessoal`), dono, conteudo, feito |
+| `0007_contratos_fixas` | tabelas contratos, fixas, fin_config (chave/valor); cobrancas.contrato e recibos.fixa (de onde veio o lançamento gerado) |
 
 Ao criar migração: testar o **upgrade de um banco antigo** (ver seção 7) além do banco zerado.
 
@@ -184,10 +187,13 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
   pessoas e arquivos, feed sem flood, pop-ups ao vivo, Kanban que não espreme cards + compacto, destaque "Para você",
   urgência de prazo, agenda particular × equipe, vincular só a posts não publicados, filtro de período, revisão geral +
   modo noturno, **data de entrega por pessoa** (pedido da designer: entregar ≥ 2 dias úteis antes da publicação e nunca
-  em fim de semana — a data de publicação continua separada).
+  em fim de semana — a data de publicação continua separada), **Financeiro completo** (ideia vinda de um chat do ChatGPT:
+  quadro de faturamento por dia, despesas fixas, sobra ÷ sócios, reserva de 3 meses, metas; contratos com data de renovação
+  ficam no Financeiro e aparecem na ficha do cliente — decisão: valores só para quem tem a tag do Financeiro).
 
 ## 11. Ideias pendentes / próximos passos possíveis
 
-- Módulo **Contratos** (assinatura, renovação, valor, arquivo, aviso na Agenda) — removido do menu até existir.
+- Contratos já existem dentro do Financeiro. Falta: aviso de renovação na Agenda/pop-up e retirada por sócio (hoje é uma
+  despesa "Pró-labore" com o nome na descrição). Lembrar o usuário: MEI não permite sócios (conversar com o contador).
 - Fotos reais da equipe no perfil (o usuário vai enviar; ele mesmo sobe pelo app em Equipe → seu nome → Escolher foto).
 - Domínio próprio (hoje é `*.workers.dev`).

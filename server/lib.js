@@ -118,6 +118,9 @@ export function limpar(spec, body, { criando = false } = {}) {
     if (r.tipo === 'numero') {
       const n = typeof v === 'number' ? v : Number(String(v).replace(',', '.'))
       if (!Number.isFinite(n) || n < 0) throw erro(400, `Valor inválido em "${r.nome || campo}".`)
+      if (r.inteiro && (!Number.isInteger(n) || n < (r.de ?? 0) || n > (r.ate ?? Infinity))) {
+        throw erro(400, `"${r.nome || campo}" precisa ser um número inteiro entre ${r.de ?? 0} e ${r.ate}.`)
+      }
       out[campo] = Math.round(n * 100) / 100
       continue
     }

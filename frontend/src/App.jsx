@@ -348,6 +348,8 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
             setFiltros((f) => ({ ...f, cliente }))
             setModulo('conteudos')
           }}
+          verContratos={pode(sessao, 'financeiro')}
+          onIrFinanceiro={() => setModulo('financeiro')}
         />
       )}
 

@@ -190,4 +190,45 @@ export const MIGRACOES = [
       `CREATE INDEX IF NOT EXISTS idx_eventos_dono ON eventos (dono)`,
     ],
   },
+  {
+    id: '0007_contratos_fixas',
+    sql: [
+      // Contratos de cada cliente: valor mensal, dia do pagamento, datas de início e renovação
+      `CREATE TABLE IF NOT EXISTS contratos (
+        id TEXT PRIMARY KEY,
+        cliente TEXT NOT NULL,
+        servico TEXT NOT NULL DEFAULT '',
+        valor REAL NOT NULL DEFAULT 0,
+        dia INTEGER NOT NULL DEFAULT 10,
+        inicio TEXT NOT NULL DEFAULT '',
+        renovacao TEXT NOT NULL DEFAULT '',
+        reajuste TEXT NOT NULL DEFAULT '',
+        situacao TEXT NOT NULL DEFAULT 'ativo',
+        forma TEXT NOT NULL DEFAULT '',
+        arquivo TEXT NOT NULL DEFAULT '',
+        obs TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL,
+        updated TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_contratos_cliente ON contratos (cliente)`,
+      // Despesas que se repetem todo mês (ferramentas, funcionária, DAS…)
+      `CREATE TABLE IF NOT EXISTS fixas (
+        id TEXT PRIMARY KEY,
+        descricao TEXT NOT NULL,
+        categoria TEXT NOT NULL DEFAULT '',
+        valor REAL NOT NULL DEFAULT 0,
+        dia INTEGER NOT NULL DEFAULT 10,
+        situacao TEXT NOT NULL DEFAULT 'ativo',
+        arquivo TEXT NOT NULL DEFAULT '',
+        obs TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL,
+        updated TEXT NOT NULL
+      )`,
+      // de qual contrato / despesa fixa veio o lançamento do mês (vazio = lançado à mão)
+      `ALTER TABLE cobrancas ADD COLUMN contrato TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE recibos ADD COLUMN fixa TEXT NOT NULL DEFAULT ''`,
+      // Metas e caixa (chave → valor)
+      `CREATE TABLE IF NOT EXISTS fin_config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL DEFAULT '')`,
+    ],
+  },
 ]

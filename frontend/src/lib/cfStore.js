@@ -162,6 +162,10 @@ export const cfStore = {
   async abrirArquivoFin(col, registro) {
     window.open(`/api/fin/${col}/${registro.id}/arquivo`, '_blank', 'noopener')
   },
+  // gera as cobranças (contratos ativos) e despesas (fixas ativas) do mês, sem duplicar
+  gerarMes: (mes) => req('/fin-gerar', { metodo: 'POST', corpo: { mes } }),
+  getFinConfig: () => req('/fin-config'),
+  saveFinConfig: (dados) => req('/fin-config', { metodo: 'PUT', corpo: dados }),
 
   // ---- Backup (só CEO)
   async baixarBackup() {

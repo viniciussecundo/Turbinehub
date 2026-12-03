@@ -52,6 +52,16 @@ function seed() {
     rec({ descricao: 'DAS Simples Nacional', categoria: 'Impostos', valor: 310.5, data: mes(20) }),
     rec({ descricao: 'Adobe Creative Cloud', categoria: 'Ferramentas e assinaturas', valor: 124, data: mes(8, -1) }),
   ]
+  const ctr = (o) => ({ id: uid(), servico: '', dia: 10, inicio: '', renovacao: '', reajuste: '', situacao: 'ativo', forma: 'Pix', arquivo: '', obs: '', ...o })
+  const contratos = [
+    ctr({ cliente: 'c1', servico: 'Social media + Tráfego pago', valor: 1800, dia: 5, inicio: somaDias(-200), renovacao: somaDias(25), reajuste: 'IPCA a cada 12 meses' }),
+    ctr({ cliente: 'c2', servico: 'Tráfego pago', valor: 1200, dia: 10, inicio: somaDias(-90), renovacao: somaDias(270) }),
+  ]
+  const fx = (o) => ({ id: uid(), situacao: 'ativo', arquivo: '', obs: '', ...o })
+  const fixas = [
+    fx({ descricao: 'Canva Pro', categoria: 'Ferramentas e assinaturas', valor: 34.9, dia: 3 }),
+    fx({ descricao: 'DAS do MEI', categoria: 'Impostos', valor: 80, dia: 20 }),
+  ]
   const c = (o) => ({ id: uid(), legenda: '', link_drive: '', link_canva: '', link_post: '', arte: '', created: agora(), updated: agora(), ...o })
   const conteudos = [
     c({ titulo: 'Ofertas de fim de semana', cliente: 'c1', formato: 'Carrossel', status: 'criacao', responsavel: 'u3', data_publicacao: somaDias(2) }),
@@ -74,7 +84,7 @@ function seed() {
     { id: uid(), titulo: 'Entrega do encarte quinzenal', tipo: 'entrega', data: somaDias(3), hora: '', cliente: 'c1', responsavel: 'u3', descricao: '', link: '' },
     { id: uid(), titulo: 'Gravação de Reels no Super Pac', tipo: 'gravacao', data: somaDias(5), hora: '14:30', cliente: 'c2', responsavel: 'u2', descricao: '', link: '' },
   ]
-  return { usuarios, tags, clientes, conteudos, atividades, comentarios, cobrancas, recibos, eventos, conta: null, sessao: null }
+  return { usuarios, tags, clientes, conteudos, atividades, comentarios, cobrancas, recibos, contratos, fixas, finConfig: {}, eventos, conta: null, sessao: null }
 }
 
 let db = (() => {
@@ -323,14 +333,50 @@ export const demoStore = {
   // ---- Financeiro (só sócios)
   async listFin(col) {
     exigirArea('financeiro')
-    const campo = col === 'cobrancas' ? 'vencimento' : 'data'
-    return [...(db[col] || [])].sort((a, b) => b[campo].localeCompare(a[campo]))
+    const campo = { cobrancas: 'vencimento', recibos: 'data' }[col]
+    const lista = [...(db[col] || [])]
+    return campo ? lista.sort((a, b) => b[campo].localeCompare(a[campo])) : lista
+  },
+  async gerarMes(mes) {
+    exigirArea('financeiro')
+    for (const col of ['cobrancas', 'recibos', 'contratos', 'fixas']) db[col] ||= []
+    const [y, m] = mes.split('-').map(Number)
+    const ultimo = new Date(y, m, 0).getDate()
+    const dataDo = (dia) => `${mes}-${String(Math.min(Number(dia) || 1, ultimo)).padStart(2, '0')}`
+    const fimMes = `${mes}-${String(ultimo).padStart(2, '0')}`
+    let cobrancas = 0
+    let despesas = 0
+    for (const k of db.contratos) {
+      if (k.situacao !== 'ativo' || (k.inicio && k.inicio > fimMes) || !db.clientes.some((c) => c.id === k.cliente)) continue
+      if (db.cobrancas.some((c) => c.contrato === k.id && c.vencimento.startsWith(mes))) continue
+      db.cobrancas.push({ id: uid(), cliente: k.cliente, descricao: k.servico || 'Mensalidade', valor: k.valor, vencimento: dataDo(k.dia), status: 'aberto', pago_em: '', forma: k.forma || '', comprovante: '', obs: '', contrato: k.id })
+      cobrancas++
+    }
+    for (const x of db.fixas) {
+      if (x.situacao !== 'ativo' || db.recibos.some((r) => r.fixa === x.id && r.data.startsWith(mes))) continue
+      db.recibos.push({ id: uid(), descricao: x.descricao, categoria: x.categoria, valor: x.valor, data: dataDo(x.dia), arquivo: '', obs: '', fixa: x.id })
+      despesas++
+    }
+    persist()
+    return { cobrancas, despesas }
+  },
+  async getFinConfig() {
+    exigirArea('financeiro')
+    return { ...(db.finConfig || {}) }
+  },
+  async saveFinConfig(dados) {
+    exigirArea('financeiro')
+    db.finConfig = { ...(db.finConfig || {}), ...dados }
+    persist()
+    return db.finConfig
   },
   async saveFin(col, data, id) {
     exigirArea('financeiro')
     const campoArq = col === 'cobrancas' ? 'comprovante' : 'arquivo'
+    db[col] ||= []
     const { arquivo_novo, remover_arquivo, ...dados } = data
     if (dados.valor !== undefined) dados.valor = Number(dados.valor) || 0
+    if (dados.dia !== undefined) dados.dia = Number(dados.dia) || 1
     if (arquivo_novo) dados[campoArq] = await paraDataURL(arquivo_novo)
     else if (remover_arquivo === 'true') dados[campoArq] = ''
     if (id) {
@@ -339,7 +385,8 @@ export const demoStore = {
       persist()
       return db[col][i]
     }
-    const rec = { id: uid(), [campoArq]: '', ...(col === 'cobrancas' ? { status: 'aberto' } : {}), ...dados }
+    const padrao = col === 'cobrancas' ? { status: 'aberto' } : col === 'contratos' || col === 'fixas' ? { situacao: 'ativo' } : {}
+    const rec = { id: uid(), [campoArq]: '', ...padrao, ...dados }
     db[col].push(rec)
     persist()
     return rec

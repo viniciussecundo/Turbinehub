@@ -1,0 +1,131 @@
+// Contas do Financeiro (fonte única: Visão geral, quadro para print e ficha do cliente usam daqui)
+import { RETIRADA, hojeISO, somaMes } from './constants'
+
+export const soma = (l) => l.reduce((t, x) => t + (Number(x.valor) || 0), 0)
+
+const DIA_MS = 86400000
+export const diasAte = (iso) => {
+  if (!iso) return null
+  const [y, m, d] = iso.split('-').map(Number)
+  const [hy, hm, hd] = hojeISO().split('-').map(Number)
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(hy, hm - 1, hd)) / DIA_MS)
+}
+
+// Selo de renovação do contrato: vencido, perto (≤ 30 dias), em breve (≤ 60) ou ok
+export function renovacao(k) {
+  const n = diasAte(k.renovacao)
+  if (n === null) return null
+  if (n < 0) return { n, nivel: 'vencida', texto: `Renovação venceu há ${-n} dia(s)`, cls: 'bg-red-100 text-red-700' }
+  if (n === 0) return { n, nivel: 'perto', texto: 'Renova hoje', cls: 'bg-red-100 text-red-700' }
+  if (n <= 30) return { n, nivel: 'perto', texto: `Renova em ${n} dia(s)`, cls: 'bg-amber-100 text-amber-700' }
+  if (n <= 60) return { n, nivel: 'breve', texto: `Renova em ${n} dias`, cls: 'bg-sky-50 text-sky-700' }
+  return { n, nivel: 'ok', texto: `Renova em ${n} dias`, cls: 'bg-slate-100 text-slate-600' }
+}
+
+const ultimoDia = (mes) => {
+  const [y, m] = mes.split('-').map(Number)
+  return new Date(y, m, 0).getDate()
+}
+export const dataNoMes = (mes, dia) => `${mes}-${String(Math.min(Number(dia) || 1, ultimoDia(mes))).padStart(2, '0')}`
+
+export function calcular({ mes, cobrancas, recibos, contratos, fixas, config, clientesMap }) {
+  const hoje = hojeISO()
+  const ativos = contratos.filter((k) => k.situacao === 'ativo' && clientesMap[k.cliente])
+  const fixasAtivas = fixas.filter((x) => x.situacao === 'ativo')
+  const recorrente = soma(ativos)
+  const custoFixo = soma(fixasAtivas.filter((x) => x.categoria !== RETIRADA))
+  const retiradaFixa = soma(fixasAtivas.filter((x) => x.categoria === RETIRADA))
+
+  const cobMes = cobrancas.filter((c) => c.vencimento.startsWith(mes) && c.status !== 'cancelado')
+  const recMes = recibos.filter((r) => r.data.startsWith(mes))
+  const recebido = soma(cobMes.filter((c) => c.status === 'pago'))
+  const despesas = soma(recMes.filter((r) => r.categoria !== RETIRADA))
+  const retiradas = soma(recMes.filter((r) => r.categoria === RETIRADA))
+  const atrasadas = cobrancas.filter((c) => c.status === 'aberto' && c.vencimento < hoje)
+
+  // Calendário de recebimentos do mês. Sem cobranças lançadas, mostra a previsão pelos contratos.
+  const projecao = cobMes.length === 0
+  const itens = projecao
+    ? ativos.map((k) => ({ id: k.id, cliente: k.cliente, servico: k.servico, valor: k.valor, data: dataNoMes(mes, k.dia), status: 'previsto' }))
+    : cobMes.map((c) => ({
+        id: c.id,
+        cliente: c.cliente,
+        servico: c.descricao,
+        valor: c.valor,
+        data: c.vencimento,
+        status: c.status === 'pago' ? 'pago' : c.vencimento < hoje ? 'atrasado' : 'aberto',
+      }))
+  const porDia = {}
+  for (const i of itens) (porDia[i.data] ||= []).push(i)
+  const calendario = Object.keys(porDia)
+    .sort()
+    .map((data) => ({ data, itens: porDia[data].sort((a, b) => b.valor - a.valor), total: soma(porDia[data]) }))
+  const previsto = soma(itens)
+
+  // Peso de cada cliente no faturamento recorrente
+  const porCliente = {}
+  for (const k of ativos) porCliente[k.cliente] = (porCliente[k.cliente] || 0) + Number(k.valor || 0)
+  const participacao = Object.entries(porCliente)
+    .map(([cliente, valor]) => ({ cliente, valor, pct: recorrente ? (valor / recorrente) * 100 : 0 }))
+    .sort((a, b) => b.valor - a.valor)
+
+  // Caixa da empresa: valor inicial + tudo que entrou − tudo que saiu (a partir da data do caixa inicial)
+  const desde = config.caixa_desde || ''
+  const entrou = soma(cobrancas.filter((c) => c.status === 'pago' && (c.pago_em || c.vencimento) >= desde && (c.pago_em || c.vencimento) <= hoje))
+  const saiu = soma(recibos.filter((r) => r.data >= desde && r.data <= hoje))
+  const caixa = (Number(config.caixa_inicial) || 0) + entrou - saiu
+  const mesesReserva = config.meses_reserva ?? 3
+  const metaReserva = mesesReserva * custoFixo
+
+  // Últimos 6 meses (até o mês escolhido)
+  const historico = Array.from({ length: 6 }, (_, i) => {
+    const m = somaMes(mes, i - 5)
+    const r = recibos.filter((x) => x.data.startsWith(m))
+    return {
+      mes: m,
+      recebido: soma(cobrancas.filter((c) => c.status === 'pago' && c.vencimento.startsWith(m))),
+      despesas: soma(r.filter((x) => x.categoria !== RETIRADA)),
+      retiradas: soma(r.filter((x) => x.categoria === RETIRADA)),
+    }
+  })
+
+  const renovacoes = contratos
+    .filter((k) => k.situacao !== 'encerrado' && k.renovacao && clientesMap[k.cliente])
+    .map((k) => ({ ...k, ren: renovacao(k) }))
+    .filter((k) => k.ren.n <= 60)
+    .sort((a, b) => a.ren.n - b.ren.n)
+
+  const socios = Number(config.socios) || 3
+  const sobraPrevista = recorrente - custoFixo
+
+  return {
+    ativos,
+    fixasAtivas,
+    recorrente,
+    anual: recorrente * 12,
+    custoFixo,
+    retiradaFixa,
+    sobraPrevista,
+    socios,
+    porSocio: sobraPrevista > 0 ? sobraPrevista / socios : 0,
+    previsto,
+    projecao,
+    recebido,
+    aReceber: soma(itens.filter((i) => i.status === 'aberto' || i.status === 'atrasado' || i.status === 'previsto')),
+    atrasado: soma(atrasadas),
+    qtdAtrasadas: atrasadas.length,
+    despesas,
+    retiradas,
+    sobra: recebido - despesas,
+    ficaNaEmpresa: recebido - despesas - retiradas,
+    calendario,
+    participacao,
+    caixa,
+    metaReserva,
+    mesesReserva,
+    metaMensal: Number(config.meta_mensal) || 0,
+    historico,
+    renovacoes,
+    alertasRenovacao: renovacoes.filter((k) => k.ren.nivel === 'vencida' || k.ren.nivel === 'perto').length,
+  }
+}

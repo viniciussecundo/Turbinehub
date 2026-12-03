@@ -13,7 +13,7 @@ export const FORMATOS = ['Feed', 'Carrossel', 'Story', 'Reels', 'Encarte', 'Outr
 export const AREAS = {
   conteudos: { nome: 'Conteúdos', desc: 'Kanban, calendário e lista de posts' },
   clientes: { nome: 'Clientes', desc: 'Fichas, contatos e pastas do Drive' },
-  financeiro: { nome: 'Financeiro', desc: 'Cobranças, comprovantes, recibos e despesas' },
+  financeiro: { nome: 'Financeiro', desc: 'Contratos, cobranças, despesas, metas e caixa' },
   agenda: { nome: 'Agenda', desc: 'Compromissos da equipe e datas do varejo' },
 }
 export const MAX_CEOS = 3
@@ -32,6 +32,16 @@ export const CATEGORIAS_DESPESA = [
   'Anúncios (verba própria)',
   'Outros',
 ]
+
+// Situação de contratos e despesas fixas (igual ao servidor)
+export const SITUACOES = [
+  { id: 'ativo', nome: 'Ativo', cls: 'bg-emerald-100 text-emerald-700' },
+  { id: 'pausado', nome: 'Pausado', cls: 'bg-amber-100 text-amber-700' },
+  { id: 'encerrado', nome: 'Encerrado', cls: 'bg-slate-200 text-slate-600' },
+]
+// "Pró-labore" = retirada dos sócios (fica separado das despesas da operação)
+export const RETIRADA = 'Pró-labore'
+export const nomeCategoria = (c) => (c === RETIRADA ? 'Retirada dos sócios (pró-labore)' : c || 'Sem categoria')
 
 export const brl = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 export const mesISO = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
