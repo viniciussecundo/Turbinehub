@@ -247,6 +247,24 @@ for (const k of [k1, k2, k3]) await sBia.ok(`/api/fin/contratos/${k.id}`, { meto
 await sBia.ok(`/api/fin/fixas/${fx.id}`, { metodo: 'DELETE' })
 ok((await sBia.ok('/api/fin/contratos')).length === 0, 'contratos excluídos')
 
+// --- Tabela de preços (planos e avulsos) e itens do contrato
+ok((await sEva.status('/api/fin/servicos')) === 403, 'tabela de preços: sem a tag, recusado')
+const svs = await sBia.ok('/api/fin/servicos')
+ok(svs.slice(0, 3).map((x) => x.valor).join() === '897,1497,1997' && svs.length === 13, 'planos Essencial/Crescimento/Turbo e 10 avulsos já vêm cadastrados')
+ok(svs.find((x) => x.id === 'marca').valor === 5000 && svs.find((x) => x.id === 'encarte').valor === 400 && svs.find((x) => x.id === 'encarte-personalizado').valor === 70, 'avulsos com os preços atuais (marca, encartes)')
+const enc = await sBia.ok('/api/fin/servicos/encarte', { metodo: 'PATCH', corpo: { valor: '150,00' } })
+ok(enc.valor === 150, 'preço do encarte editado')
+const kIt = await sBia.ok('/api/fin/contratos', {
+  metodo: 'POST',
+  corpo: { cliente: cli.id, servico: 'Plano Crescimento + 4× Encarte', valor: 1, dia: 10, itens: JSON.stringify([{ servico: 'plano-crescimento', nome: 'Plano Crescimento', qtd: 1, valor: 1497 }, { servico: 'encarte', nome: 'Encarte', qtd: 4, valor: '150,00' }]) },
+})
+ok(kIt.valor === 2097 && kIt.itens.length === 2 && kIt.itens[1].qtd === 4, 'valor do contrato = soma dos itens (o servidor recalcula)')
+const kIt2 = await sBia.ok(`/api/fin/contratos/${kIt.id}`, { metodo: 'PATCH', corpo: { itens: [{ nome: 'Plano Turbo', qtd: 1, valor: 1997 }] } })
+ok(kIt2.valor === 1997 && (await sBia.ok('/api/fin/contratos'))[0].itens[0].nome === 'Plano Turbo', 'editar os itens atualiza o valor')
+ok((await sBia.status(`/api/fin/contratos/${kIt.id}`, { metodo: 'PATCH', corpo: { itens: [{ nome: '', valor: 5 }] } })) === 400, 'item sem nome é recusado')
+ok((await sBia.status(`/api/fin/contratos/${kIt.id}`, { metodo: 'PATCH', corpo: { itens: 'xx' } })) === 400, 'itens inválidos são recusados')
+await sBia.ok(`/api/fin/contratos/${kIt.id}`, { metodo: 'DELETE' })
+
 await sBia.ok(`/api/tags/${tagFin.id}`, { metodo: 'PATCH', corpo: { permissoes: [] } })
 ok((await sAna.status('/api/fin/cobrancas')) === 403, 'CEO edita a tag e o acesso é retirado na hora')
 ok((await sBia.status(`/api/tags/${tagTodos.id}`, { metodo: 'DELETE' })) === 400, '@todos não pode ser excluída')

@@ -310,6 +310,16 @@ function ClienteModal({ aberto, cliente, usuarios, total, contratos, onIrFinance
                       {sit && k.situacao !== 'ativo' && <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${sit.cls}`}>{sit.nome}</span>}
                       {ren && <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${ren.cls}`}>🔁 {ren.texto}</span>}
                     </div>
+                    {(k.itens || []).length > 0 && (
+                      <ul className="mt-1 space-y-0.5 text-slate-600">
+                        {k.itens.map((i, n) => (
+                          <li key={n} className="flex justify-between gap-2">
+                            <span className="truncate">{i.qtd > 1 && `${i.qtd}× `}{i.nome}</span>
+                            <span className="shrink-0 tabular-nums">{brl(i.qtd * i.valor)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     {k.obs && <p className="mt-1 whitespace-pre-line text-slate-600">{k.obs}</p>}
                   </div>
                 )

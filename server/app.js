@@ -752,6 +752,21 @@ const FIN = {
       situacao: { tipo: 'opcao', opcoes: SITUACOES },
       forma: { tipo: 'opcao', opcoes: FORMAS },
       obs: { tipo: 'texto', max: 2000 },
+      itens: { tipo: 'texto', max: 60000 }, // JSON validado em itensDoContrato()
+    },
+  },
+  // Tabela de preços: planos e serviços avulsos
+  servicos: {
+    arquivo: 'arquivo',
+    ordem: "CASE tipo WHEN 'plano' THEN 0 ELSE 1 END, valor, nome",
+    padrao: { situacao: 'ativo', tipo: 'plano' },
+    spec: {
+      nome: { tipo: 'texto', max: 120, obrigatorio: true, nome: 'Nome' },
+      tipo: { tipo: 'opcao', opcoes: ['plano', 'avulso'] },
+      valor: { tipo: 'numero', obrigatorio: true, nome: 'Valor' },
+      descricao: { tipo: 'texto', max: 4000 },
+      situacao: { tipo: 'opcao', opcoes: ['ativo', 'pausado'] },
+      obs: { tipo: 'texto', max: 1000 },
     },
   },
   // Despesa que se repete todo mês (gera o lançamento do mês)
@@ -769,6 +784,36 @@ const FIN = {
     },
   },
 }
+// Itens do contrato (planos, avulsos): valida e devolve { itens (JSON), valor (soma) }
+function itensDoContrato(bruto) {
+  let lista = bruto
+  if (typeof bruto === 'string') {
+    try {
+      lista = JSON.parse(bruto || '[]')
+    } catch {
+      throw erro(400, 'Itens do contrato inválidos.')
+    }
+  }
+  if (!Array.isArray(lista) || lista.length > 30) throw erro(400, 'Itens do contrato inválidos.')
+  const itens = lista.map((x) => {
+    const i = limpar(
+      {
+        servico: { tipo: 'texto', max: 40 },
+        nome: { tipo: 'texto', max: 120, obrigatorio: true, nome: 'Nome do item' },
+        descricao: { tipo: 'texto', max: 4000 },
+        qtd: { tipo: 'numero', inteiro: true, de: 1, ate: 999, nome: 'Quantidade' },
+        valor: { tipo: 'numero', obrigatorio: true, nome: 'Valor do item' },
+      },
+      x && typeof x === 'object' ? x : {},
+      { criando: true },
+    )
+    return { servico: i.servico || '', nome: i.nome, descricao: i.descricao || '', qtd: i.qtd || 1, valor: i.valor }
+  })
+  const valor = Math.round(itens.reduce((t, i) => t + i.qtd * i.valor, 0) * 100) / 100
+  return { itens: JSON.stringify(itens), valor }
+}
+const comItens = (k) => ({ ...k, itens: json(k.itens) })
+
 const fin = (c) => {
   exigir(c, 'financeiro')
   const cfg = FIN[c.req.param('col')]
@@ -779,7 +824,7 @@ const fin = (c) => {
 app.get('/fin/:col', async (c) => {
   const f = fin(c)
   const { results } = await c.env.DB.prepare(`SELECT * FROM ${f.nome} ORDER BY ${f.ordem}`).all()
-  return c.json(results)
+  return c.json(f.nome === 'contratos' ? results.map(comItens) : results)
 })
 
 async function salvarFin(c, id) {
@@ -788,6 +833,13 @@ async function salvarFin(c, id) {
   const body = await lerCorpo(c)
   const atual = id ? await db.prepare(`SELECT * FROM ${f.nome} WHERE id = ?`).bind(id).first() : null
   if (id && !atual) throw erro(404, 'Registro não encontrado.')
+  // contrato com itens: o valor é sempre a soma dos itens (o servidor recalcula)
+  let doItens = null
+  if (f.nome === 'contratos' && body.itens !== undefined) {
+    doItens = itensDoContrato(body.itens)
+    body.itens = doItens.itens
+    if (JSON.parse(doItens.itens).length) body.valor = doItens.valor
+  }
   const d = limpar(f.spec, body, { criando: !id })
   const t = agora()
   const padrao = f.nome === 'cobrancas' ? { status: 'aberto' } : f.padrao || {}
@@ -806,7 +858,7 @@ async function salvarFin(c, id) {
     : `INSERT INTO ${f.nome} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
   await db.prepare(sql).bind(...cols.map((k) => reg[k] ?? ''), ...(id ? [id] : [])).run()
   if (antigo && antigo !== reg[f.arquivo]) await c.env.ARQUIVOS?.delete(antigo)
-  return c.json(reg)
+  return c.json(f.nome === 'contratos' ? comItens(reg) : reg)
 }
 app.post('/fin/:col', (c) => salvarFin(c, null))
 app.patch('/fin/:col/:id', (c) => salvarFin(c, c.req.param('id')))
@@ -906,7 +958,7 @@ app.get('/backup', async (c) => {
   exigirCEO(c)
   const db = c.env.DB
   const out = { gerado_em: agora(), versao_app: 1 }
-  for (const t of ['perfis', 'tags', 'clientes', 'conteudos', 'comentarios', 'atividades', 'eventos', 'cobrancas', 'recibos', 'contratos', 'fixas', 'fin_config']) {
+  for (const t of ['perfis', 'tags', 'clientes', 'conteudos', 'comentarios', 'atividades', 'eventos', 'cobrancas', 'recibos', 'contratos', 'fixas', 'fin_config', 'servicos']) {
     out[t] = (await db.prepare(`SELECT * FROM ${t}`).all()).results
   }
   const dia = agora().slice(0, 10)

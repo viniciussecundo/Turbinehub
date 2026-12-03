@@ -42,14 +42,15 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
 
   const carregar = useCallback(async () => {
     try {
-      const [cobrancas, recibos, contratos, fixas, config] = await Promise.all([
+      const [cobrancas, recibos, contratos, fixas, servicos, config] = await Promise.all([
         api.listFin('cobrancas'),
         api.listFin('recibos'),
         api.listFin('contratos'),
         api.listFin('fixas'),
+        api.listFin('servicos'),
         api.getFinConfig(),
       ])
-      setDados({ cobrancas, recibos, contratos, fixas, config })
+      setDados({ cobrancas, recibos, contratos, fixas, servicos, config })
       setErro('')
     } catch (err) {
       tratar(err)
@@ -369,6 +370,11 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
                               <p className="min-w-0 flex-1 truncate text-sm font-medium">{k.servico || 'Contrato'}</p>
                               <span className="text-sm font-semibold tabular-nums">{brl(k.valor)}</span>
                             </div>
+                            {(k.itens || []).length > 1 && (
+                              <p className="mt-0.5 truncate text-xs text-slate-500">
+                                {k.itens.map((i) => `${i.qtd > 1 ? i.qtd + '× ' : ''}${i.nome} ${brl(i.qtd * i.valor)}`).join(' · ')}
+                              </p>
+                            )}
                             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                               <span>todo dia {k.dia}</span>
                               {k.inicio && <span>· desde {dataCurta(k.inicio)}</span>}
@@ -383,6 +389,44 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
                           </div>
                         )
                       })}
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+
+            <section>
+              <div className="mb-2 flex items-end justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold">Planos e serviços (tabela de preços)</h3>
+                  <p className="text-xs text-slate-500">Escolha no contrato e o valor entra sozinho. Mudar aqui vale para contratos novos.</p>
+                </div>
+                <button onClick={() => setModal({ col: 'servicos', registro: null })} className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50">
+                  + Plano / serviço
+                </button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {(dados.servicos || []).map((sv) => {
+                  const linhas = sv.descricao.split('\n').filter(Boolean)
+                  return (
+                    <div
+                      key={sv.id}
+                      {...clicavel(() => setModal({ col: 'servicos', registro: sv }))}
+                      className={`cursor-pointer rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:border-turbo-400 ${sv.situacao !== 'ativo' ? 'opacity-60' : ''}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold">{sv.nome}</p>
+                          <p className="text-[11px] text-slate-500">{sv.tipo === 'plano' ? 'Plano mensal' : 'Avulso / adicional'}{sv.situacao !== 'ativo' && ' · pausado'}</p>
+                        </div>
+                        <span className="shrink-0 text-sm font-bold tabular-nums text-turbo-600">{sv.valor ? brl(sv.valor) : 'definir'}</span>
+                      </div>
+                      {linhas.length > 0 && (
+                        <ul className="mt-2 space-y-0.5 text-xs text-slate-600">
+                          {linhas.slice(0, 4).map((l, i) => <li key={i} className="truncate">• {l}</li>)}
+                          {linhas.length > 4 && <li className="text-slate-400">+ {linhas.length - 4} {linhas.length - 4 === 1 ? 'item' : 'itens'}</li>}
+                        </ul>
+                      )}
                     </div>
                   )
                 })}
@@ -434,6 +478,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
       <FinModal
         modal={modal}
         clientes={clientes}
+        servicos={dados?.servicos || []}
         mes={mes}
         onClose={() => setModal(null)}
         onErro={tratar}
@@ -528,7 +573,7 @@ function ConfigModal({ aberto, config, onClose, onSalvo, onErro }) {
   )
 }
 
-function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
+function FinModal({ modal, clientes, servicos, mes, onClose, onSalvo, onErro }) {
   const col = modal?.col
   const reg = modal?.registro
   const [f, setF] = useState({})
@@ -545,11 +590,16 @@ function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
     setErro('')
     setConfirmar(false)
     const diaPadrao = mes === mesISO() ? hojeISO() : `${mes}-10`
-    const base = reg ? { ...reg, valor: String(reg.valor).replace('.', ','), dia: String(reg.dia ?? '') } : null
+    const txt = (v) => String(v ?? '').replace('.', ',')
+    const base = reg
+      ? { ...reg, valor: txt(reg.valor), dia: String(reg.dia ?? ''), itens: (reg.itens || []).map((i) => ({ ...i, qtd: String(i.qtd), valor: txt(i.valor) })) }
+      : null
     if (col === 'cobrancas') {
       setF(base || { cliente: '', descricao: 'Mensalidade', valor: '', vencimento: diaPadrao, status: 'aberto', pago_em: '', forma: 'Pix', obs: '' })
     } else if (col === 'contratos') {
-      setF(base || { cliente: modal.cliente || '', servico: '', valor: '', dia: '10', inicio: hojeISO(), renovacao: '', reajuste: '', situacao: 'ativo', forma: 'Pix', obs: '' })
+      setF(base || { cliente: modal.cliente || '', servico: '', valor: '', dia: '10', inicio: hojeISO(), renovacao: '', reajuste: '', situacao: 'ativo', forma: 'Pix', obs: '', itens: [] })
+    } else if (col === 'servicos') {
+      setF(base || { nome: '', tipo: 'plano', valor: '', descricao: '', situacao: 'ativo', obs: '' })
     } else if (col === 'fixas') {
       setF(base || { descricao: '', categoria: CATEGORIAS_DESPESA[0], valor: '', dia: '10', situacao: 'ativo', obs: '' })
     } else {
@@ -559,14 +609,34 @@ function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
 
   if (!modal) return null
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
+  const num = (v) => Number(String(v ?? '').replace(/\./g, '').replace(',', '.'))
+  const total = Math.round((f.itens || []).reduce((t, i) => t + (Number(i.qtd) || 0) * (num(i.valor) || 0), 0) * 100) / 100
+  // itens do contrato: o rótulo "serviço" acompanha os nomes dos itens
+  const mudarItens = (fn) =>
+    setF((x) => {
+      const itens = fn(x.itens || [])
+      return { ...x, itens, servico: itens.length ? itens.map((i) => (Number(i.qtd) > 1 ? `${i.qtd}× ` : '') + i.nome).join(' + ') : x.servico }
+    })
+  const setItem = (n, k) => (e) => mudarItens((l) => l.map((i, j) => (j === n ? { ...i, [k]: e.target.value } : i)))
+  function addItem(e) {
+    const id = e.target.value
+    e.target.value = ''
+    if (!id) return
+    const sv = servicos.find((x) => x.id === id)
+    mudarItens((l) => [...l, sv ? { servico: sv.id, nome: sv.nome, descricao: sv.descricao, qtd: '1', valor: String(sv.valor).replace('.', ',') } : { servico: '', nome: '', descricao: '', qtd: '1', valor: '' }])
+  }
   const temArquivo = reg && (col === 'cobrancas' ? reg.comprovante : reg.arquivo) && !remover
 
   async function salvar(e) {
     e.preventDefault()
-    const valor = Number(String(f.valor).replace(/\./g, '').replace(',', '.'))
-    if (!(valor >= 0) || f.valor === '') return setErro('Informe o valor.')
+    const itens = col === 'contratos' ? (f.itens || []).map((i) => ({ servico: i.servico || '', nome: i.nome.trim(), descricao: i.descricao || '', qtd: Number(i.qtd) || 1, valor: num(i.valor) })) : null
+    if (itens?.some((i) => !i.nome)) return setErro('Dê um nome para cada item do contrato.')
+    if (itens?.some((i) => !(i.valor >= 0))) return setErro('Confira o valor dos itens.')
+    const valor = itens?.length ? total : num(f.valor)
+    if (!(valor >= 0) || (!itens?.length && f.valor === '')) return setErro('Informe o valor.')
     if ((col === 'cobrancas' || col === 'contratos') && !f.cliente) return setErro('Escolha o cliente.')
     if ((col === 'recibos' || col === 'fixas') && !f.descricao?.trim()) return setErro('Descreva a despesa.')
+    if (col === 'servicos' && !f.nome?.trim()) return setErro('Dê um nome ao plano ou serviço.')
     const dia = Number(f.dia)
     if ((col === 'contratos' || col === 'fixas') && !(Number.isInteger(dia) && dia >= 1 && dia <= 31)) return setErro('O dia do pagamento vai de 1 a 31.')
     setSalvando(true)
@@ -577,9 +647,11 @@ function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
         recibos: ['descricao', 'categoria', 'data', 'obs'],
         contratos: ['cliente', 'servico', 'dia', 'inicio', 'renovacao', 'reajuste', 'situacao', 'forma', 'obs'],
         fixas: ['descricao', 'categoria', 'dia', 'situacao', 'obs'],
+        servicos: ['nome', 'tipo', 'descricao', 'situacao', 'obs'],
       }[col]
       const dados = Object.fromEntries(campos.map((k) => [k, f[k] ?? '']))
       dados.valor = valor
+      if (itens) dados.itens = JSON.stringify(itens)
       if (col === 'cobrancas' && dados.status === 'pago' && !dados.pago_em) dados.pago_em = hojeISO()
       if (col === 'cobrancas' && dados.status !== 'pago') dados.pago_em = ''
       if (arquivo) dados.arquivo_novo = arquivo
@@ -609,6 +681,7 @@ function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
     recibos: reg ? 'Editar despesa' : 'Nova despesa / recibo',
     contratos: reg ? 'Editar contrato' : 'Novo contrato',
     fixas: reg ? 'Editar despesa fixa' : 'Nova despesa fixa',
+    servicos: reg ? 'Editar plano / serviço' : 'Novo plano / serviço',
   }[col]
   const opcoesCategoria = CATEGORIAS_DESPESA.map((x) => <option key={x} value={x}>{nomeCategoria(x)}</option>)
   const campoSituacao = (
@@ -631,11 +704,60 @@ function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
                 {clientes.map((c) => <option key={c.id} value={c.id}>{c.empresa}</option>)}
               </select>
             </Campo>
-            <Campo label="Serviço" className="sm:col-span-2">
-              <input className={inputCls} value={f.servico} onChange={set('servico')} placeholder="Social media + tráfego, só tráfego pago, atendimento por chat…" />
+            <div className="rounded-xl border border-slate-200 p-3 sm:col-span-2">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-600">Planos e serviços do contrato</span>
+                {(f.itens || []).length > 0 && <span className="text-sm font-bold tabular-nums text-turbo-600">{brl(total)}/mês</span>}
+              </div>
+              <div className="space-y-2">
+                {(f.itens || []).map((i, n) => (
+                  <div key={n} className="rounded-lg bg-slate-50 p-2">
+                    <div className="flex items-center gap-2">
+                      <input className={`${inputCls} min-w-0 flex-1`} value={i.nome} onChange={setItem(n, 'nome')} placeholder="Nome do item" aria-label="Nome do item" />
+                      <button type="button" onClick={() => mudarItens((l) => l.filter((_, j) => j !== n))} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200" aria-label={`Remover ${i.nome || 'item'}`}>
+                        ✕
+                      </button>
+                    </div>
+                    <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+                      <label className="flex items-center gap-1">
+                        Qtd
+                        <input className={`${inputCls} !w-16 shrink-0`} type="number" min="1" max="999" value={i.qtd} onChange={setItem(n, 'qtd')} aria-label="Quantidade" />
+                      </label>
+                      <span>×</span>
+                      <label className="flex min-w-0 flex-1 items-center gap-1">
+                        R$
+                        <input className={`${inputCls} min-w-0`} value={i.valor} onChange={setItem(n, 'valor')} inputMode="decimal" placeholder="0,00" aria-label="Valor unitário" />
+                      </label>
+                      <span className="shrink-0 font-semibold tabular-nums text-slate-700">= {brl((Number(i.qtd) || 0) * (num(i.valor) || 0))}</span>
+                    </div>
+                    <details className="mt-1">
+                      <summary className="cursor-pointer text-xs text-turbo-600">O que está incluso</summary>
+                      <textarea className={`${inputCls} mt-1 min-h-20 text-xs`} value={i.descricao} onChange={setItem(n, 'descricao')} placeholder="Um item por linha" />
+                    </details>
+                  </div>
+                ))}
+              </div>
+              <select className={`${inputCls} mt-2`} defaultValue="" onChange={addItem} aria-label="Adicionar plano ou serviço">
+                <option value="">+ Adicionar plano ou serviço…</option>
+                <optgroup label="Planos">
+                  {servicos.filter((x) => x.tipo === 'plano' && x.situacao === 'ativo').map((x) => <option key={x.id} value={x.id}>{x.nome} — {brl(x.valor)}</option>)}
+                </optgroup>
+                <optgroup label="Avulsos / adicionais">
+                  {servicos.filter((x) => x.tipo === 'avulso' && x.situacao === 'ativo').map((x) => <option key={x.id} value={x.id}>{x.nome}{x.valor ? ` — ${brl(x.valor)}` : ''}</option>)}
+                  <option value="_avulso">Item avulso (digitar nome e valor)</option>
+                </optgroup>
+              </select>
+              {(f.itens || []).length === 0 && <p className="mt-1 text-xs text-slate-400">Ou deixe sem itens e digite o valor abaixo.</p>}
+            </div>
+            <Campo label="Nome do serviço (aparece na cobrança e no quadro)" className="sm:col-span-2">
+              <input className={inputCls} value={f.servico} onChange={set('servico')} placeholder="Plano Crescimento + Encarte" />
             </Campo>
             <Campo label="Valor mensal (R$) *">
-              <input className={inputCls} value={f.valor} onChange={set('valor')} inputMode="decimal" placeholder="997,00" />
+              {(f.itens || []).length > 0 ? (
+                <div className={`${inputCls} bg-slate-50 font-semibold tabular-nums`} aria-live="polite">{brl(total)} <span className="text-xs font-normal text-slate-500">(soma dos itens)</span></div>
+              ) : (
+                <input className={inputCls} value={f.valor} onChange={set('valor')} inputMode="decimal" placeholder="997,00" />
+              )}
             </Campo>
             <Campo label="Dia do pagamento *">
               <input className={inputCls} type="number" min="1" max="31" value={f.dia} onChange={set('dia')} />
@@ -657,6 +779,32 @@ function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
                 {FORMAS_PAGAMENTO.map((x) => <option key={x}>{x}</option>)}
               </select>
             </Campo>
+          </>
+        )}
+        {col === 'servicos' && (
+          <>
+            <Campo label="Nome *" className="sm:col-span-2">
+              <input className={inputCls} value={f.nome} onChange={set('nome')} placeholder="Ex.: Plano Turbo, Encarte, Vídeo extra…" autoFocus={!reg} />
+            </Campo>
+            <Campo label="Tipo">
+              <select className={inputCls} value={f.tipo} onChange={set('tipo')}>
+                <option value="plano">Plano mensal</option>
+                <option value="avulso">Avulso / adicional</option>
+              </select>
+            </Campo>
+            <Campo label="Valor (R$) *">
+              <input className={inputCls} value={f.valor} onChange={set('valor')} inputMode="decimal" placeholder="1.497,00" />
+            </Campo>
+            <Campo label="O que está incluso (um item por linha)" className="sm:col-span-2">
+              <textarea className={`${inputCls} min-h-40`} value={f.descricao} onChange={set('descricao')} />
+            </Campo>
+            <Campo label="Situação">
+              <select className={inputCls} value={f.situacao} onChange={set('situacao')}>
+                <option value="ativo">Ativo (aparece no contrato)</option>
+                <option value="pausado">Pausado (escondido)</option>
+              </select>
+            </Campo>
+            <p className="self-end text-xs text-slate-500">Mudar o preço aqui não altera os contratos que já existem.</p>
           </>
         )}
         {col === 'fixas' && (
@@ -682,6 +830,20 @@ function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
               <select className={inputCls} value={f.cliente} onChange={set('cliente')}>
                 <option value="">Selecione…</option>
                 {clientes.map((c) => <option key={c.id} value={c.id}>{c.empresa}</option>)}
+              </select>
+            </Campo>
+            <Campo label="Puxar da tabela de preços (opcional)" className="sm:col-span-2">
+              <select
+                className={inputCls}
+                defaultValue=""
+                onChange={(e) => {
+                  const sv = servicos.find((x) => x.id === e.target.value)
+                  e.target.value = ''
+                  if (sv) setF((x) => ({ ...x, descricao: sv.nome, valor: sv.valor ? String(sv.valor).replace('.', ',') : x.valor }))
+                }}
+              >
+                <option value="">Escolher serviço…</option>
+                {servicos.filter((x) => x.situacao === 'ativo').map((x) => <option key={x.id} value={x.id}>{x.nome}{x.valor ? ` — ${brl(x.valor)}` : ''}</option>)}
               </select>
             </Campo>
             <Campo label="Descrição" className="sm:col-span-2">
@@ -730,7 +892,7 @@ function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
           </>
         )}
 
-        <div className="sm:col-span-2">
+        <div className={`sm:col-span-2 ${col === 'servicos' ? 'hidden' : ''}`}>
           <span className="mb-1 block text-xs font-medium text-slate-600">
             {{ cobrancas: 'Comprovante (PDF ou imagem)', recibos: 'Recibo / nota (PDF ou imagem)', contratos: 'Contrato assinado (PDF ou imagem)', fixas: 'Anexo (opcional)' }[col]}
           </span>

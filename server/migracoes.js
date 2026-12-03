@@ -231,4 +231,38 @@ export const MIGRACOES = [
       `CREATE TABLE IF NOT EXISTS fin_config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL DEFAULT '')`,
     ],
   },
+  {
+    id: '0008_servicos',
+    sql: [
+      // Tabela de preços: planos e serviços avulsos (encarte etc.) — editável pelo app
+      `CREATE TABLE IF NOT EXISTS servicos (
+        id TEXT PRIMARY KEY,
+        nome TEXT NOT NULL,
+        tipo TEXT NOT NULL DEFAULT 'plano',
+        valor REAL NOT NULL DEFAULT 0,
+        descricao TEXT NOT NULL DEFAULT '',
+        situacao TEXT NOT NULL DEFAULT 'ativo',
+        arquivo TEXT NOT NULL DEFAULT '',
+        obs TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL,
+        updated TEXT NOT NULL
+      )`,
+      // Itens do contrato: [{ servico, nome, descricao, qtd, valor }] — o valor do contrato é a soma
+      `ALTER TABLE contratos ADD COLUMN itens TEXT NOT NULL DEFAULT '[]'`,
+      `INSERT OR IGNORE INTO servicos (id, nome, tipo, valor, descricao, created, updated) VALUES
+        ('plano-essencial', 'Plano Essencial', 'plano', 897, 'Planejamento mensal\n5 conteúdos FEED/mês (ofertas + comunicação básica)\nDirecionamento estratégico básico\nAnálise simples de engajamento\nTráfego pago (Meta)', datetime('now'), datetime('now')),
+        ('plano-crescimento', 'Plano Crescimento', 'plano', 1497, 'Gestão do Google Meu Negócio\n1 visita mensal para captação de mídias\nPlanejamento mensal\n12 conteúdos FEED/mês\n3 vídeos com direito a edição/mês\nTráfego pago (Meta)\nMonitoramento e otimização de conteúdo para as redes e tráfego\nAnálise de métricas (CTR, custo, alcance)\nAjuste de estratégias baseado em performance', datetime('now'), datetime('now')),
+        ('plano-turbo', 'Plano Turbo', 'plano', 1997, 'Gestão do Google Meu Negócio\n2 visitas mensais para captação de mídias\nPlanejamento mensal\n16 conteúdos FEED/mês\n6 vídeos/mês\nDireito a 3 pedidos de artes por semana\nTráfego avançado (Meta)\nMonitoramento e otimização de conteúdo para as redes e tráfego\nAnálise de métricas (CTR, custo, alcance)\nAjuste de estratégias baseado em performance', datetime('now'), datetime('now')),
+        ('marca', 'Formulação de marca', 'avulso', 5000, 'Logo principal\nVariações da logo\nSímbolo/submarca\nPaleta de cores\nTipografia\nMockups\nAplicações em redes sociais/papelaria\nDireção visual', datetime('now'), datetime('now')),
+        ('encarte', 'Pacote de encartes varejo (por cliente)', 'avulso', 400, 'Pacote de encartes de ofertas para o varejo', datetime('now'), datetime('now')),
+        ('encarte-personalizado', 'Encarte formulado personalizado', 'avulso', 70, 'A partir de R$ 70,00 por encarte\n1 encarte (ex.: Segunda do Frango) com variação de 3 quantidades de itens (ex.: 8/16/20) = R$ 70,00', datetime('now'), datetime('now')),
+        ('campanha', 'Gestão de campanha única', 'avulso', 0, 'Valor a combinar', datetime('now'), datetime('now')),
+        ('arte-extra', 'Arte extra (feed/story)', 'avulso', 60, 'Formulação de 1 arte extra para feed ou story', datetime('now'), datetime('now')),
+        ('video-extra', 'Edição de vídeo extra (até 1 min)', 'avulso', 100, 'Edição de 1 vídeo de até 1 minuto', datetime('now'), datetime('now')),
+        ('consultoria', 'Consultoria + análise de perfil (1h)', 'avulso', 150, '1 hora de consultoria com análise do perfil', datetime('now'), datetime('now')),
+        ('gmn', 'Google Meu Negócio', 'avulso', 200, 'Gestão do Google Meu Negócio', datetime('now'), datetime('now')),
+        ('visita', 'Visita para captação de mídias (3h)', 'avulso', 280, 'Visita de até 3 horas para captação de fotos e vídeos', datetime('now'), datetime('now')),
+        ('trafego', 'Tráfego pago (básico)', 'avulso', 500, 'Gestão de tráfego pago básico (Meta)', datetime('now'), datetime('now'))`,
+    ],
+  },
 ]
