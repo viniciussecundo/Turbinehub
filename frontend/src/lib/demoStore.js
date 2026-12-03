@@ -432,7 +432,12 @@ export const demoStore = {
     // aceite: igual ao servidor (mantém o anterior; quem marca a si mesmo já aceita)
     if (dados.envolvidos) {
       const antes = id ? db.conteudos.find((c) => c.id === id)?.envolvidos || [] : []
-      dados.envolvidos = dados.envolvidos.map((e) => ({ ...e, aceito: antes.find((x) => x.perfil === e.perfil)?.aceito || (e.perfil === me() ? agora() : '') }))
+      dados.envolvidos = dados.envolvidos.filter((e) => e.perfil).map((e) => {
+        const a = antes.find((x) => x.id && x.id === e.id)
+        e = { ...e, id: e.id || uid() }
+        const feito = Boolean(e.feito)
+        return { ...e, paralelo: Boolean(e.paralelo), feito, aceito: a?.aceito || antes.find((x) => x.perfil === e.perfil && x.aceito)?.aceito || (e.perfil === me() ? agora() : ''), entregue: feito ? a?.entregue || agora() : '', nota: feito ? a?.nota || '' : '', ajuste: a?.ajuste || '' }
+      })
     }
     if (id) {
       const i = db.conteudos.findIndex((c) => c.id === id)
@@ -447,9 +452,41 @@ export const demoStore = {
   },
   async aceitarDemanda(id) {
     const c = db.conteudos.find((x) => x.id === id)
-    const minha = c?.envolvidos?.find((e) => e.perfil === me())
-    if (!minha) throw new Error('Você não está nesta demanda.')
-    minha.aceito ||= agora()
+    const minhas = (c?.envolvidos || []).filter((e) => e.perfil === me())
+    if (!minhas.length) throw new Error('Você não está nesta demanda.')
+    for (const e of minhas) e.aceito ||= agora()
+    persist()
+    return c
+  },
+  // fluxo de produção (mesmas regras do servidor)
+  async entregarEtapa(id, { etapa, nota = '' } = {}) {
+    const c = db.conteudos.find((x) => x.id === id)
+    const lista = c?.envolvidos || []
+    const i = lista.findIndex((e) => e.id === etapa)
+    if (i < 0) throw new Error('Etapa não encontrada nesta demanda.')
+    if (lista[i].perfil !== me() && c.responsavel !== me()) throw new Error('Só a própria pessoa ou quem posta entrega esta etapa.')
+    const e = lista[i]
+    if (!e.feito) Object.assign(e, { feito: true, entregue: agora(), nota: String(nota).trim(), ajuste: '', aceito: e.aceito || agora() })
+    c.status = statusAposFluxo(c.status, lista)
+    c.updated = agora()
+    persist()
+    // mesma regra do servidor: etapas que correm juntas formam um grupo
+    const gs = []
+    lista.forEach((x, k) => (k > 0 && x.paralelo ? gs[gs.length - 1].push(k) : gs.push([k])))
+    const grupo = gs.find((g) => g.includes(i))
+    const aguardando = [...new Set(grupo.filter((k) => !lista[k].feito).map((k) => lista[k].perfil))]
+    const prox = gs.map((g) => g.filter((k) => !lista[k].feito)).find((g) => g.length) || []
+    const proximos = aguardando.length ? [] : [...new Set(prox.map((k) => lista[k].perfil))]
+    return { conteudo: c, proximo: proximos[0] || '', proximos, aguardando, pronto: lista.every((x) => x.feito) }
+  },
+  async devolverEtapa(id, etapa, motivo) {
+    const c = db.conteudos.find((x) => x.id === id)
+    const e = c?.envolvidos?.find((x) => x.id === etapa)
+    if (!e) throw new Error('Essa pessoa não tem etapa nesta demanda.')
+    if (!String(motivo || '').trim()) throw new Error('Escreva o que precisa ajustar.')
+    Object.assign(e, { feito: false, entregue: '', ajuste: String(motivo).trim() })
+    c.status = statusAposFluxo(c.status, c.envolvidos)
+    c.updated = agora()
     persist()
     return c
   },
@@ -499,4 +536,12 @@ export const demoStore = {
       window.removeEventListener('storage', onStorage)
     }
   },
+}
+
+function statusAposFluxo(status, lista) {
+  const tudo = lista.length > 0 && lista.every((e) => e.feito)
+  if (tudo && ['ideia', 'criacao'].includes(status)) return 'revisao'
+  if (!tudo && lista.some((e) => e.feito) && status === 'ideia') return 'criacao'
+  if (!tudo && ['revisao', 'agendado'].includes(status)) return 'criacao'
+  return status
 }

@@ -4,7 +4,8 @@ import { brl, hojeISO, pode } from '../lib/constants'
 import { datasVarejo } from '../lib/varejo'
 import { Avatar, Campo, Modal, inputCls } from './ui'
 import { Fab } from './Shell'
-import { ehMinha, minhaEntrega } from '../lib/prazo'
+import { ehMinha, diasUteisAntes } from '../lib/prazo'
+import { estadoFluxo, precisaRevisar, prazoRevisao } from '../lib/fluxo'
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -26,6 +27,7 @@ export const TIPOS_EVENTO = {
 }
 
 const FILTROS = {
+  producao: 'Produção (entregas)',
   eventos: 'Compromissos e tarefas',
   enviadas: 'Que enviei p/ outros',
   varejo: 'Datas do varejo',
@@ -41,7 +43,7 @@ function rotuloDia(data, hoje) {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, notificar, onAlterado, onAbrirConteudo, onSessaoExpirada }) {
+export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, notificar, onAlterado, onAbrirConteudo, onEntregar, novoPadrao, onSessaoExpirada }) {
   const h = new Date()
   const hoje = hojeISO()
   const [mes, setMes] = useState({ y: h.getFullYear(), m: h.getMonth() })
@@ -50,9 +52,17 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
   const verFin = pode(sessao, 'financeiro')
   const eu = sessao.id
   const [quem, setQuem] = useState('minha') // minha | equipe
-  const [filtros, setFiltros] = useState({ eventos: true, enviadas: false, varejo: true, posts: verPosts, vencimentos: verFin })
+  const [filtros, setFiltros] = useState({ producao: verPosts, eventos: true, enviadas: false, varejo: true, posts: verPosts, vencimentos: verFin })
   const [cobrancas, setCobrancas] = useState([])
   const [modal, setModal] = useState(null) // null | { evento } | { padrao }
+
+  // veio da ficha do conteúdo ("+ Marcar na agenda"): abre o formulário já vinculado
+  useEffect(() => {
+    if (!novoPadrao) return
+    const { chave, ...padrao } = novoPadrao
+    setQuem('equipe')
+    setModal({ padrao })
+  }, [novoPadrao])
 
   useEffect(() => {
     if (!verFin) return setCobrancas([])
@@ -75,7 +85,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
         out.push({
           chave: 'e' + e.id, tipo: 'evento', data: e.data, hora: e.hora, titulo: e.titulo, cor: t.cor, icone: t.icone,
           sub: [origem, t.nome, mapas.clientes[e.cliente]?.empresa, vinculo && `🔗 ${vinculo.titulo}`].filter(Boolean).join(' · '),
-          ref: e, pessoa: mapas.usuarios[pessoal ? e.dono : e.responsavel], checavel: pessoal, feito: Boolean(e.feito),
+          ref: e, pessoa: mapas.usuarios[pessoal ? e.dono : e.responsavel], checavel: pessoal, feito: Boolean(e.feito), atrasavel: pessoal && !e.feito,
         })
       }
     }
@@ -87,17 +97,42 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
         }
       }
     }
-    // Minha agenda: minhas entregas (data que eu tenho que entregar a minha parte)
-    if (quem === 'minha' && verPosts) {
+    // Produção: as etapas do fluxo de cada conteúdo, na data de entrega de cada pessoa
+    // Minha agenda = as minhas etapas (▶ sua vez / ⏳ na fila) + "Revisar e agendar" se eu posto
+    // Agenda da equipe = as etapas de todo mundo
+    if (filtros.producao && verPosts) {
       for (const c of conteudos) {
-        const e = minhaEntrega(c, eu)
-        if (!e) continue
+        if (c.status === 'postado') continue
         const cli = mapas.clientes[c.cliente]
-        out.push({
-          chave: 'en' + c.id, tipo: 'entrega', data: e.entrega, titulo: `Entregar: ${c.titulo}`, cor: '#8b5cf6', icone: '📦',
-          sub: [e.tarefa || 'Sua parte', cli?.empresa, c.data_publicacao && `publica ${c.data_publicacao.slice(8, 10)}/${c.data_publicacao.slice(5, 7)}`].filter(Boolean).join(' · '),
-          ref: c,
+        const fluxo = estadoFluxo(c)
+        const pub = c.data_publicacao && `publica ${c.data_publicacao.slice(8, 10)}/${c.data_publicacao.slice(5, 7)}`
+        ;(c.envolvidos || []).forEach((e, i) => {
+          if (e.feito || !mapas.usuarios[e.perfil]) return
+          if (quem === 'minha' && e.perfil !== eu) return
+          const vez = fluxo.vez.includes(i)
+          // quem vem antes (pula as etapas que correm junto com esta)
+          let k = i
+          while (k > 0 && (c.envolvidos || [])[k].paralelo) k--
+          const antes = (c.envolvidos || [])[k - 1]
+          const nome = mapas.usuarios[e.perfil].nome.split(' ')[0]
+          const data = e.entrega || (c.data_publicacao ? diasUteisAntes(c.data_publicacao, 2) : hoje)
+          out.push({
+            chave: `en${c.id}${e.id || i}`, tipo: 'entrega', data, ref: c, etapa: e, vez,
+            titulo: `${quem === 'equipe' ? nome + ': ' : vez ? 'Sua vez: ' : ''}${e.tarefa || 'Etapa ' + (i + 1)} · ${c.titulo}`,
+            cor: vez ? '#0369a1' : '#94a3b8', icone: vez ? '▶️' : '⏳',
+            sub: [vez ? (e.ajuste ? `↩️ Ajuste: ${e.ajuste}` : 'Na vez') : `Na fila · depois de ${mapas.usuarios[antes?.perfil]?.nome?.split(' ')[0] || 'etapa anterior'}`, cli?.empresa, pub].filter(Boolean).join(' · '),
+            pessoa: quem === 'equipe' ? mapas.usuarios[e.perfil] : null,
+            // entregar direto da agenda: a própria pessoa (ou quem posta), quando é a vez
+            checavel: vez && (e.perfil === eu || c.responsavel === eu), atrasavel: vez,
+          })
         })
+        if (precisaRevisar(c) && (quem === 'equipe' || c.responsavel === eu)) {
+          out.push({
+            chave: 'rv' + c.id, tipo: 'revisao', data: prazoRevisao(c) || hoje, ref: c, atrasavel: true,
+            titulo: `Aprovar e agendar: ${c.titulo}`, cor: '#4f46e5', icone: '🔍',
+            sub: ['Tudo entregue', cli?.empresa, pub].filter(Boolean).join(' · '), pessoa: quem === 'equipe' ? mapas.usuarios[c.responsavel] : null,
+          })
+        }
       }
     }
     if (filtros.posts && verPosts) {
@@ -112,7 +147,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
       for (const c of cobrancas) {
         if (c.status !== 'aberto') continue
         const atrasada = c.vencimento < hoje
-        out.push({ chave: 'f' + c.id, tipo: 'vencimento', data: c.vencimento, titulo: `${atrasada ? 'Atrasado' : 'Vence'}: ${mapas.clientes[c.cliente]?.empresa || 'Cliente'}`, cor: atrasada ? '#dc2626' : '#059669', icone: '💰', sub: `${c.descricao || 'Cobrança'} · ${brl(c.valor)}`, ref: c })
+        out.push({ atrasavel: true, chave: 'f' + c.id, tipo: 'vencimento', data: c.vencimento, titulo: `${atrasada ? 'Atrasado' : 'Vence'}: ${mapas.clientes[c.cliente]?.empresa || 'Cliente'}`, cor: atrasada ? '#dc2626' : '#059669', icone: '💰', sub: `${c.descricao || 'Cobrança'} · ${brl(c.valor)}`, ref: c })
       }
     }
     return out.sort((a, b) => (a.data + (a.hora || '99')).localeCompare(b.data + (b.hora || '99')))
@@ -125,6 +160,15 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
   }, [itens])
 
   async function marcarFeito(i) {
+    if (i.tipo === 'entrega') {
+      try {
+        await onEntregar(i.ref, i.etapa, '')
+      } catch (err) {
+        if (err?.sessaoExpirada) return onSessaoExpirada()
+        notificar(err.message)
+      }
+      return
+    }
     try {
       await api.saveEvento({ feito: !i.feito }, i.ref.id)
       notificar(i.feito ? 'Tarefa reaberta' : '✅ Tarefa concluída')
@@ -137,13 +181,13 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
 
   function abrirItem(i) {
     if (i.tipo === 'evento') setModal({ evento: i.ref })
-    else if (i.tipo === 'post' || i.tipo === 'entrega') onAbrirConteudo(i.ref)
+    else if (['post', 'entrega', 'revisao'].includes(i.tipo)) onAbrirConteudo(i.ref)
     else notificar(`${i.icone} ${i.titulo} — ${i.sub}`)
   }
 
   const proximos = itens.filter((i) => i.data >= hoje && i.data <= somaDiasISO(hoje, 60))
   const diasProximos = [...new Set(proximos.map((i) => i.data))]
-  const atrasados = itens.filter((i) => i.tipo === 'vencimento' && i.data < hoje)
+  const atrasados = itens.filter((i) => i.atrasavel && i.data < hoje)
 
   const primeiro = new Date(mes.y, mes.m, 1).getDay()
   const diasNoMes = new Date(mes.y, mes.m + 1, 0).getDate()
@@ -173,8 +217,8 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
             </div>
             <p className="text-xs text-slate-500">
               {quem === 'minha'
-                ? 'Só você vê: suas tarefas, o que te enviaram e os eventos da equipe.'
-                : 'Todos veem: reuniões, eventos e capturas de mídia da equipe.'}
+                ? 'Só você vê: suas etapas de produção (▶ sua vez · ⏳ na fila), suas tarefas, o que te enviaram e os eventos da equipe.'
+                : 'Todos veem: as etapas de produção de cada pessoa, reuniões, eventos e capturas de mídia.'}
             </p>
           </div>
           <div className="flex w-full items-center gap-2 md:w-auto">
@@ -211,8 +255,10 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
           <div className="max-w-3xl space-y-4">
             {atrasados.length > 0 && (
               <div className="rounded-xl border border-red-200 bg-red-50 p-3">
-                <p className="mb-2 text-sm font-semibold text-red-700">Cobranças atrasadas ({atrasados.length})</p>
-                {atrasados.map((i) => <Linha key={i.chave} item={i} onClick={() => abrirItem(i)} />)}
+                <p className="mb-2 text-sm font-semibold text-red-700">⚠️ Atrasados ({atrasados.length})</p>
+                <div className="overflow-hidden rounded-lg border border-red-100 bg-white">
+                  {atrasados.map((i) => <Linha key={i.chave} item={i} atrasado={rotuloDia(i.data, hoje)} onClick={() => abrirItem(i)} onFeito={() => marcarFeito(i)} />)}
+                </div>
               </div>
             )}
             {diasProximos.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nada nos próximos 60 dias.</p>}
@@ -301,28 +347,30 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
   )
 }
 
-function Linha({ item: i, onClick, onFeito }) {
+function Linha({ item: i, onClick, onFeito, atrasado }) {
+  const entrega = i.tipo === 'entrega'
   return (
     <div className="flex w-full items-center gap-2 border-b border-slate-100 pl-2 last:border-0 hover:bg-slate-50">
       {i.checavel && onFeito && (
         <button
           onClick={onFeito}
-          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border-2 text-sm ${i.feito ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300 text-transparent hover:border-emerald-400'}`}
-          aria-label={i.feito ? 'Reabrir tarefa' : 'Concluir tarefa'}
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border-2 text-sm ${entrega ? 'border-sky-300 bg-sky-50 hover:border-sky-600' : i.feito ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300 text-transparent hover:border-emerald-400'}`}
+          aria-label={entrega ? `Entregar: ${i.titulo}` : i.feito ? 'Reabrir tarefa' : 'Concluir tarefa'}
+          title={entrega ? 'Entregar e passar para a próxima pessoa' : undefined}
         >
-          ✓
+          {entrega ? '📤' : '✓'}
         </button>
       )}
     <button onClick={onClick} className={`flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5 text-left ${i.feito ? 'opacity-50' : ''}`}>
       <span
-        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-base ${i.tipo === 'planejar' ? 'border border-dashed border-amber-400 bg-amber-50' : ''}`}
+        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-base ${i.tipo === 'planejar' ? 'border border-dashed border-amber-400 bg-amber-50' : ''} ${entrega && !i.vez ? 'opacity-60' : ''}`}
         style={i.tipo === 'planejar' ? undefined : { background: i.cor + '22' }}
       >
         {i.icone}
       </span>
       <span className="min-w-0 flex-1">
         <span className={`block truncate text-sm font-medium ${i.feito ? 'line-through' : ''}`}>{i.titulo}</span>
-        <span className="block truncate text-xs text-slate-500">{i.sub}</span>
+        <span className="block truncate text-xs text-slate-500">{atrasado ? <b className="text-red-700">{atrasado} · </b> : null}{i.sub}</span>
       </span>
       {i.hora && <span className="text-sm font-semibold tabular-nums text-slate-700">{i.hora}</span>}
       {i.pessoa && <Avatar usuario={i.pessoa} />}

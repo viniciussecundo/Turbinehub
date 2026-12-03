@@ -4,6 +4,7 @@ import { dataCurta, hojeISO } from '../lib/constants'
 import { Avatar } from './ui'
 import { tipoArquivo } from '../lib/arquivos'
 import { ESTILO_URGENCIA, urgencia, urgenciaData } from '../lib/prazo'
+import { estadoFluxo } from '../lib/fluxo'
 
 // travado = quem não é o responsável pelo post não arrasta (evita mover sem querer)
 // brilho = card destacado a partir do feed de atividade
@@ -17,9 +18,13 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
   const hoje = hojeISO()
   const urg = urgencia(c)
   // entregas por pessoa (no compacto, só a mais próxima pendente)
-  const comData = (c.envolvidos || []).filter((e) => e.entrega && usuarios[e.perfil]).sort((a, b) => a.entrega.localeCompare(b.entrega))
+  const comData = (c.envolvidos || []).map((e, i) => ({ ...e, n: i })).filter((e) => e.entrega && usuarios[e.perfil])
   const entregas = compacto ? comData.filter((e) => !e.feito).slice(0, 1) : comData
   const estilo = urg ? ESTILO_URGENCIA[urg.nivel] : null
+  const fluxo = estadoFluxo(c)
+  // quem está com o bastão agora (pode ser mais de uma pessoa quando as etapas correm juntas)
+  const naVez = [...new Set(fluxo.vez.map((i) => c.envolvidos[i].perfil))].map((p) => usuarios[p]).filter(Boolean)
+  const comQuem = naVez[0]
 
   return (
     <div
@@ -34,7 +39,7 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
       {...(parado ? {} : listeners)}
       {...(parado ? {} : attributes)}
       data-card={c.id}
-      title={travado && !semArrastar ? 'Só o responsável pelo post pode arrastar' : undefined}
+      title={travado && !semArrastar ? 'Só quem posta (social media) pode arrastar' : undefined}
       onClick={() => !overlay && onOpen(c)}
       onKeyDown={(e) => !overlay && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen(c))}
       tabIndex={overlay ? -1 : 0}
@@ -85,10 +90,13 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
               </span>
             )}
             {comentarios > 0 && <span className="text-slate-400">💬 {comentarios}</span>}
-            {c.envolvidos?.length > 0 && (
-              <span className={c.envolvidos.every((e) => e.feito) ? 'font-medium text-emerald-700' : 'text-slate-500'} title="Tarefas feitas">
-                ✓ {c.envolvidos.filter((e) => e.feito).length}/{c.envolvidos.length}
+            {comQuem && c.status !== 'postado' && (
+              <span className="rounded bg-sky-50 px-1 font-medium text-sky-800" title={`Na vez: ${fluxo.vez.map((i) => `${usuarios[c.envolvidos[i].perfil]?.nome} (${c.envolvidos[i].tarefa || 'etapa ' + (i + 1)})`).join(', ')} · ${fluxo.feitas}/${fluxo.total} entregues`}>
+                ▶ {naVez.map((u) => u.nome.split(' ')[0]).join(' + ')} · {fluxo.feitas}/{fluxo.total}
               </span>
+            )}
+            {fluxo.pronto && !['agendado', 'postado'].includes(c.status) && (
+              <span className="rounded bg-indigo-50 px-1 font-medium text-indigo-800" title="Tudo entregue: quem posta aprova e agenda">🔍 Aprovar</span>
             )}
             {(() => {
               const n = (c.envolvidos || []).filter((e) => !e.aceito && !e.feito).length
@@ -102,11 +110,11 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
           </div>
           <div className="flex -space-x-1.5">
             {responsavel && <Avatar usuario={responsavel} />}
-            {(c.envolvidos || [])
-              .filter((e) => e.perfil !== responsavel?.id && usuarios[e.perfil])
+            {[...new Set((c.envolvidos || []).map((e) => e.perfil))]
+              .filter((p) => p !== responsavel?.id && usuarios[p])
               .slice(0, 3)
-              .map((e) => (
-                <Avatar key={e.perfil} usuario={usuarios[e.perfil]} />
+              .map((p) => (
+                <Avatar key={p} usuario={usuarios[p]} />
               ))}
           </div>
         </div>
@@ -116,11 +124,15 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
               const u = !e.feito && urgenciaData(e.entrega)
               const cor = u ? ESTILO_URGENCIA[u.nivel].selo : e.feito ? 'text-slate-400 line-through' : 'text-slate-600'
               return (
-                <li key={e.perfil} className="flex items-center gap-1.5 text-xs" title={`${usuarios[e.perfil]?.nome}: ${e.tarefa || 'tarefa'}`}>
+                <li key={e.id || e.n} className="flex items-center gap-1.5 text-xs" title={`${e.n + 1}. ${usuarios[e.perfil]?.nome}: ${e.tarefa || 'tarefa'}`}>
                   <Avatar usuario={usuarios[e.perfil]} />
-                  <span className="min-w-0 flex-1 truncate text-slate-600">{usuarios[e.perfil]?.nome?.split(' ')[0]}</span>
+                  <span className={`min-w-0 flex-1 truncate ${fluxo.vez.includes(e.n) ? 'font-semibold text-sky-800' : 'text-slate-600'}`}>
+                    {fluxo.vez.includes(e.n) ? '▶ ' : ''}
+                    {usuarios[e.perfil]?.nome?.split(' ')[0]}
+                    {e.tarefa ? <span className="font-normal text-slate-500"> · {e.tarefa}</span> : null}
+                  </span>
                   <span className={`shrink-0 rounded-md px-1.5 py-0.5 font-medium ${cor}`}>
-                    {e.feito ? '✓ ' : e.aceito ? '📦 ' : '⏳ '}
+                    {e.feito ? '✓ ' : '📦 '}
                     {e.entrega === hoje ? 'hoje' : dataCurta(e.entrega)}
                     {u?.nivel === 'atrasado' && ' · atrasada'}
                   </span>

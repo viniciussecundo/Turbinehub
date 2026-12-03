@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { dataCurta } from '../lib/constants'
 import { haQuanto } from '../lib/prazo'
+import { indicesNaVez } from '../lib/fluxo'
 import { Avatar } from './ui'
 
 export function Requisicoes({ itens, eu, mapas, onAceitar, onVer }) {
@@ -34,7 +35,10 @@ export function Requisicoes({ itens, eu, mapas, onAceitar, onVer }) {
       {aberto && (
         <ul className="scroll-x flex gap-2 overflow-x-auto px-3 pb-3">
           {itens.map((c) => {
-            const minha = c.envolvidos.find((e) => e.perfil === eu)
+            const i = c.envolvidos.findIndex((e) => e.perfil === eu && !e.feito)
+            const minha = c.envolvidos[i]
+            const vez = indicesNaVez(c).includes(i)
+            const antes = mapas.usuarios[c.envolvidos[i - 1]?.perfil]
             const quem = mapas.usuarios[c.responsavel]
             const cliente = mapas.clientes[c.cliente]
             return (
@@ -44,11 +48,14 @@ export function Requisicoes({ itens, eu, mapas, onAceitar, onVer }) {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{c.titulo}</p>
                     <p className="truncate text-xs text-slate-500">
-                      {cliente?.empresa || 'Sem cliente'} · pedido por {quem?.nome?.split(' ')[0] || 'alguém'} {haQuanto(c.updated)}
+                      {cliente?.empresa || 'Sem cliente'} · {quem ? `posta: ${quem.nome.split(' ')[0]}` : 'sem quem posta'} · {haQuanto(c.updated)}
                     </p>
                   </div>
                 </div>
-                {minha?.tarefa && <p className="line-clamp-2 rounded-md bg-slate-50 px-2 py-1 text-xs text-slate-700">🎯 {minha.tarefa}</p>}
+                {minha?.tarefa && <p className="line-clamp-2 rounded-md bg-slate-50 px-2 py-1 text-xs text-slate-700">🎯 Etapa {i + 1}: {minha.tarefa}</p>}
+                <p className={`text-xs font-medium ${vez ? 'text-sky-800' : 'text-slate-600'}`}>
+                  {vez ? '▶ Já é a sua vez' : `⏳ Na fila: começa quando ${antes?.nome?.split(' ')[0] || 'a etapa anterior'} entregar`}
+                </p>
                 <p className="text-xs text-slate-500">
                   {minha?.entrega ? <>📦 Entregar até <b className="text-slate-700">{dataCurta(minha.entrega)}</b></> : 'Sem data de entrega'}
                   {c.data_publicacao && <> · publica {dataCurta(c.data_publicacao)}</>}

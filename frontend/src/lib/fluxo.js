@@ -1,0 +1,87 @@
+// Fluxo de produção de um conteúdo: etapas em ordem, cada uma com uma pessoa.
+// Quem termina "entrega" e o bastão passa para a próxima etapa. Depois da última,
+// o responsável pelo post revisa e agenda. Fonte única dessas regras no front.
+import { diasUteisAntes } from './prazo'
+import { hojeISO } from './constants'
+
+// Etapas sugeridas por formato (o texto vira a "tarefa" de cada etapa)
+export const MODELOS_FLUXO = {
+  Reels: ['Roteiro', 'Captação (gravação)', 'Edição do vídeo', 'Legenda e capa'],
+  Story: ['Roteiro / texto', 'Arte ou vídeo'],
+  Feed: ['Copy (texto da arte)', 'Arte'],
+  Carrossel: ['Copy dos slides', 'Arte dos slides'],
+  Encarte: ['Lista de ofertas e preços', 'Arte do encarte', 'Conferência de preços'],
+  Outro: ['Criação'],
+}
+
+const etapas = (c) => c?.envolvidos || []
+
+// Grupos de etapas: uma etapa marcada "ao mesmo tempo que a anterior" (paralelo) entra no grupo da anterior.
+// Ex.: [Roteiro] → [Arte, Vídeo] → [Legenda]: Arte e Vídeo correm juntas.
+export function grupos(lista) {
+  const g = []
+  lista.forEach((e, i) => (i > 0 && e.paralelo ? g[g.length - 1].push(i) : g.push([i])))
+  return g
+}
+
+// índices das etapas "na vez": as pendentes do primeiro grupo que ainda tem pendência
+export function indicesNaVez(c) {
+  const lista = etapas(c)
+  for (const g of grupos(lista)) {
+    const p = g.filter((i) => !lista[i].feito)
+    if (p.length) return p
+  }
+  return []
+}
+
+// índice da primeira etapa na vez; -1 se não há etapas ou todas foram entregues
+export const indiceAtual = (c) => indicesNaVez(c)[0] ?? -1
+
+// Resumo do fluxo para cards, agenda e ficha
+export function estadoFluxo(c) {
+  const lista = etapas(c)
+  const vez = indicesNaVez(c)
+  return {
+    total: lista.length,
+    feitas: lista.filter((e) => e.feito).length,
+    vez,
+    indice: vez[0] ?? -1,
+    atual: vez.length ? lista[vez[0]] : null,
+    // todas as etapas entregues: falta quem posta aprovar e agendar
+    pronto: lista.length > 0 && vez.length === 0,
+  }
+}
+
+// situação da etapa i: entregue | vez | fila
+export const situacaoEtapa = (c, i) => {
+  const e = etapas(c)[i]
+  if (!e) return null
+  if (e.feito) return 'entregue'
+  return indicesNaVez(c).includes(i) ? 'vez' : 'fila'
+}
+
+// é a minha vez em alguma etapa?
+export const minhaVez = (c, eu) => indicesNaVez(c).some((i) => etapas(c)[i].perfil === eu)
+
+// quem posta precisa aprovar e agendar (tudo entregue e ainda não foi agendado/postado)
+export const precisaRevisar = (c) => estadoFluxo(c).pronto && !['agendado', 'postado'].includes(c?.status)
+
+// data sugerida para a revisão: 1 dia útil antes da publicação
+export const prazoRevisao = (c) => (c?.data_publicacao ? diasUteisAntes(c.data_publicacao, 1) : '')
+
+// Distribui as datas de trás para frente (etapas que correm juntas têm a mesma data): a última etapa entrega 2 dias úteis antes da publicação,
+// cada etapa anterior 1 dia útil antes da seguinte (nunca no fim de semana)
+export function distribuirPrazos(lista, publicacao) {
+  if (!publicacao) return lista
+  const out = lista.map((e) => ({ ...e }))
+  let data = diasUteisAntes(publicacao, 2)
+  const gs = grupos(out)
+  for (let k = gs.length - 1; k >= 0; k--) {
+    for (const i of gs[k]) if (!out[i].feito) out[i].entrega = data
+    data = diasUteisAntes(data, 1)
+  }
+  return out
+}
+
+// prazos que já ficaram para trás (para avisar ao distribuir)
+export const prazoNoPassado = (lista) => lista.some((e) => !e.feito && e.entrega && e.entrega < hojeISO())

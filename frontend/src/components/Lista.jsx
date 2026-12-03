@@ -1,5 +1,6 @@
 import { STATUS, dataCurta } from '../lib/constants'
 import { Avatar } from './ui'
+import { estadoFluxo } from '../lib/fluxo'
 import { ESTILO_URGENCIA, urgencia } from '../lib/prazo'
 
 export function Lista({ conteudos, mapas, onOpen }) {
@@ -15,7 +16,8 @@ export function Lista({ conteudos, mapas, onOpen }) {
               <th className="px-4 py-2.5">Conteúdo</th>
               <th className="px-4 py-2.5">Formato</th>
               <th className="px-4 py-2.5">Etapa</th>
-              <th className="px-4 py-2.5">Responsável</th>
+              <th className="px-4 py-2.5">Com quem</th>
+              <th className="px-4 py-2.5">Quem posta</th>
             </tr>
           </thead>
           <tbody>
@@ -46,6 +48,15 @@ export function Lista({ conteudos, mapas, onOpen }) {
                       <span className={`h-2 w-2 rounded-full ${st?.cor}`} /> {st?.nome}
                     </span>
                   </td>
+                  <td className="px-4 py-2.5 text-slate-700">
+                    {(() => {
+                      const f = estadoFluxo(c)
+                      if (c.status === 'postado' || !f.total) return '—'
+                      if (f.pronto) return c.status === 'agendado' ? '✅ Agendado' : '🔍 Aprovar'
+                      const nomes = [...new Set(f.vez.map((i) => mapas.usuarios[c.envolvidos[i].perfil]?.nome?.split(' ')[0]).filter(Boolean))]
+                      return `▶ ${nomes.join(' + ') || '—'} (${f.feitas}/${f.total})`
+                    })()}
+                  </td>
                   <td className="px-4 py-2.5">
                     <span className="flex items-center gap-2"><Avatar usuario={mapas.usuarios[c.responsavel]} /> {mapas.usuarios[c.responsavel]?.nome}</span>
                   </td>
@@ -53,7 +64,7 @@ export function Lista({ conteudos, mapas, onOpen }) {
               )
             })}
             {ordenados.length === 0 && (
-              <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-400">Nenhum conteúdo com esses filtros.</td></tr>
+              <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-400">Nenhum conteúdo com esses filtros.</td></tr>
             )}
           </tbody>
         </table>

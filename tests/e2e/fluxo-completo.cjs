@@ -57,6 +57,7 @@ function png() {
   await a.getByRole('button', { name: '+ Novo' }).click()
   await a.getByPlaceholder('Ex.: Ofertas de fim de semana').fill('Encarte da semana')
   await a.locator('form select').first().selectOption({ label: 'Mercado Teste' })
+  await a.locator('label:has-text("Quem posta") select').selectOption({ label: 'Bia' })
   await a.locator('input[type=file]').nth(2).setInputFiles({ name: 'arte.png', mimeType: 'image/png', buffer: png() })
   await a.getByRole('button', { name: /Salvar|Criar/ }).last().click()
   await a.getByText('Encarte da semana').first().waitFor()
