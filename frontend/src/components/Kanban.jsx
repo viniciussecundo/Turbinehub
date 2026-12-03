@@ -20,10 +20,10 @@ function Coluna({ status, children, total, onNovo }) {
       </header>
       <div
         ref={setNodeRef}
-        className={`scroll-fina flex min-h-32 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain rounded-2xl p-2 transition ${isOver ? 'bg-turbo-50 ring-2 ring-turbo-400' : 'bg-slate-200/60'}`}
+        className={`scroll-fina flex min-h-32 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain rounded-2xl p-2 transition ${isOver ? 'bg-sky-50 ring-2 ring-sky-400' : 'bg-slate-200/60'}`}
       >
         {children}
-        {total === 0 && <p className="py-6 text-center text-xs text-slate-400">Arraste um card para cá</p>}
+        {total === 0 && <p className="py-6 text-center text-xs text-slate-500">Arraste um card para cá</p>}
       </div>
     </section>
   )
@@ -66,7 +66,7 @@ function KanbanCelular({ conteudos, props, onMover, eu, brilho }) {
             {proxima && c.responsavel === eu && (
               <button
                 onClick={() => onMover(c, proxima.id)}
-                className="mt-1 flex w-full items-center justify-end gap-1 px-1 py-1.5 text-sm font-medium text-slate-500 active:text-turbo-600"
+                className="mt-1 flex w-full items-center justify-end gap-1 px-1 py-1.5 text-sm font-medium text-slate-500 active:text-slate-900"
               >
                 Mover para {proxima.nome} <span aria-hidden>›</span>
               </button>

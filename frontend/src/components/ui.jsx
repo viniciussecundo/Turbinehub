@@ -42,7 +42,7 @@ export function Modal({ aberto, onClose, titulo, children, largura = 'max-w-2xl'
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-          <h2 className="text-base font-semibold">{titulo}</h2>
+          <h2 className="text-lg font-bold tracking-tight">{titulo}</h2>
           <button onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100" aria-label="Fechar">
             ✕
           </button>
@@ -56,7 +56,7 @@ export function Modal({ aberto, onClose, titulo, children, largura = 'max-w-2xl'
 }
 
 export const inputCls =
-  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-turbo-500 focus:ring-2 focus:ring-turbo-100'
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-turbo-600 focus:ring-2 focus:ring-turbo-100'
 
 export function Campo({ label, children, className = '' }) {
   return (

@@ -32,7 +32,7 @@ const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.
   await lara.getByText('Suas entregas').waitFor({ timeout: 8000 })
   console.log('lembrete ao entrar:', (await lara.getByText(/Você tem/).first().innerText()))
   await lara.screenshot({ path: D + '/urgencia.png' })
-  await lara.getByRole('button', { name: /Toque para ver as suas demandas/ }).click()
+  await lara.getByRole('button', { name: /para ver as suas demandas/ }).click()
   // Bia marca a Lara numa demanda nova
   await bia.getByRole('button', { name: '+ Novo' }).click()
   await bia.getByPlaceholder('Ex.: Ofertas de fim de semana').fill('Vídeo promo de Natal')

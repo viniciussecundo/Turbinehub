@@ -61,8 +61,9 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
         ))}
       <div className={compacto ? 'space-y-1 px-3 py-2 pl-4' : 'space-y-2 p-3 pl-4'}>
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-[11px] font-semibold uppercase tracking-wide" style={{ color: cliente?.cor }}>
-            {cliente?.empresa ?? 'Sem cliente'}
+          <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: cliente?.cor || '#94a3b8' }} />
+            <span className="truncate">{cliente?.empresa ?? 'Sem cliente'}</span>
           </span>
           <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">{c.formato}</span>
         </div>
@@ -85,7 +86,7 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
             )}
             {comentarios > 0 && <span className="text-slate-400">💬 {comentarios}</span>}
             {c.envolvidos?.length > 0 && (
-              <span className={c.envolvidos.every((e) => e.feito) ? 'font-medium text-emerald-600' : 'text-slate-500'} title="Tarefas feitas">
+              <span className={c.envolvidos.every((e) => e.feito) ? 'font-medium text-emerald-700' : 'text-slate-500'} title="Tarefas feitas">
                 ✓ {c.envolvidos.filter((e) => e.feito).length}/{c.envolvidos.length}
               </span>
             )}

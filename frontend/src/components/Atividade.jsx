@@ -48,9 +48,9 @@ function Linha({ a, nome, onOpenId, compacta, eu, destaque }) {
       onClick={() => a.conteudo && onOpenId(a.conteudo)}
       data-atividade={a.ids.join(' ')}
       title={a.conteudo ? 'Mostrar o post no quadro' : undefined}
-      className={`w-full rounded-lg text-left text-sm leading-snug text-slate-600 transition ${mim ? 'border-l-4 border-turbo-500 bg-turbo-50 hover:bg-turbo-100' : 'hover:bg-slate-100'} ${compacta ? 'px-2 py-1' : 'p-1'} ${marcado ? '!bg-turbo-100 ring-2 ring-turbo-500' : ''}`}
+      className={`w-full rounded-lg text-left text-sm leading-snug text-slate-600 transition ${mim ? 'border-l-4 border-indigo-500 bg-indigo-50 hover:bg-indigo-100' : 'hover:bg-slate-100'} ${compacta ? 'px-2 py-1' : 'p-1'} ${marcado ? '!bg-indigo-100 ring-2 ring-indigo-500' : ''}`}
     >
-      {mim && <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wide text-turbo-600">📣 Para você</span>}
+      {mim && <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wide text-indigo-700">📣 Para você</span>}
       {nome && <b className="text-slate-900">{nome} </b>}
       {a.acao} <span className="font-medium text-slate-900">“{a.descricao}”</span>
       {a.vezes > 1 && <span className="ml-1 rounded bg-slate-200 px-1 text-[11px] font-semibold text-slate-600">{a.vezes}x</span>}
@@ -118,7 +118,7 @@ export function Atividade({ itens, mapas, onOpenId, eu, destaque }) {
                 <span className="text-sm text-slate-600">
                   <b className="text-slate-900">{nome}</b> · {total} atualizações {rotuloDia(g.dia)}
                   {g.itens.some((a) => (a.para || []).includes(eu)) && (
-                    <span className="ml-1 rounded-full bg-turbo-500 px-1.5 text-[10px] font-bold text-white">📣 você</span>
+                    <span className="ml-1 rounded-full bg-indigo-600 px-1.5 text-[10px] font-bold text-white">📣 você</span>
                   )}
                 </span>
                 <span className={`text-xs text-slate-400 transition ${aberto ? 'rotate-180' : ''}`}>▾</span>
@@ -133,7 +133,7 @@ export function Atividade({ itens, mapas, onOpenId, eu, destaque }) {
               ) : (
                 <button
                   onClick={() => setAbertos((x) => ({ ...x, [g.chave]: true }))}
-                  className="w-full border-t border-slate-100 px-2 py-1.5 text-left text-xs font-medium text-turbo-600 hover:bg-slate-50"
+                  className="w-full border-t border-slate-100 px-2 py-1.5 text-left text-xs font-medium text-sky-700 hover:bg-slate-50"
                 >
                   Ver mais {resto.length} {resto.length === 1 ? 'atualização' : 'atualizações'}
                 </button>

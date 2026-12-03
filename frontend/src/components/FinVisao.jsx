@@ -13,10 +13,10 @@ const dia = (iso) => iso.slice(8, 10)
 
 export function Kpi({ titulo, valor, cor = '', detalhe }) {
   return (
-    <div className="w-[42vw] shrink-0 snap-start rounded-xl border border-slate-200 bg-white p-3 shadow-sm md:w-auto md:p-4">
-      <p className="text-xs font-medium text-slate-500">{titulo}</p>
-      <p className={`mt-1 text-lg font-bold tabular-nums md:text-xl ${cor}`}>{valor}</p>
-      {detalhe && <p className="mt-0.5 text-xs text-slate-400">{detalhe}</p>}
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm last:col-span-2 md:p-4 md:last:col-span-1">
+      <p className="truncate text-xs font-medium text-slate-500">{titulo}</p>
+      <p className={`mt-1 truncate text-base font-bold tabular-nums sm:text-lg md:text-xl ${cor}`}>{valor}</p>
+      {detalhe && <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{detalhe}</p>}
     </div>
   )
 }
@@ -33,7 +33,7 @@ function Bloco({ titulo, acao, children, className = '' }) {
   )
 }
 
-function Barra({ pct, cor = 'bg-turbo-500' }) {
+function Barra({ pct, cor = 'bg-sky-500' }) {
   return (
     <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
       <div className={`h-full rounded-full ${cor}`} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
@@ -49,13 +49,13 @@ export function VisaoGeral({ r, mes, mapas, onAbrirContrato, onIrPara, onConfig 
   return (
     <div className="grid items-start gap-3 lg:grid-cols-3">
       {semContratos && (
-        <div className="rounded-xl border border-turbo-100 bg-turbo-50 p-4 text-sm lg:col-span-3">
-          <p className="font-semibold text-turbo-700">Comece cadastrando os contratos</p>
+        <div className="rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm lg:col-span-3">
+          <p className="font-semibold text-sky-800">Comece cadastrando os contratos</p>
           <p className="mt-1 text-slate-600">
             Em <b>Contratos</b>, cadastre o contrato de cada cliente (valor, dia do pagamento e data de renovação) e as despesas fixas. Daí em
             diante o painel se monta sozinho e o botão <b>⚡ Gerar mês</b> cria as cobranças de cada mês.
           </p>
-          <button onClick={() => onIrPara('contratos')} className="mt-3 rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white hover:bg-turbo-600">
+          <button onClick={() => onIrPara('contratos')} className="mt-3 rounded-lg bg-turbo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-turbo-700">
             Ir para Contratos
           </button>
         </div>
@@ -102,7 +102,7 @@ export function VisaoGeral({ r, mes, mapas, onAbrirContrato, onIrPara, onConfig 
       {/* Resultado do mês */}
       <Bloco titulo="Resultado do mês">
         <dl className="space-y-2 text-sm">
-          <Linha nome="Recebido" valor={r.recebido} cor="text-emerald-600" />
+          <Linha nome="Recebido" valor={r.recebido} cor="text-emerald-700" />
           <Linha nome="− Despesas da operação" valor={r.despesas} />
           <Linha nome="= Sobra" valor={r.sobra} forte />
           <Linha nome="− Retiradas dos sócios" valor={r.retiradas} />
@@ -112,7 +112,7 @@ export function VisaoGeral({ r, mes, mapas, onAbrirContrato, onIrPara, onConfig 
       </Bloco>
 
       {/* Caixa e reserva */}
-      <Bloco titulo="Caixa e reserva" acao={<button onClick={onConfig} className="text-xs text-turbo-600 underline">ajustar</button>}>
+      <Bloco titulo="Caixa e reserva" acao={<button onClick={onConfig} className="text-xs text-sky-700 underline">ajustar</button>}>
         <p className="text-xs text-slate-500">Caixa da empresa hoje</p>
         <p className={`text-xl font-bold tabular-nums ${r.caixa < 0 ? 'text-red-600' : ''}`}>{brl(r.caixa)}</p>
         {r.metaReserva > 0 ? (
@@ -121,7 +121,7 @@ export function VisaoGeral({ r, mes, mapas, onAbrirContrato, onIrPara, onConfig 
               <span>Reserva de {r.mesesReserva} {r.mesesReserva === 1 ? 'mês' : 'meses'} de custos</span>
               <span className="tabular-nums">{brl(r.metaReserva)}</span>
             </div>
-            <Barra pct={(r.caixa / r.metaReserva) * 100} cor={r.caixa >= r.metaReserva ? 'bg-emerald-500' : 'bg-turbo-500'} />
+            <Barra pct={(r.caixa / r.metaReserva) * 100} cor={r.caixa >= r.metaReserva ? 'bg-emerald-500' : 'bg-sky-500'} />
             <p className="text-xs text-slate-500">
               {r.caixa >= r.metaReserva ? '✅ Reserva completa' : `Faltam ${brl(r.metaReserva - r.caixa)}`}
             </p>
@@ -132,7 +132,7 @@ export function VisaoGeral({ r, mes, mapas, onAbrirContrato, onIrPara, onConfig 
       </Bloco>
 
       {/* Faturamento recorrente e meta */}
-      <Bloco titulo="Faturamento recorrente" acao={<button onClick={onConfig} className="text-xs text-turbo-600 underline">meta</button>}>
+      <Bloco titulo="Faturamento recorrente" acao={<button onClick={onConfig} className="text-xs text-sky-700 underline">meta</button>}>
         <p className="text-xl font-bold tabular-nums">{brl(r.recorrente)}<span className="text-sm font-normal text-slate-500"> /mês</span></p>
         <p className="text-xs text-slate-500">
           {r.ativos.length} contrato(s) ativo(s) · {brl(r.anual)} por ano
@@ -143,7 +143,7 @@ export function VisaoGeral({ r, mes, mapas, onAbrirContrato, onIrPara, onConfig 
               <span>Meta: {brl(r.metaMensal)}</span>
               <span>{Math.round((r.recorrente / r.metaMensal) * 100)}%</span>
             </div>
-            <Barra pct={(r.recorrente / r.metaMensal) * 100} cor={r.recorrente >= r.metaMensal ? 'bg-emerald-500' : 'bg-turbo-500'} />
+            <Barra pct={(r.recorrente / r.metaMensal) * 100} cor={r.recorrente >= r.metaMensal ? 'bg-emerald-500' : 'bg-sky-500'} />
             <p className="text-xs text-slate-500">{r.recorrente >= r.metaMensal ? '🎯 Meta batida!' : `Faltam ${brl(r.metaMensal - r.recorrente)} por mês`}</p>
           </div>
         )}

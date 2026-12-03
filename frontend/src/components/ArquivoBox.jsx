@@ -63,7 +63,7 @@ export function ArquivoBox({ titulo, dica, icone, aceita, arquivo, atualUrl, rem
             </span>
             <div className="flex shrink-0 gap-3">
               {!arquivo && atualUrl && (
-                <a href={atualUrl} target="_blank" rel="noreferrer" className="font-medium text-turbo-600 hover:underline">
+                <a href={atualUrl} target="_blank" rel="noreferrer" className="font-medium text-sky-700 hover:underline">
                   Baixar
                 </a>
               )}
@@ -91,7 +91,7 @@ export function ArquivoBox({ titulo, dica, icone, aceita, arquivo, atualUrl, rem
             escolher(e.dataTransfer.files?.[0])
           }}
           className={`flex aspect-video cursor-pointer flex-col sm:aspect-square items-center justify-center gap-1 rounded-lg border-2 border-dashed p-3 text-center transition ${
-            arrastando ? 'border-turbo-500 bg-turbo-50' : 'border-slate-300 bg-slate-50 hover:border-turbo-400 hover:bg-turbo-50/50'
+            arrastando ? 'border-sky-600 bg-sky-50' : 'border-slate-300 bg-slate-50 hover:border-slate-400 hover:bg-slate-100'
           }`}
         >
           <span className="text-3xl">⬆️</span>
