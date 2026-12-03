@@ -1,0 +1,31 @@
+const { chromium } = require('playwright')
+const D = process.env.SAIDA || require('os').tmpdir()
+;(async () => {
+  const b = await chromium.launch(); const errs = []
+  const abrir = async (nome, cod) => {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }); const d = await ctx.newPage()
+    d.on('pageerror', (e) => errs.push(e.message))
+    await d.request.post('http://127.0.0.1:8788/api/auth/dev', { data: { email: 'agencia@teste.local' } })
+    await d.goto('http://127.0.0.1:8788/')
+    await d.getByRole('button', { name: new RegExp(nome) }).first().click()
+    await d.getByLabel('Código').fill(cod)
+    await d.getByRole('button', { name: 'Entrar', exact: true }).click()
+    await d.getByRole('button', { name: 'Equipe' }).first().waitFor()
+    return d
+  }
+  const bia = await abrir('Bia', '987654')
+  const lara = await abrir('Lara', '2468')
+  await lara.getByRole('button', { name: '+ Novo' }).click()
+  await lara.getByPlaceholder('Ex.: Ofertas de fim de semana').fill('Promo de Natal')
+  await lara.locator('form select').first().selectOption({ label: 'Mercado Teste' })
+  await lara.getByRole('button', { name: 'Salvar' }).click()
+  const t0 = Date.now()
+  await bia.getByText('Toque para abrir').first().waitFor({ timeout: 25000 })
+  console.log(`Bia recebeu o aviso em ${Math.round((Date.now() - t0) / 1000)} s, sem recarregar`)
+  await bia.screenshot({ path: D + '/popup.png' })
+  console.log('Lara NÃO recebe aviso do que ela mesma fez:', (await lara.getByText('Toque para abrir').count()) === 0)
+  await bia.getByText('Toque para abrir').first().click()
+  await bia.getByText('Editar conteúdo').waitFor()
+  console.log('tocar no aviso abre o post:', await bia.locator('input[value="Promo de Natal"]').count() === 1)
+  console.log('erros:', errs); await b.close()
+})().catch((e) => { console.error('FALHOU', e.message); process.exit(1) })

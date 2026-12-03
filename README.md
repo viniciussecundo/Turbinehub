@@ -4,6 +4,8 @@ App interno de organização da Turbine Tech. Roda **100% grátis no Cloudflare*
 
 **Colocar no ar:** [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md), um passo a passo só pelo navegador.
 
+**Regras do projeto, arquitetura, convenções, testes e histórico de decisões:** [CLAUDE.md](CLAUDE.md) — leia antes de mexer.
+
 ## Módulos
 - **Conteúdos**: Kanban (Ideia → Criação → Revisão interna → Agendado → Postado), Calendário, Lista, artes, comentários e o feed "quem fez o quê".
 - **Clientes**: ficha completa (contato, WhatsApp, Instagram, serviços, responsável, observações) e atalho para a **pasta de mídias no Google Drive** de cada cliente.
@@ -36,6 +38,7 @@ npm run build               # monta o site em frontend/dist
 npm run dev                 # site + API em http://127.0.0.1:8788 (D1/R2 simulados em .wrangler/)
 npm run deploy              # publica (o Cloudflare já faz isso sozinho a cada push na main)
 npm test                    # teste de integração (rode com o banco vazio: apague .wrangler/state antes)
+sh tests/rodar-tudo.sh      # TUDO: integração + testes de navegador (Playwright), com banco zerado a cada etapa
 ```
 
 - Para mexer nas telas com recarregamento automático, deixe `npm run dev` rodando e, em outro terminal, rode `cd frontend && npm run dev`. O Vite (porta 5173) manda `/api` para o wrangler.
@@ -51,6 +54,7 @@ server/lib.js               sessões, hash de códigos, validação, arquivos no
 server/migracoes.js         estrutura do banco D1 (roda sozinha no primeiro acesso)
 frontend/src/               app React (components/, lib/cfStore.js = cliente da API, lib/demoStore.js = modo demo)
 tests/integracao.mjs        teste de integração (roda no GitHub Actions)
+tests/e2e/                  testes de navegador (Playwright) — fluxo completo, agenda, avisos, celular, marcações
 docs/CLOUDFLARE.md          como publicar
 ```
 
