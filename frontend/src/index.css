@@ -1,21 +1,33 @@
 @import "tailwindcss";
 
-/* Cores da marca — troque aqui para ajustar o visual do app inteiro */
+/* Cores da marca — troque aqui para ajustar o visual do app inteiro.
+   KIT DE CORES (cada cor tem UM papel — ver CLAUDE.md seção 6):
+   laranja turbo = marca + ação principal (botão "Novo", "Salvar") · azul-marinho ink = seleção/filtro ativo
+   azul sky = links, informação, gráficos · índigo = "Para você"/requisições · verde = ok/pago
+   âmbar = atenção (hoje/amanhã/aguardando) · vermelho = atrasado/erro.
+   turbo-600 com texto branco tem contraste 4,7:1 (WCAG AA); o turbo-500 (2,9:1) é só para logo e enfeites. */
 @theme {
   --color-turbo-50: #fff4ed;
   --color-turbo-100: #ffe6d4;
   --color-turbo-400: #ff8a3d;
   --color-turbo-500: #ff6b1a;
-  --color-turbo-600: #e85a0c;
-  --color-turbo-700: #c2410c;
+  --color-turbo-600: #c94a0c;
+  --color-turbo-700: #a63b08;
   --color-ink-950: #0b1020;
   --color-ink-900: #121a33;
   --color-ink-800: #1c2647;
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Plus Jakarta Sans Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  /* cinzas de texto mais escuros que o padrão: passam no contraste mínimo (4,5:1) sobre branco e sobre o fundo cinza */
+  --color-slate-400: #5f6f86;
+  --color-slate-500: #4d5b70;
 }
 
 html, body, #root { height: 100%; }
-body { @apply bg-slate-100 text-slate-900 antialiased; }
+body { @apply bg-slate-100 text-slate-900 antialiased; font-feature-settings: "cv11", "ss01"; }
+/* Títulos com a fonte de destaque (Plus Jakarta Sans); números alinhados em tabelas e valores */
+h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.01em; }
+.tabular-nums, [class*="tabular-nums"] { font-variant-numeric: tabular-nums; }
 .scroll-x { scrollbar-width: thin; }
 
 /* Celular */
@@ -37,7 +49,7 @@ button:not(:disabled), [role='button'], a[href], select, summary, label:has(> in
 button:disabled, input:disabled, select:disabled { cursor: not-allowed; }
 button, a, input, select, textarea, label { transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, opacity .15s, transform .1s; }
 button:not(:disabled):active { transform: translateY(1px); }
-:focus-visible { outline: 2px solid var(--color-turbo-500); outline-offset: 2px; border-radius: 6px; }
+:focus-visible { outline: 2px solid var(--color-turbo-600); outline-offset: 2px; border-radius: 6px; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
@@ -53,7 +65,7 @@ html.escuro {
   --color-slate-100: #0b1120;
   --color-slate-200: #1f2a40;
   --color-slate-300: #334155;
-  --color-slate-400: #74839b;
+  --color-slate-400: #8291a8;
   --color-slate-500: #94a3b8;
   --color-slate-600: #b6c2d3;
   --color-slate-700: #d4dbe6;
@@ -88,6 +100,20 @@ html.escuro .bg-emerald-50 { background-color: rgb(16 185 129 / .12); }
 html.escuro .bg-orange-50 { background-color: rgb(249 115 22 / .12); }
 html.escuro .bg-sky-50 { background-color: rgb(14 165 233 / .12); }
 html.escuro .bg-violet-50 { background-color: rgb(139 92 246 / .12); }
+html.escuro .bg-sky-100 { background-color: rgb(14 165 233 / .2); }
+html.escuro .text-sky-800 { color: #bae6fd; }
+html.escuro .border-sky-100 { border-color: rgb(14 165 233 / .25); }
+html.escuro .bg-indigo-50 { background-color: rgb(99 102 241 / .14); }
+html.escuro .bg-indigo-100, html.escuro .\!bg-indigo-100 { background-color: rgb(99 102 241 / .26) !important; }
+html.escuro .border-indigo-200 { border-color: rgb(99 102 241 / .35); }
+html.escuro .text-indigo-700, html.escuro .text-indigo-800 { color: #c7d2fe; }
+/* pop-ups e painéis por cima de outras coisas: fundo sólido no escuro (o translúcido deixava ler o que está atrás) */
+html.escuro .aviso-solido { background-color: #1d2240; }
+
+/* Acessibilidade: quem pediu "menos movimento" no celular/computador não vê animações */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
 
 /* Áreas que já são escuras por design (topo, login, perfis): mantêm as cores originais no modo noturno */
 html.escuro .tema-fixo {
@@ -104,6 +130,8 @@ html.escuro .tema-fixo {
   --color-slate-950: #020617;
 }
 html.escuro .tema-fixo .bg-white { background-color: #fff; }
+/* Áreas de fundo escuro por design: textos cinza mais claros para ter contraste (claro e escuro) */
+.tema-fixo, html.escuro .tema-fixo { --color-slate-400: #a3b1c6; --color-slate-500: #94a3b8; }
 html.escuro .tema-fixo .bg-ink-900 { background-color: var(--color-ink-900); }
 html.escuro .tema-fixo .text-ink-900 { color: var(--color-ink-900); }
 html.escuro .tema-fixo .border-ink-900 { border-color: var(--color-ink-900); }

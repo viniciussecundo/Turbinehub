@@ -46,7 +46,7 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="px-4 pb-3 pt-3 sm:px-6 md:pt-4">
-        <h2 className="hidden text-xl font-bold md:block">Equipe e tags</h2>
+        <h2 className="hidden font-display text-2xl font-extrabold tracking-tight text-slate-900 md:block">Equipe e tags</h2>
         <p className="text-sm text-slate-500">
           As tags liberam áreas do app. <b>CEOs</b> ({ceos.length}/{MAX_CEOS} vagas) veem tudo e distribuem as tags.
           {!souCEO && ' Só CEOs podem editar.'}
@@ -68,7 +68,7 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Tags</h3>
             {souCEO && (
-              <button onClick={() => setModalTag({})} className="rounded-lg bg-turbo-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-turbo-600">
+              <button onClick={() => setModalTag({})} className="rounded-lg bg-turbo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-turbo-700">
                 + Nova tag
               </button>
             )}
@@ -92,7 +92,7 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
             <button
               disabled={!souCEO}
               onClick={() => setModalTag(base)}
-              className="block w-full rounded-xl border border-slate-200 bg-white p-3 text-left enabled:hover:border-turbo-400"
+              className="block w-full rounded-xl border border-slate-200 bg-white p-3 text-left enabled:hover:border-slate-400"
             >
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-slate-700">@todos</span>
@@ -107,7 +107,7 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
               key={t.id}
               disabled={!souCEO}
               onClick={() => setModalTag(t)}
-              className="block w-full rounded-xl border border-slate-200 bg-white p-3 text-left enabled:hover:border-turbo-400"
+              className="block w-full rounded-xl border border-slate-200 bg-white p-3 text-left enabled:hover:border-slate-400"
             >
               <div className="flex items-center justify-between">
                 <TagChip nome={t.nome} cor={t.cor} />
@@ -131,7 +131,7 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
               >
                 <Avatar usuario={u} size="md" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold" style={{ color: u.ceo ? '#b45309' : undefined }}>
+                  <p className={`text-sm font-semibold ${u.ceo ? 'text-amber-700' : ''}`}>
                     {u.nome} {u.id === sessao.id && <span className="font-normal text-slate-400">(você)</span>}
                   </p>
                   <div className="mt-1 flex flex-wrap gap-1">
@@ -246,10 +246,10 @@ function TagModal({ tag, onClose, onSalvo, tratar }) {
             {Object.entries(AREAS).map(([id, a]) => {
               const on = f.permissoes.includes(id)
               return (
-                <label key={id} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-2.5 ${on ? 'border-turbo-500 bg-turbo-50' : 'border-slate-200'}`}>
+                <label key={id} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-2.5 ${on ? 'border-sky-600 bg-sky-50' : 'border-slate-200'}`}>
                   <input
                     type="checkbox"
-                    className="mt-0.5 accent-turbo-500"
+                    className="mt-0.5 accent-sky-600"
                     checked={on}
                     onChange={() => setF((x) => ({ ...x, permissoes: on ? x.permissoes.filter((p) => p !== id) : [...x.permissoes, id] }))}
                   />
@@ -279,7 +279,7 @@ function TagModal({ tag, onClose, onSalvo, tratar }) {
           )}
           <div className="flex gap-2">
             <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Cancelar</button>
-            <button className="rounded-lg bg-turbo-500 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-600">Salvar</button>
+            <button className="rounded-lg bg-turbo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-700">Salvar</button>
           </div>
         </div>
       </form>
@@ -414,7 +414,7 @@ function MembroModal({ membro, tags, totalCEOs, onClose, onSalvo, tratar, souCEO
         {erro && <p className="text-sm text-red-600">{erro}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Cancelar</button>
-          <button className="rounded-lg bg-turbo-500 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-600" style={f.ceo ? { background: COR_CEO } : undefined}>
+          <button className={`rounded-lg px-5 py-2 text-sm font-semibold ${f.ceo ? 'text-amber-950' : 'bg-turbo-600 text-white hover:bg-turbo-700'}`} style={f.ceo ? { background: COR_CEO } : undefined}>
             Salvar
           </button>
         </div>

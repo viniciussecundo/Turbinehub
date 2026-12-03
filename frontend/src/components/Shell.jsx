@@ -110,7 +110,7 @@ export function Fab({ onClick, rotulo }) {
     <button
       onClick={onClick}
       aria-label={rotulo}
-      className="fixed right-4 z-30 flex h-14 items-center gap-2 rounded-2xl bg-turbo-500 px-5 text-base font-semibold text-white shadow-lg shadow-turbo-500/30 active:scale-95 md:hidden"
+      className="fixed right-4 z-30 flex h-14 items-center gap-2 rounded-2xl bg-turbo-600 px-5 text-base font-semibold text-white shadow-lg shadow-turbo-600/30 active:scale-95 md:hidden"
       style={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom))' }}
     >
       <span className="text-2xl leading-none">+</span>

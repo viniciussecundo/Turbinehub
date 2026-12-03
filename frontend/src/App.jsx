@@ -314,7 +314,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           <button onClick={irInicio} className="rounded-md text-lg font-black tracking-tight" aria-label="Turbine Hub: voltar ao início" title="Início">
             T<span className="text-turbo-500">H</span>
           </button>
-          <h1 className="flex-1 truncate text-lg font-bold">{MODULOS.find((m) => m.id === modulo)?.nome}</h1>
+          <h1 className="flex-1 truncate text-lg font-extrabold tracking-tight">{MODULOS.find((m) => m.id === modulo)?.nome}</h1>
           {botaoTema()}
           {modulo === 'conteudos' && (
             <button onClick={() => setFeedAberto(true)} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-300 active:bg-white/10" aria-label="Atividade da equipe">
@@ -428,12 +428,12 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           <div className="space-y-2.5 px-4 pb-3 pt-3 sm:px-6 md:space-y-3 md:pt-4">
             <div className="flex flex-wrap items-end justify-between gap-2 md:gap-3">
               <div>
-                <h2 className="hidden text-xl font-bold md:block">Conteúdos</h2>
+                <h2 className="hidden font-display text-2xl font-extrabold tracking-tight text-slate-900 md:block">Conteúdos</h2>
                 <p className="text-sm text-slate-500">
-                  <b className="text-turbo-600">{resumo.hoje}</b> para hoje · <b className={resumo.atrasados ? 'text-red-600' : ''}>{resumo.atrasados}</b> atrasados ·{' '}
+                  <b className="text-amber-600">{resumo.hoje}</b> para hoje · <b className={resumo.atrasados ? 'text-red-600' : ''}>{resumo.atrasados}</b> atrasados ·{' '}
                   <b>{resumo.meus}</b> comigo
                   {filtrados.length !== dados.conteudos.length && (
-                    <span className="ml-1 rounded-full bg-turbo-100 px-2 py-0.5 text-xs font-medium text-turbo-700">
+                    <span className="ml-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">
                       Mostrando {filtrados.length} de {dados.conteudos.length}
                     </span>
                   )}
@@ -462,7 +462,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
                     {compacto ? '▤ Compacto' : '▦ Compacto'}
                   </button>
                 )}
-                <button onClick={() => novo()} className="hidden rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600 md:block">
+                <button onClick={() => novo()} className="hidden rounded-lg bg-turbo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-700 md:block">
                   + Novo
                 </button>
               </div>
@@ -473,14 +473,14 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
                 onChange={(e) => setFiltros((f) => ({ ...f, busca: e.target.value }))}
                 placeholder="Buscar post…"
                 type="search"
-                className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-turbo-500"
+                className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-turbo-600"
               />
               <button
                 onClick={() => setFiltrosAbertos((v) => !v)}
                 className={`relative flex items-center gap-1.5 rounded-lg border px-3 text-sm font-medium ${filtrosAbertos ? 'border-ink-900 bg-ink-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`}
               >
                 {ICONES.filtro} Filtros
-                {(filtros.cliente || filtros.responsavel || filtros.meus || filtros.periodo !== 'tudo') && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-turbo-500 ring-2 ring-slate-100" />}
+                {(filtros.cliente || filtros.responsavel || filtros.meus || filtros.periodo !== 'tudo') && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-sky-600 ring-2 ring-slate-100" />}
               </button>
             </div>
             <div className={`${filtrosAbertos ? 'grid' : 'hidden'} grid-cols-2 gap-2 md:flex md:flex-wrap`}>
@@ -488,26 +488,26 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
                 value={filtros.busca}
                 onChange={(e) => setFiltros((f) => ({ ...f, busca: e.target.value }))}
                 placeholder="Buscar…"
-                className="hidden w-48 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-turbo-500 md:block"
+                className="hidden w-48 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-turbo-600 md:block"
               />
-              <select value={filtros.cliente} onChange={(e) => setFiltros((f) => ({ ...f, cliente: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm md:py-1.5">
+              <select aria-label="Filtrar por cliente" value={filtros.cliente} onChange={(e) => setFiltros((f) => ({ ...f, cliente: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm md:py-1.5">
                 <option value="">Todos os clientes</option>
                 {dados.clientes.map((c) => <option key={c.id} value={c.id}>{c.empresa}</option>)}
               </select>
-              <select value={filtros.responsavel} onChange={(e) => setFiltros((f) => ({ ...f, responsavel: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm md:py-1.5">
+              <select aria-label="Filtrar por pessoa" value={filtros.responsavel} onChange={(e) => setFiltros((f) => ({ ...f, responsavel: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm md:py-1.5">
                 <option value="">Toda a equipe</option>
                 {dados.usuarios.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
               </select>
               <button
                 onClick={() => setFiltros((f) => ({ ...f, meus: !f.meus }))}
-                className={`col-span-2 rounded-lg border px-3 py-2 text-sm md:py-1.5 ${filtros.meus ? 'border-turbo-500 bg-turbo-50 font-medium text-turbo-600' : 'border-slate-300 bg-white text-slate-600'}`}
+                className={`col-span-2 rounded-lg border px-3 py-2 text-sm md:py-1.5 ${filtros.meus ? 'border-ink-900 bg-ink-900 font-medium text-white' : 'border-slate-300 bg-white text-slate-600'}`}
               >
                 Só os meus
               </button>
               <select
                 value={filtros.periodo}
                 onChange={(e) => setFiltros((f) => ({ ...f, periodo: e.target.value }))}
-                className={`col-span-2 min-w-0 rounded-lg border px-2 py-2 text-sm md:col-span-1 md:py-1.5 ${filtros.periodo !== 'tudo' ? 'border-turbo-500 bg-turbo-50 font-medium text-turbo-700' : 'border-slate-300 bg-white'}`}
+                className={`col-span-2 min-w-0 rounded-lg border px-2 py-2 text-sm md:col-span-1 md:py-1.5 ${filtros.periodo !== 'tudo' ? 'border-ink-900 bg-ink-900 font-medium text-white' : 'border-slate-300 bg-white'}`}
                 aria-label="Período"
                 title="Período (data de publicação)"
               >
@@ -545,7 +545,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         {feedMinimizado && !feedAberto && (
           <button
             onClick={() => minimizarFeed(false)}
-            className="hidden w-11 shrink-0 flex-col items-center gap-2 border-l border-slate-200 bg-white pt-4 text-slate-500 hover:bg-slate-50 hover:text-turbo-600 xl:flex"
+            className="hidden w-11 shrink-0 flex-col items-center gap-2 border-l border-slate-200 bg-white pt-4 text-slate-500 hover:bg-slate-50 hover:text-slate-900 xl:flex"
             aria-label="Mostrar a atividade da equipe"
             title="Mostrar a atividade da equipe"
           >

@@ -86,7 +86,7 @@ export function urgencia(c) {
 
 export const ESTILO_URGENCIA = {
   atrasado: { selo: 'bg-red-600 text-white', borda: 'ring-2 ring-red-500' },
-  hoje: { selo: 'bg-orange-500 text-white animate-pulse', borda: 'ring-2 ring-orange-400' },
-  amanha: { selo: 'bg-amber-400 text-amber-950', borda: 'ring-1 ring-amber-300' },
-  breve: { selo: 'bg-yellow-100 text-yellow-800', borda: '' },
+  hoje: { selo: 'bg-amber-400 text-amber-950', borda: 'ring-2 ring-amber-400' },
+  amanha: { selo: 'bg-amber-100 text-amber-800', borda: 'ring-1 ring-amber-200' },
+  breve: { selo: 'bg-slate-100 text-slate-700', borda: '' },
 }

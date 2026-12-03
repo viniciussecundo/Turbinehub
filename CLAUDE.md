@@ -133,6 +133,17 @@ Ao criar migração: testar o **upgrade de um banco antigo** (ver seção 7) al�
   (topo, login, perfis, abas da Agenda). Sempre conferir prints em claro **e** escuro.
 - Cores da marca: `turbo-*` (laranja) e `ink-*` (azul-marinho) no `@theme` de `index.css`. Só existem os tons definidos
   ali (50, 100, 400, 500, 600, 700) — usar outro tom não gera cor.
+- **Kit de cores (cada cor tem UM papel — não misturar)**: laranja `turbo` = marca + ação principal (botões "Novo",
+  "Salvar": sempre `bg-turbo-600 hover:bg-turbo-700` — o `turbo-500` com texto branco reprova no contraste, é só logo/enfeite);
+  azul-marinho `ink-900` = seleção/filtro ativo; azul `sky-700` = links e informação (e gráficos `sky-500`);
+  **índigo** = "📣 Para você", requisições, destaque no feed; verde `emerald-700` = ok/pago; **âmbar** = atenção
+  (entrega hoje/amanhã, ⏳ aguardando aceite); vermelho = atrasado/erro. Laranja **não** é cor de alerta.
+- **Fontes** (instaladas pelo npm, sem depender do Google): `Inter Variable` no texto e números; `Plus Jakarta Sans`
+  nos títulos (`h1/h2/h3` ou `.font-display`). Valores em R$ usam Inter (`tabular-nums`).
+- **Contraste**: os cinzas `slate-400/500` foram escurecidos no `@theme` para passar 4,5:1 (WCAG AA). Áreas de fundo
+  escuro (`tema-fixo`) recebem cinzas claros automaticamente. Ao mexer em cor, rodar o axe (ver seção 7).
+- **Pop-ups** (`Alertas.jsx`): pausam com o mouse/foco em cima, botão ✕ de 40 px no celular, "Toque" no celular e
+  "Clique" no computador; fundo sólido no escuro (classe `aviso-solido`). Animações respeitam "reduzir movimento".
 - Datas: sempre `AAAA-MM-DD` (sem fuso). Use `hojeISO()`.
 - Não commitar fotos de pessoas nem segredos.
 
@@ -154,6 +165,8 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
   `input[type=file]` no formulário de conteúdo (use `.nth(2)` para a arte final); "Salvar" pode existir em mais de um lugar.
 - O CI do GitHub (`.github/workflows/ci.yml`) roda build + integração em todo PR.
 - Mudança visual: tirar print no desktop (1280–1440 px) e no iPhone 13, em claro e escuro, e **olhar** antes de entregar.
+- Acessibilidade: rodar o **axe-core** (`npm i axe-core` numa pasta temporária, injetar `axe.min.js` na página com o
+  Playwright e `axe.run(document, { runOnly: ['wcag2a','wcag2aa'] })`) em todas as áreas, claro e escuro — meta: zero violações.
 - Migração nova: simular upgrade aplicando as migrações antigas com `npx wrangler d1 execute turbinehub --local --file ...`,
   depois subir o `npm run dev` e conferir com `--command "SELECT ..."` (ver histórico de PRs para exemplos).
 
@@ -191,7 +204,7 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
   modo noturno, **data de entrega por pessoa** (pedido da designer: entregar ≥ 2 dias úteis antes da publicação e nunca
   em fim de semana — a data de publicação continua separada), **Financeiro completo** (ideia vinda de um chat do ChatGPT:
   quadro de faturamento por dia, despesas fixas, sobra ÷ sócios, reserva de 3 meses, metas; contratos com data de renovação
-  ficam no Financeiro e aparecem na ficha do cliente — decisão: valores só para quem tem a tag do Financeiro), tabela de preços (planos + avulsos), pop-up leva à atividade + feed minimizável, **só o responsável arrasta o card** e tocar na atividade só faz o card **brilhar**, **aceitar requisição** (a demanda chega como pedido; a pessoa aceita e quem pediu vê quando ela aceitou — serve para saber se viu).
+  ficam no Financeiro e aparecem na ficha do cliente — decisão: valores só para quem tem a tag do Financeiro), tabela de preços (planos + avulsos), pop-up leva à atividade + feed minimizável, **só o responsável arrasta o card** e tocar na atividade só faz o card **brilhar**, **aceitar requisição** (a demanda chega como pedido; a pessoa aceita e quem pediu vê quando ela aceitou — serve para saber se viu), **revisão visual geral** (kit de cores por papel, menos laranja, contraste WCAG AA em todas as telas, fontes Inter + Plus Jakarta Sans, pop-ups mais legíveis, KPIs do Financeiro em grade no celular, Agenda alinhada).
 
 ## 11. Ideias pendentes / próximos passos possíveis
 

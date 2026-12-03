@@ -21,7 +21,7 @@ export function Calendario({ conteudos, mapas, onOpen, onNovoData }) {
         <button onClick={() => navegar(-1)} className="rounded-lg bg-white px-3 py-1.5 text-sm shadow-sm hover:bg-slate-50">‹</button>
         <h3 className="min-w-40 text-center font-semibold">{MESES[mes.m]} {mes.y}</h3>
         <button onClick={() => navegar(1)} className="rounded-lg bg-white px-3 py-1.5 text-sm shadow-sm hover:bg-slate-50">›</button>
-        <button onClick={() => setMes({ y: h.getFullYear(), m: h.getMonth() })} className="ml-2 text-sm text-turbo-600 hover:underline">Hoje</button>
+        <button onClick={() => setMes({ y: h.getFullYear(), m: h.getMonth() })} className="ml-2 text-sm text-sky-700 hover:underline">Hoje</button>
       </div>
       <div className="grid grid-cols-7 overflow-hidden rounded-2xl border border-slate-200 bg-slate-200 gap-px">
         {DIAS.map((d) => (
@@ -37,7 +37,7 @@ export function Calendario({ conteudos, mapas, onOpen, onNovoData }) {
               className={`min-h-20 bg-white p-1 sm:min-h-28 sm:p-1.5 ${d ? 'cursor-pointer hover:bg-slate-50' : 'bg-slate-50'}`}
             >
               {d && (
-                <span className={`mb-1 inline-flex h-6 w-6 items-center justify-center rounded-full text-xs ${data === hoje ? 'bg-turbo-500 font-bold text-white' : 'text-slate-500'}`}>
+                <span className={`mb-1 inline-flex h-6 w-6 items-center justify-center rounded-full text-xs ${data === hoje ? 'bg-ink-900 font-bold text-white' : 'text-slate-500'}`}>
                   {d}
                 </span>
               )}

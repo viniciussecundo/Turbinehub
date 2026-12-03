@@ -19,13 +19,13 @@ export function Requisicoes({ itens, eu, mapas, onAceitar, onVer }) {
   }
 
   return (
-    <section className="mx-4 mb-3 overflow-hidden rounded-xl border-2 border-turbo-400 bg-turbo-50 shadow-sm sm:mx-6" aria-label="Requisições para você">
+    <section className="mx-4 mb-3 overflow-hidden rounded-xl border border-indigo-200 border-l-4 border-l-indigo-500 bg-indigo-50 aviso-solido shadow-sm sm:mx-6" aria-label="Requisições para você">
       <button
         onClick={() => setAberto((v) => !v)}
         aria-expanded={aberto}
         className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
       >
-        <span className="text-sm font-bold text-turbo-700">
+        <span className="text-sm font-bold text-indigo-800">
           📥 {itens.length === 1 ? '1 requisição nova para você' : `${itens.length} requisições novas para você`}
           <span className="ml-1 font-normal text-slate-600">· aceite para começar</span>
         </span>

@@ -4,7 +4,7 @@ import { CORES_CLIENTE, ehCEO, iniciais } from '../lib/constants'
 import { TagChip } from './ui'
 
 const inputEscuro =
-  'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2.5 text-white outline-none placeholder:text-slate-500 focus:border-turbo-500'
+  'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2.5 text-white outline-none placeholder:text-slate-500 focus:border-turbo-600'
 
 function Bloco({ perfil, onClick, editando, grande = true, tags, fotoSrc }) {
   const foto = fotoSrc ?? (perfil.foto ? api.fotoUrl(perfil) : '')
@@ -69,7 +69,7 @@ function TelaCodigo({ perfil, onVoltar, onEntrou }) {
           inputMode="numeric"
           autoComplete="off"
           aria-label="Código"
-          className={`w-48 rounded-xl border border-white/20 bg-white/5 py-3 text-center text-2xl tracking-[0.5em] text-white outline-none focus:border-turbo-500 ${tremendo ? 'animate-pulse border-red-500' : ''}`}
+          className={`w-48 rounded-xl border border-white/20 bg-white/5 py-3 text-center text-2xl tracking-[0.5em] text-white outline-none focus:border-turbo-600 ${tremendo ? 'animate-pulse border-red-500' : ''}`}
         />
         <div className="mt-4 grid grid-cols-3 gap-2 sm:hidden">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map((t, i) =>
@@ -88,7 +88,7 @@ function TelaCodigo({ perfil, onVoltar, onEntrou }) {
           )}
         </div>
         {erro && <p className="mt-3 text-sm text-red-400">{erro}</p>}
-        <button disabled={codigo.length < 4} className="mt-5 w-48 rounded-xl bg-turbo-500 py-3 font-semibold text-white disabled:opacity-40">
+        <button disabled={codigo.length < 4} className="mt-5 w-48 rounded-xl bg-turbo-600 py-3 font-semibold text-white hover:bg-turbo-700 disabled:opacity-40">
           Entrar
         </button>
         <button type="button" onClick={onVoltar} className="mt-4 text-sm text-slate-400 hover:text-white">
@@ -286,7 +286,7 @@ function FormPerfil({ perfil, perfis, onCancelar, onSalvo }) {
         <button type="button" onClick={excluir ? () => setExcluir(false) : onCancelar} className="flex-1 rounded-xl border border-white/20 py-3 text-slate-300 hover:bg-white/5">
           {excluir ? 'Voltar' : 'Cancelar'}
         </button>
-        <button className={`flex-1 rounded-xl py-3 font-semibold text-white ${excluir ? 'bg-red-600 hover:bg-red-700' : 'bg-turbo-500 hover:bg-turbo-600'}`}>
+        <button className={`flex-1 rounded-xl py-3 font-semibold text-white ${excluir ? 'bg-red-600 hover:bg-red-700' : 'bg-turbo-600 hover:bg-turbo-700'}`}>
           {excluir ? 'Excluir perfil' : 'Salvar'}
         </button>
       </div>

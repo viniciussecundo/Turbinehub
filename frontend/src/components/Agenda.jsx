@@ -154,8 +154,9 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="space-y-3 px-4 pb-3 pt-3 sm:px-6 md:pt-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex w-full flex-col gap-2 md:w-auto">
+            <h2 className="hidden font-display text-2xl font-extrabold tracking-tight text-slate-900 md:block">Agenda</h2>
             <div className="tema-fixo flex rounded-xl bg-ink-900 p-1 md:w-fit">
               {[['minha', '📅 Minha', ' agenda'], ['equipe', '👥', ' Agenda da equipe']].map(([id, curto, resto]) => (
                 <button
@@ -179,12 +180,12 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
           <div className="flex w-full items-center gap-2 md:w-auto">
             <div className="flex flex-1 rounded-lg bg-white p-0.5 shadow-sm md:flex-none">
               {[['proximos', 'Próximos'], ['mes', 'Mês']].map(([id, nome]) => (
-                <button key={id} onClick={() => setVisao(id)} className={`flex-1 rounded-md px-3 py-2 text-sm md:flex-none md:py-1.5 ${visao === id ? 'bg-ink-900 text-white' : 'text-slate-600'}`}>
+                <button key={id} onClick={() => setVisao(id)} className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium md:flex-none ${visao === id ? 'bg-ink-900 text-white' : 'text-slate-600'}`}>
                   {nome}
                 </button>
               ))}
             </div>
-            <button onClick={() => setModal({ padrao: {} })} className="hidden rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600 md:block">
+            <button onClick={() => setModal({ padrao: {} })} className="hidden rounded-lg bg-turbo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-700 md:block">
               {quem === 'equipe' ? '+ Na agenda da equipe' : '+ Tarefa'}
             </button>
           </div>
@@ -196,7 +197,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
               <button
                 key={id}
                 onClick={() => setFiltros((f) => ({ ...f, [id]: !f[id] }))}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium md:py-1 ${filtros[id] ? 'border-ink-900 bg-ink-900 text-white' : 'border-slate-300 bg-white text-slate-500'}`}
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium md:py-1 ${filtros[id] ? 'border-ink-900 bg-ink-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`}
               >
                 {filtros[id] ? '✓ ' : ''}
                 {nome}
@@ -207,7 +208,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28 sm:px-6 md:pb-6">
         {visao === 'proximos' && (
-          <div className="mx-auto max-w-3xl space-y-4">
+          <div className="max-w-3xl space-y-4">
             {atrasados.length > 0 && (
               <div className="rounded-xl border border-red-200 bg-red-50 p-3">
                 <p className="mb-2 text-sm font-semibold text-red-700">Cobranças atrasadas ({atrasados.length})</p>
@@ -217,7 +218,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
             {diasProximos.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nada nos próximos 60 dias.</p>}
             {diasProximos.map((d) => (
               <section key={d}>
-                <h3 className={`mb-1.5 text-xs font-semibold uppercase tracking-wide ${d === hoje ? 'text-turbo-600' : 'text-slate-500'}`}>{rotuloDia(d, hoje)}</h3>
+                <h3 className={`mb-1.5 text-xs font-semibold uppercase tracking-wide ${d === hoje ? 'text-sky-700' : 'text-slate-500'}`}>{rotuloDia(d, hoje)}</h3>
                 <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
                   {porDia[d].map((i) => <Linha key={i.chave} item={i} onClick={() => abrirItem(i)} onFeito={() => marcarFeito(i)} />)}
                 </div>
@@ -232,7 +233,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
               <button onClick={() => navegar(-1)} className="rounded-lg bg-white px-3 py-1.5 text-sm shadow-sm hover:bg-slate-50" aria-label="Mês anterior">‹</button>
               <h3 className="min-w-40 text-center font-semibold">{MESES[mes.m]} {mes.y}</h3>
               <button onClick={() => navegar(1)} className="rounded-lg bg-white px-3 py-1.5 text-sm shadow-sm hover:bg-slate-50" aria-label="Próximo mês">›</button>
-              <button onClick={() => setMes({ y: h.getFullYear(), m: h.getMonth() })} className="ml-2 text-sm text-turbo-600 hover:underline">Hoje</button>
+              <button onClick={() => setMes({ y: h.getFullYear(), m: h.getMonth() })} className="ml-2 text-sm text-sky-700 hover:underline">Hoje</button>
             </div>
             <div className="grid grid-cols-7 gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200">
               {DIAS.map((d) => (
@@ -248,7 +249,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
                     className={`min-h-20 bg-white p-1 sm:min-h-28 sm:p-1.5 ${d ? 'cursor-pointer hover:bg-slate-50' : 'bg-slate-50'}`}
                   >
                     {d && (
-                      <span className={`mb-1 inline-flex h-6 w-6 items-center justify-center rounded-full text-xs ${data === hoje ? 'bg-turbo-500 font-bold text-white' : 'text-slate-500'}`}>{d}</span>
+                      <span className={`mb-1 inline-flex h-6 w-6 items-center justify-center rounded-full text-xs ${data === hoje ? 'bg-ink-900 font-bold text-white' : 'text-slate-500'}`}>{d}</span>
                     )}
                     <div className="space-y-1">
                       {doDia.slice(0, 3).map((i) => (
@@ -416,7 +417,7 @@ function EventoModal({ modal, quem, conteudos, mapas, clientes, usuarios, sessao
     <Modal aberto onClose={onClose} titulo={ev ? 'Editar' : para === 'equipe' ? 'Novo na agenda da equipe' : 'Nova tarefa'} largura="max-w-lg">
       <form onSubmit={salvar} className="grid gap-4 p-5 sm:grid-cols-2">
         {recebido && (
-          <p className="rounded-lg bg-turbo-50 px-3 py-2 text-sm text-turbo-700 sm:col-span-2">
+          <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-800 sm:col-span-2">
             📨 Enviado por <b>{mapas.usuarios[ev.autor]?.nome}</b>
           </p>
         )}
@@ -530,7 +531,7 @@ function EventoModal({ modal, quem, conteudos, mapas, clientes, usuarios, sessao
           </button>
         )}
         {ev?.link && (
-          <a href={ev.link} target="_blank" rel="noreferrer" className="text-sm font-medium text-turbo-600 underline sm:col-span-2">
+          <a href={ev.link} target="_blank" rel="noreferrer" className="text-sm font-medium text-sky-700 underline sm:col-span-2">
             Abrir link do compromisso ↗
           </a>
         )}
@@ -550,7 +551,7 @@ function EventoModal({ modal, quem, conteudos, mapas, clientes, usuarios, sessao
           )}
           <div className="flex gap-2">
             <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Cancelar</button>
-            <button disabled={salvando} className="rounded-lg bg-turbo-500 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-600 disabled:opacity-50">
+            <button disabled={salvando} className="rounded-lg bg-turbo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-700 disabled:opacity-50">
               {salvando ? 'Salvando…' : 'Salvar'}
             </button>
           </div>

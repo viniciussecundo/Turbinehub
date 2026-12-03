@@ -65,7 +65,7 @@ export const linkInsta = (user) => {
   return u ? `https://instagram.com/${u}` : ''
 }
 
-export const CORES_CLIENTE = ['#ff6b1a', '#0ea5e9', '#22c55e', '#a855f7', '#ef4444', '#eab308', '#14b8a6', '#ec4899']
+export const CORES_CLIENTE = ['#0ea5e9', '#22c55e', '#a855f7', '#ff6b1a', '#14b8a6', '#ec4899', '#eab308', '#ef4444']
 
 export const statusNome = (id) => STATUS.find((s) => s.id === id)?.nome ?? id
 

@@ -243,7 +243,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
                     <button
                       type="button"
                       onClick={() => setEnv(i, { entrega: diasUteisAntes(form.data_publicacao, 2) })}
-                      className="rounded-md px-1.5 py-1 text-turbo-600 underline hover:bg-turbo-50"
+                      className="rounded-md px-1.5 py-1 text-sky-700 underline hover:bg-sky-50"
                       title="2 dias úteis antes da publicação, sem cair em fim de semana"
                     >
                       Usar {dataCurta(diasUteisAntes(form.data_publicacao, 2))} (2 dias úteis antes)
@@ -298,7 +298,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
               onClick={() =>
                 setForm((f) => ({ ...f, envolvidos: [...f.envolvidos, { perfil: '', tarefa: '', feito: false, entrega: diasUteisAntes(f.data_publicacao, 2) }] }))
               }
-              className="w-full rounded-lg border border-dashed border-slate-300 bg-white py-2 text-sm font-medium text-slate-600 hover:border-turbo-400 hover:text-turbo-600"
+              className="w-full rounded-lg border border-dashed border-slate-300 bg-white py-2 text-sm font-medium text-slate-600 hover:border-slate-400 hover:text-slate-900"
             >
               + Marcar pessoa
             </button>
@@ -372,7 +372,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
           ) : <span />}
           <div className="flex gap-2">
             <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-100">Cancelar</button>
-            <button disabled={salvando} className="rounded-lg bg-turbo-500 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-600 disabled:opacity-60">
+            <button disabled={salvando} className="rounded-lg bg-turbo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-700 disabled:opacity-60">
               {salvando ? 'Salvando…' : 'Salvar'}
             </button>
           </div>

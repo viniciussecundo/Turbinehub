@@ -37,7 +37,7 @@ function Atalho({ href, children, titulo }) {
       rel="noreferrer"
       title={titulo}
       onClick={(e) => e.stopPropagation()}
-      className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-turbo-500 hover:text-turbo-600"
+      className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-slate-400 hover:text-slate-900"
     >
       {children}
     </a>
@@ -83,12 +83,12 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
       <div className="space-y-3 px-4 pb-3 pt-3 sm:px-6 md:pt-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="hidden text-xl font-bold md:block">Clientes</h2>
+            <h2 className="hidden font-display text-2xl font-extrabold tracking-tight text-slate-900 md:block">Clientes</h2>
             <p className="text-sm text-slate-500">
               <b>{contagem('Ativo')}</b> ativos · <b>{contagem('Pausado')}</b> pausados
             </p>
           </div>
-          <button onClick={() => setModal({})} className="hidden rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600 md:block">
+          <button onClick={() => setModal({})} className="hidden rounded-lg bg-turbo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-700 md:block">
             + Novo cliente
           </button>
         </div>
@@ -98,7 +98,7 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
             onChange={(e) => setBusca(e.target.value)}
             placeholder="Buscar cliente, cidade, segmento…"
             type="search"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-turbo-500 sm:w-56 sm:py-1.5 sm:text-sm"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-turbo-600 sm:w-56 sm:py-1.5 sm:text-sm"
           />
           <div className="flex w-full rounded-lg bg-white p-0.5 shadow-sm sm:w-auto">
             {[...STATUS_CLIENTE, ''].map((s) => (
@@ -120,7 +120,7 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
               <div
                 key={c.id}
                 {...clicavel(() => setModal(c), { semPapel: true })}
-                className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-turbo-400 hover:shadow"
+                className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-400 hover:shadow"
               >
                 <div className="flex items-start gap-3">
                   <span className="mt-1 h-3 w-3 shrink-0 rounded-full" style={{ background: c.cor || '#94a3b8' }} />
@@ -148,7 +148,7 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
                       e.stopPropagation()
                       onVerConteudos(c.id)
                     }}
-                    className="hover:text-turbo-600"
+                    className="hover:text-sky-700"
                   >
                     <b className="text-slate-700">{info.pendentes}</b> conteúdos em andamento
                     {info.proximo && <> · próximo {dataCurta(info.proximo)}</>}
@@ -285,7 +285,7 @@ function ClienteModal({ aberto, cliente, usuarios, total, contratos, onIrFinance
           <div className="rounded-xl border border-slate-200 p-3 sm:col-span-2">
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-600">📄 Contratos</span>
-              <button type="button" onClick={onIrFinanceiro} className="text-xs text-turbo-600 underline">
+              <button type="button" onClick={onIrFinanceiro} className="text-xs text-sky-700 underline">
                 {contratos.length ? 'editar no Financeiro' : 'cadastrar no Financeiro'}
               </button>
             </div>
@@ -331,7 +331,7 @@ function ClienteModal({ aberto, cliente, usuarios, total, contratos, onIrFinance
         {erro && <p className="text-sm text-red-600 sm:col-span-2">{erro}</p>}
         <div className="flex justify-end gap-2 sm:col-span-2">
           <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Cancelar</button>
-          <button disabled={salvando} className="rounded-lg bg-turbo-500 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-600 disabled:opacity-50">
+          <button disabled={salvando} className="rounded-lg bg-turbo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-700 disabled:opacity-50">
             {salvando ? 'Salvando…' : 'Salvar'}
           </button>
         </div>

@@ -154,19 +154,19 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
       <div className="space-y-3 px-4 pb-3 pt-3 sm:px-6 md:pt-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="hidden text-xl font-bold md:block">Financeiro</h2>
+            <h2 className="hidden font-display text-2xl font-extrabold tracking-tight text-slate-900 md:block">Financeiro</h2>
             <div className="flex items-center gap-1 text-sm md:mt-1">
               <button onClick={() => setMes((m) => somaMes(m, -1))} className="flex h-9 w-9 items-center justify-center rounded-lg text-lg hover:bg-white active:bg-white" aria-label="Mês anterior">‹</button>
-              <span className="min-w-36 text-center font-medium">{nomeMes(mes)}</span>
+              <span className="min-w-32 text-center font-semibold">{nomeMes(mes)}</span>
               <button onClick={() => setMes((m) => somaMes(m, 1))} className="flex h-9 w-9 items-center justify-center rounded-lg text-lg hover:bg-white active:bg-white" aria-label="Próximo mês">›</button>
-              {mes !== mesISO() && <button onClick={() => setMes(mesISO())} className="ml-1 text-xs text-turbo-600 underline">hoje</button>}
+              {mes !== mesISO() && <button onClick={() => setMes(mesISO())} className="ml-1 text-xs text-sky-700 underline">hoje</button>}
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
             <button
               onClick={gerarMes}
               disabled={gerando || carregando}
-              className="rounded-lg border border-turbo-400 bg-white px-3 py-2 text-sm font-medium text-turbo-700 hover:bg-turbo-50 disabled:opacity-50 max-md:px-2.5 max-md:text-xs"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50 max-md:px-2.5 max-md:text-xs"
               title="Lança as cobranças dos contratos ativos e as despesas fixas deste mês (não duplica)"
             >
               {gerando ? 'Gerando…' : '⚡ Gerar mês'}
@@ -178,7 +178,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
               ⚙<span className="hidden sm:inline"> Metas</span>
             </button>
             {novo && (
-              <button onClick={() => setModal({ col: aba, registro: null })} className="hidden rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600 md:block">
+              <button onClick={() => setModal({ col: aba, registro: null })} className="hidden rounded-lg bg-turbo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-700 md:block">
                 {novo[0]}
               </button>
             )}
@@ -186,10 +186,10 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
         </div>
 
         {r && (
-          <div className="scroll-x -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3 lg:grid-cols-5">
             <Kpi titulo={r.projecao ? 'Previsto no mês (contratos)' : 'Previsto no mês'} valor={brl(r.previsto)} detalhe={`Recorrente: ${brl(r.recorrente)}/mês`} />
-            <Kpi titulo="Recebido" valor={brl(r.recebido)} cor="text-emerald-600" detalhe={r.previsto ? `${Math.round((r.recebido / r.previsto) * 100)}% do previsto` : undefined} />
-            <Kpi titulo="A receber" valor={brl(r.aReceber)} cor="text-amber-600" />
+            <Kpi titulo="Recebido" valor={brl(r.recebido)} cor="text-emerald-700" detalhe={r.previsto ? `${Math.round((r.recebido / r.previsto) * 100)}% do previsto` : undefined} />
+            <Kpi titulo="A receber" valor={brl(r.aReceber)} cor="text-sky-700" />
             <Kpi
               titulo="Atrasado (todos os meses)"
               valor={brl(r.atrasado)}
@@ -210,7 +210,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
                 className={`flex items-center gap-1 whitespace-nowrap rounded-md px-3 py-1.5 text-xs sm:text-sm ${aba === id ? 'bg-ink-900 text-white' : 'text-slate-600'}`}
               >
                 {nome}
-                {contagem[id] !== undefined && <span className="opacity-70">({contagem[id]})</span>}
+                {contagem[id] !== undefined && <span className="font-normal">({contagem[id]})</span>}
                 {id === 'contratos' && r?.alertasRenovacao > 0 && (
                   <span className="rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white" title="Renovações próximas ou vencidas">{r.alertasRenovacao}</span>
                 )}
@@ -238,7 +238,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
         {!carregando && aba === 'cobrancas' && (
           <>
             <div className="mb-2 flex justify-end">
-              <button onClick={repetirMesAnterior} className="text-xs text-slate-500 underline hover:text-turbo-600" title="Cria as cobranças deste mês copiando as do mês anterior">
+              <button onClick={repetirMesAnterior} className="text-xs text-slate-500 underline hover:text-sky-700" title="Cria as cobranças deste mês copiando as do mês anterior">
                 ↻ Repetir cobranças do mês anterior
               </button>
             </div>
@@ -340,7 +340,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
                 <div className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-500">
                   Nenhum contrato ainda. Cadastre o de cada cliente: serviço, valor mensal, dia do pagamento e data de renovação.
                   <div>
-                    <button onClick={() => setModal({ col: 'contratos', registro: null })} className="mt-3 rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white hover:bg-turbo-600">
+                    <button onClick={() => setModal({ col: 'contratos', registro: null })} className="mt-3 rounded-lg bg-turbo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-turbo-700">
                       + Novo contrato
                     </button>
                   </div>
@@ -412,14 +412,14 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
                     <div
                       key={sv.id}
                       {...clicavel(() => setModal({ col: 'servicos', registro: sv }))}
-                      className={`cursor-pointer rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:border-turbo-400 ${sv.situacao !== 'ativo' ? 'opacity-60' : ''}`}
+                      className={`cursor-pointer rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:border-slate-400 ${sv.situacao !== 'ativo' ? 'opacity-60' : ''}`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="truncate text-sm font-semibold">{sv.nome}</p>
                           <p className="text-[11px] text-slate-500">{sv.tipo === 'plano' ? 'Plano mensal' : 'Avulso / adicional'}{sv.situacao !== 'ativo' && ' · pausado'}</p>
                         </div>
-                        <span className="shrink-0 text-sm font-bold tabular-nums text-turbo-600">{sv.valor ? brl(sv.valor) : 'definir'}</span>
+                        <span className="shrink-0 text-sm font-bold tabular-nums text-slate-900">{sv.valor ? brl(sv.valor) : 'definir'}</span>
                       </div>
                       {linhas.length > 0 && (
                         <ul className="mt-2 space-y-0.5 text-xs text-slate-600">
@@ -566,7 +566,7 @@ function ConfigModal({ aberto, config, onClose, onSalvo, onErro }) {
         {erro && <p className="text-sm text-red-600 sm:col-span-2">{erro}</p>}
         <div className="flex justify-end gap-2 sm:col-span-2">
           <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Cancelar</button>
-          <button className="rounded-lg bg-turbo-500 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-600">Salvar</button>
+          <button className="rounded-lg bg-turbo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-700">Salvar</button>
         </div>
       </form>
     </Modal>
@@ -707,7 +707,7 @@ function FinModal({ modal, clientes, servicos, mes, onClose, onSalvo, onErro }) 
             <div className="rounded-xl border border-slate-200 p-3 sm:col-span-2">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-slate-600">Planos e serviços do contrato</span>
-                {(f.itens || []).length > 0 && <span className="text-sm font-bold tabular-nums text-turbo-600">{brl(total)}/mês</span>}
+                {(f.itens || []).length > 0 && <span className="text-sm font-bold tabular-nums text-slate-900">{brl(total)}/mês</span>}
               </div>
               <div className="space-y-2">
                 {(f.itens || []).map((i, n) => (
@@ -731,7 +731,7 @@ function FinModal({ modal, clientes, servicos, mes, onClose, onSalvo, onErro }) 
                       <span className="shrink-0 font-semibold tabular-nums text-slate-700">= {brl((Number(i.qtd) || 0) * (num(i.valor) || 0))}</span>
                     </div>
                     <details className="mt-1">
-                      <summary className="cursor-pointer text-xs text-turbo-600">O que está incluso</summary>
+                      <summary className="cursor-pointer text-xs text-sky-700">O que está incluso</summary>
                       <textarea className={`${inputCls} mt-1 min-h-20 text-xs`} value={i.descricao} onChange={setItem(n, 'descricao')} placeholder="Um item por linha" />
                     </details>
                   </div>
@@ -932,7 +932,7 @@ function FinModal({ modal, clientes, servicos, mes, onClose, onSalvo, onErro }) 
           )}
           <div className="flex gap-2">
             <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Cancelar</button>
-            <button disabled={salvando} className="rounded-lg bg-turbo-500 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-600 disabled:opacity-50">
+            <button disabled={salvando} className="rounded-lg bg-turbo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-700 disabled:opacity-50">
               {salvando ? 'Salvando…' : 'Salvar'}
             </button>
           </div>
