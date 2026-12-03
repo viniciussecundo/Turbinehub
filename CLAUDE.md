@@ -29,7 +29,7 @@ App interno da agência (tipo Notion "com a cara deles"). **No ar em**
 
 | Área | id | O que tem |
 |---|---|---|
-| Conteúdos | `conteudos` | Kanban (Ideia → Criação → Revisão interna → Agendado → Postado), Calendário, Lista; demanda com **várias pessoas e tarefas** (✓ feito), arquivos **bruto / resultado / arte final** com prévia (imagem/vídeo), links Drive/Canva/post, comentários com **@nome**, filtro de **período**, modo **compacto**, selos de **urgência** |
+| Conteúdos | `conteudos` | Kanban (Ideia → Criação → Revisão interna → Agendado → Postado), Calendário, Lista; demanda com **várias pessoas e tarefas** (✓ feito, **data de entrega por pessoa**, sugerida 2 dias úteis antes da publicação), arquivos **bruto / resultado / arte final** com prévia (imagem/vídeo), links Drive/Canva/post, comentários com **@nome**, filtro de **período**, modo **compacto**, selos de **urgência** |
 | Clientes | `clientes` | Ficha (contato, WhatsApp, Instagram, serviços, responsável, pasta do Drive, observações) |
 | Financeiro | `financeiro` | Cobranças (aberto/pago/atrasado, comprovante, "repetir mês anterior"), recibos/despesas, resumo do mês |
 | Agenda | `agenda` | **📅 Minha agenda** (particular: tarefas próprias, tarefas recebidas, eventos da equipe, ✓ concluir) e **👥 Agenda da equipe** (reuniões, eventos, capturas de mídia); datas do varejo calculadas por ano com aviso "💡 Planejar"; vínculo opcional com conteúdo |
@@ -86,7 +86,7 @@ Recursos transversais: feed "Atividade da equipe" agrupado por pessoa/dia (sem f
 | `components/Agenda.jsx` | Minha agenda / Agenda da equipe, modal de evento/tarefa |
 | `components/Atividade.jsx`, `Alertas.jsx` | Feed agrupado e pop-ups |
 | `components/Equipe.jsx`, `Perfis.jsx` | Tags/membros/CEO/foto; tela "Quem está usando?" |
-| `lib/prazo.js` | `participantes()`, `ehMinha()`, `urgencia()` (atrasado/hoje/amanhã/breve) — **fonte única** dessas regras |
+| `lib/prazo.js` | `participantes()`, `ehMinha()`, `urgencia()` (da publicação), `urgenciaData()`, `urgenciaPara(c, eu)` (usa a **minha data de entrega** se houver), `minhaEntrega()`, `diasUteisAntes()` (pula sábado/domingo), `fimDeSemana()` — **fonte única** dessas regras |
 | `lib/periodo.js` | Filtro de período |
 | `lib/varejo.js` | Datas do varejo (Páscoa/Carnaval/Mães/Pais/Black Friday calculadas) |
 | `lib/arquivos.js` | Tipo/nome/tamanho de arquivo, `MAX_MB` |
@@ -103,7 +103,7 @@ Em `server/migracoes.js`, aplicadas **sozinhas** no primeiro acesso (tabela `_mi
 | `0001_inicial` | meta(versao), perfis, tags (+5 padrão), clientes, conteudos, comentarios, atividades, cobrancas, recibos |
 | `0002_agenda` | tabela eventos; @todos ganha `agenda` |
 | `0003_foto_perfil` | perfis.foto |
-| `0004_demandas` | conteudos.envolvidos (`[{perfil,tarefa,feito}]`), bruto, link_bruto, resultado, link_resultado |
+| `0004_demandas` | conteudos.envolvidos (`[{perfil,tarefa,feito,entrega}]` — `entrega` entrou depois, no JSON, sem migração), bruto, link_bruto, resultado, link_resultado |
 | `0005_atividade_para` | atividades.para (ids de quem a atividade "é para") |
 | `0006_agenda_pessoal` | eventos.escopo (`equipe`/`pessoal`), dono, conteudo, feito |
 
@@ -143,7 +143,7 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
 
 - `tests/integracao.mjs` precisa de **banco zerado** (`rm -rf .wrangler/state`) e usa `POST /api/auth/dev`.
   Ao criar funcionalidade de servidor, **acrescente verificações** aqui (inclusive as de permissão/privacidade).
-- `tests/e2e/*.cjs` (Playwright): `fluxo-completo.cjs` cria os dados (Bia CEO código 987654, Lara 2468,
+- `tests/e2e/*.cjs` (Playwright, 6 roteiros): `fluxo-completo.cjs` cria os dados (Bia CEO código 987654, Lara 2468,
   "Mercado Teste", "Encarte da semana"); os demais dependem dele. Screenshots vão para `$SAIDA` (ou pasta temporária).
   Dicas que já custaram tempo: use `{ exact: true }` em nomes de botão ("Equipe" × "Toda a equipe"); vários
   `input[type=file]` no formulário de conteúdo (use `.nth(2)` para a arte final); "Salvar" pode existir em mais de um lugar.
@@ -183,7 +183,8 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
 - Pedidos já atendidos, em ordem: clientes, financeiro, tags, agenda, repaginada mobile, foto no perfil, demandas com várias
   pessoas e arquivos, feed sem flood, pop-ups ao vivo, Kanban que não espreme cards + compacto, destaque "Para você",
   urgência de prazo, agenda particular × equipe, vincular só a posts não publicados, filtro de período, revisão geral +
-  modo noturno.
+  modo noturno, **data de entrega por pessoa** (pedido da designer: entregar ≥ 2 dias úteis antes da publicação e nunca
+  em fim de semana — a data de publicação continua separada).
 
 ## 11. Ideias pendentes / próximos passos possíveis
 

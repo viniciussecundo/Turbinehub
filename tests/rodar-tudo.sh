@@ -21,7 +21,7 @@ subir; npm test 2>&1 | tail -2
 echo "== Navegador: fluxo completo (cria a Bia CEO, Lara, cliente, post, financeiro, tags)"
 subir; node tests/e2e/fluxo-completo.cjs 2>&1 | tail -3
 # os próximos usam os dados criados pelo fluxo completo
-for t in agenda-pessoal avisos-ao-vivo celular marcacoes-e-prazos; do
+for t in agenda-pessoal avisos-ao-vivo celular marcacoes-e-prazos entregas-por-pessoa; do
   echo "== Navegador: $t"
   subir; node tests/e2e/fluxo-completo.cjs > /dev/null 2>&1; node tests/e2e/$t.cjs 2>&1 | tail -4
 done

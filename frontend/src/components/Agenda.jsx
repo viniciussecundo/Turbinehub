@@ -4,7 +4,7 @@ import { brl, hojeISO, pode } from '../lib/constants'
 import { datasVarejo } from '../lib/varejo'
 import { Avatar, Campo, Modal, inputCls } from './ui'
 import { Fab } from './Shell'
-import { ehMinha } from '../lib/prazo'
+import { ehMinha, minhaEntrega } from '../lib/prazo'
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -87,6 +87,19 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
         }
       }
     }
+    // Minha agenda: minhas entregas (data que eu tenho que entregar a minha parte)
+    if (quem === 'minha' && verPosts) {
+      for (const c of conteudos) {
+        const e = minhaEntrega(c, eu)
+        if (!e) continue
+        const cli = mapas.clientes[c.cliente]
+        out.push({
+          chave: 'en' + c.id, tipo: 'entrega', data: e.entrega, titulo: `Entregar: ${c.titulo}`, cor: '#8b5cf6', icone: '📦',
+          sub: [e.tarefa || 'Sua parte', cli?.empresa, c.data_publicacao && `publica ${c.data_publicacao.slice(8, 10)}/${c.data_publicacao.slice(5, 7)}`].filter(Boolean).join(' · '),
+          ref: c,
+        })
+      }
+    }
     if (filtros.posts && verPosts) {
       for (const c of conteudos) {
         if (!c.data_publicacao) continue
@@ -124,7 +137,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
 
   function abrirItem(i) {
     if (i.tipo === 'evento') setModal({ evento: i.ref })
-    else if (i.tipo === 'post') onAbrirConteudo(i.ref)
+    else if (i.tipo === 'post' || i.tipo === 'entrega') onAbrirConteudo(i.ref)
     else notificar(`${i.icone} ${i.titulo} — ${i.sub}`)
   }
 
