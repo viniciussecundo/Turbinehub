@@ -46,7 +46,7 @@ export function Alertas({ alertas, mapas, onFechar, onAbrir, celular, eu }) {
               {mim && <span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-turbo-600">📣 Para você</span>}
               {!mim && <span className="mr-1">🔔</span>}
               <b className="text-slate-900">{pessoa?.nome ?? 'Alguém'}</b> {a.acao} <span className="font-medium text-slate-900">“{a.descricao}”</span>
-              {a.conteudo && <span className="mt-0.5 block text-xs font-medium text-turbo-600">Toque para abrir</span>}
+              <span className="mt-0.5 block text-xs font-medium text-turbo-600">Toque para ver na atividade da equipe</span>
             </button>
             <button onClick={() => onFechar(a.id)} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100" aria-label="Fechar aviso">
               ✕

@@ -35,8 +35,9 @@ App interno da agência (tipo Notion "com a cara deles"). **No ar em**
 | Agenda | `agenda` | **📅 Minha agenda** (particular: tarefas próprias, tarefas recebidas, eventos da equipe, ✓ concluir) e **👥 Agenda da equipe** (reuniões, eventos, capturas de mídia); datas do varejo calculadas por ano com aviso "💡 Planejar"; vínculo opcional com conteúdo |
 | Equipe | (sempre visível) | Tags estilo Discord, membros, CEO (3 vagas), foto do perfil, botão de backup (CEO) |
 
-Recursos transversais: feed "Atividade da equipe" agrupado por pessoa/dia (sem flood), **pop-ups ao vivo**
-(checagem a cada 10 s) com destaque laranja **"📣 Para você"** para quem foi marcado/mencionado/envolvido,
+Recursos transversais: feed "Atividade da equipe" agrupado por pessoa/dia (sem flood; no computador dá para **minimizar**
+numa barrinha lateral, lembrado no navegador), **pop-ups ao vivo** (checagem a cada 10 s; tocar no aviso abre o feed e
+**destaca a atividade**, e tocar nela abre o post) com destaque laranja **"📣 Para você"** para quem foi marcado/mencionado/envolvido,
 "(N)" no título da aba, lembrete diário de entregas, **modo noturno**, layout mobile com barra inferior + botão "+".
 
 ## 3. Acesso e permissões (regra de negócio)

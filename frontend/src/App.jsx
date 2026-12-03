@@ -101,6 +101,21 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   }, [filtros.periodo, filtros.de, filtros.ate])
   const [modal, setModal] = useState({ aberto: false, conteudo: null, padrao: {} })
   const [feedAberto, setFeedAberto] = useState(false)
+  const [destaque, setDestaque] = useState(null) // atividade aberta a partir de um aviso
+  // no computador o feed fica fixo do lado; dá para minimizar (lembra a escolha neste navegador)
+  const [feedMinimizado, setFeedMinimizado] = useState(() => {
+    try {
+      return localStorage.getItem('turbine-feed-min') === '1'
+    } catch {
+      return false
+    }
+  })
+  const minimizarFeed = (v) => {
+    setFeedMinimizado(v)
+    try {
+      localStorage.setItem('turbine-feed-min', v ? '1' : '0')
+    } catch {}
+  }
   const [filtrosAbertos, setFiltrosAbertos] = useState(false)
   const celular = useCelular()
   const [escuro, alternarTema] = useTema()
@@ -503,15 +518,38 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         </main>
 
         {/* Feed de atividade */}
+        {feedMinimizado && !feedAberto && (
+          <button
+            onClick={() => minimizarFeed(false)}
+            className="hidden w-11 shrink-0 flex-col items-center gap-2 border-l border-slate-200 bg-white pt-4 text-slate-500 hover:bg-slate-50 hover:text-turbo-600 xl:flex"
+            aria-label="Mostrar a atividade da equipe"
+            title="Mostrar a atividade da equipe"
+          >
+            {ICONES.sino}
+            <span className="text-xs font-medium [writing-mode:vertical-rl]">Atividade da equipe</span>
+          </button>
+        )}
         <aside
-          className={`${feedAberto ? 'fixed inset-y-0 right-0 z-40 shadow-2xl' : 'hidden'} w-[88vw] max-w-80 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-4 xl:static xl:block xl:shadow-none`}
+          className={`${feedAberto ? 'fixed inset-y-0 right-0 z-40 shadow-2xl' : 'hidden'} w-[88vw] max-w-80 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-4 xl:static xl:shadow-none ${feedMinimizado && !feedAberto ? '' : 'xl:block'}`}
         >
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-sm font-semibold">Atividade da equipe</h3>
+            <button
+              onClick={() => {
+                minimizarFeed(true)
+                setFeedAberto(false)
+              }}
+              className="hidden h-8 items-center gap-1 rounded-lg px-2 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-800 xl:flex"
+              aria-label="Minimizar a atividade da equipe"
+              title="Minimizar"
+            >
+              Minimizar ⇥
+            </button>
             <button onClick={() => setFeedAberto(false)} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 active:bg-slate-100 xl:hidden" aria-label="Fechar">✕</button>
           </div>
           <Atividade
             eu={sessao.id}
+            destaque={destaque}
             itens={dados.atividades}
             mapas={mapas}
             onOpenId={(id) => {
@@ -549,8 +587,13 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
             setFiltros((f) => ({ ...f, meus: true }))
             return
           }
-          const c = dados.conteudos.find((x) => x.id === a.conteudo)
-          if (c) abrir(c)
+          // vai direto para a atividade no feed "Atividade da equipe"
+          setModulo('conteudos')
+          minimizarFeed(false)
+          setFeedAberto(true)
+          setDestaque(null)
+          setTimeout(() => setDestaque(a.id), 0)
+          setTimeout(() => setDestaque((d) => (d === a.id ? null : d)), 5000)
         }}
       />
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { tempoAtras } from '../lib/constants'
 import { Avatar } from './ui'
 
@@ -21,8 +21,10 @@ function compactar(itens) {
   const out = []
   for (const a of itens) {
     const ult = out[out.length - 1]
-    if (ult && ult.acao === a.acao && ult.descricao === a.descricao && ult.conteudo === a.conteudo) ult.vezes++
-    else out.push({ ...a, vezes: 1 })
+    if (ult && ult.acao === a.acao && ult.descricao === a.descricao && ult.conteudo === a.conteudo) {
+      ult.vezes++
+      ult.ids.push(a.id)
+    } else out.push({ ...a, vezes: 1, ids: [a.id] })
   }
   return out
 }
@@ -38,12 +40,15 @@ function agrupar(itens) {
   return [...grupos.values()].map((g) => ({ ...g, linhas: compactar(g.itens) }))
 }
 
-function Linha({ a, nome, onOpenId, compacta, eu }) {
+function Linha({ a, nome, onOpenId, compacta, eu, destaque }) {
   const mim = (a.para || []).includes(eu)
+  const marcado = destaque && a.ids.includes(destaque)
   return (
     <button
       onClick={() => a.conteudo && onOpenId(a.conteudo)}
-      className={`w-full rounded-lg text-left text-sm leading-snug text-slate-600 ${mim ? 'border-l-4 border-turbo-500 bg-turbo-50 hover:bg-turbo-100' : 'hover:bg-slate-100'} ${compacta ? 'px-2 py-1' : 'p-1'}`}
+      data-atividade={a.ids.join(' ')}
+      title={a.conteudo ? 'Abrir o post' : undefined}
+      className={`w-full rounded-lg text-left text-sm leading-snug text-slate-600 transition ${mim ? 'border-l-4 border-turbo-500 bg-turbo-50 hover:bg-turbo-100' : 'hover:bg-slate-100'} ${compacta ? 'px-2 py-1' : 'p-1'} ${marcado ? '!bg-turbo-100 ring-2 ring-turbo-500' : ''}`}
     >
       {mim && <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wide text-turbo-600">📣 Para você</span>}
       {nome && <b className="text-slate-900">{nome} </b>}
@@ -54,11 +59,26 @@ function Linha({ a, nome, onOpenId, compacta, eu }) {
   )
 }
 
-export function Atividade({ itens, mapas, onOpenId, eu }) {
+// destaque = id da atividade que veio de um aviso: abre o grupo dela, rola até ela e pisca
+export function Atividade({ itens, mapas, onOpenId, eu, destaque }) {
   const [abertos, setAbertos] = useState({})
   const [soComigo, setSoComigo] = useState(false)
   const qtdComigo = itens.filter((a) => (a.para || []).includes(eu)).length
   const grupos = useMemo(() => agrupar(soComigo ? itens.filter((a) => (a.para || []).includes(eu)) : itens), [itens, soComigo, eu])
+
+  useEffect(() => {
+    if (!destaque) return
+    const g = grupos.find((x) => x.itens.some((a) => a.id === destaque))
+    if (!g) {
+      if (soComigo) setSoComigo(false)
+      return
+    }
+    setAbertos((x) => ({ ...x, [g.chave]: true }))
+    const t = setTimeout(() => {
+      document.querySelector(`[data-atividade~="${destaque}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 80)
+    return () => clearTimeout(t)
+  }, [destaque, grupos, soComigo])
 
   return (
     <div className="space-y-3">
@@ -81,7 +101,7 @@ export function Atividade({ itens, mapas, onOpenId, eu }) {
             <div key={g.chave} className="flex gap-2">
               <Avatar usuario={pessoa} size="md" />
               <div className="min-w-0 flex-1">
-                <Linha a={ultima} nome={nome} onOpenId={onOpenId} eu={eu} />
+                <Linha a={ultima} nome={nome} onOpenId={onOpenId} eu={eu} destaque={destaque} />
               </div>
             </div>
           )
@@ -103,11 +123,11 @@ export function Atividade({ itens, mapas, onOpenId, eu }) {
                 </span>
                 <span className={`text-xs text-slate-400 transition ${aberto ? 'rotate-180' : ''}`}>▾</span>
               </button>
-              <Linha a={ultima} onOpenId={onOpenId} compacta eu={eu} />
+              <Linha a={ultima} onOpenId={onOpenId} compacta eu={eu} destaque={destaque} />
               {aberto ? (
                 <div className="border-t border-slate-100 pb-1">
                   {resto.map((a) => (
-                    <Linha key={a.id} a={a} onOpenId={onOpenId} compacta eu={eu} />
+                    <Linha key={a.id} a={a} onOpenId={onOpenId} compacta eu={eu} destaque={destaque} />
                   ))}
                 </div>
               ) : (

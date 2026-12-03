@@ -57,6 +57,16 @@ function seed() {
     ctr({ cliente: 'c1', servico: 'Social media + Tráfego pago', valor: 1800, dia: 5, inicio: somaDias(-200), renovacao: somaDias(25), reajuste: 'IPCA a cada 12 meses' }),
     ctr({ cliente: 'c2', servico: 'Tráfego pago', valor: 1200, dia: 10, inicio: somaDias(-90), renovacao: somaDias(270) }),
   ]
+  const sv = (o) => ({ situacao: 'ativo', arquivo: '', obs: '', ...o })
+  const servicos = [
+    sv({ id: 'plano-essencial', nome: 'Plano Essencial', tipo: 'plano', valor: 897, descricao: 'Planejamento mensal\n5 conteúdos FEED/mês\nTráfego pago (Meta)' }),
+    sv({ id: 'plano-crescimento', nome: 'Plano Crescimento', tipo: 'plano', valor: 1497, descricao: 'Google Meu Negócio\n1 visita mensal para captação\n12 conteúdos FEED/mês\n3 vídeos/mês\nTráfego pago (Meta)' }),
+    sv({ id: 'plano-turbo', nome: 'Plano Turbo', tipo: 'plano', valor: 1997, descricao: 'Google Meu Negócio\n2 visitas mensais\n16 conteúdos FEED/mês\n6 vídeos/mês\nTráfego avançado (Meta)' }),
+    sv({ id: 'encarte', nome: 'Pacote de encartes varejo (por cliente)', tipo: 'avulso', valor: 400, descricao: 'Pacote de encartes de ofertas' }),
+    sv({ id: 'encarte-personalizado', nome: 'Encarte formulado personalizado', tipo: 'avulso', valor: 70, descricao: 'A partir de R$ 70,00 por encarte' }),
+    sv({ id: 'marca', nome: 'Formulação de marca', tipo: 'avulso', valor: 5000, descricao: 'Logo principal\nVariações da logo\nPaleta de cores\nTipografia' }),
+    sv({ id: 'arte-extra', nome: 'Arte extra (feed/story)', tipo: 'avulso', valor: 60, descricao: '' }),
+  ]
   const fx = (o) => ({ id: uid(), situacao: 'ativo', arquivo: '', obs: '', ...o })
   const fixas = [
     fx({ descricao: 'Canva Pro', categoria: 'Ferramentas e assinaturas', valor: 34.9, dia: 3 }),
@@ -84,7 +94,7 @@ function seed() {
     { id: uid(), titulo: 'Entrega do encarte quinzenal', tipo: 'entrega', data: somaDias(3), hora: '', cliente: 'c1', responsavel: 'u3', descricao: '', link: '' },
     { id: uid(), titulo: 'Gravação de Reels no Super Pac', tipo: 'gravacao', data: somaDias(5), hora: '14:30', cliente: 'c2', responsavel: 'u2', descricao: '', link: '' },
   ]
-  return { usuarios, tags, clientes, conteudos, atividades, comentarios, cobrancas, recibos, contratos, fixas, finConfig: {}, eventos, conta: null, sessao: null }
+  return { usuarios, tags, clientes, conteudos, atividades, comentarios, cobrancas, recibos, contratos, fixas, servicos, finConfig: {}, eventos, conta: null, sessao: null }
 }
 
 let db = (() => {
@@ -339,7 +349,7 @@ export const demoStore = {
   },
   async gerarMes(mes) {
     exigirArea('financeiro')
-    for (const col of ['cobrancas', 'recibos', 'contratos', 'fixas']) db[col] ||= []
+    for (const col of ['cobrancas', 'recibos', 'contratos', 'fixas', 'servicos']) db[col] ||= []
     const [y, m] = mes.split('-').map(Number)
     const ultimo = new Date(y, m, 0).getDate()
     const dataDo = (dia) => `${mes}-${String(Math.min(Number(dia) || 1, ultimo)).padStart(2, '0')}`
@@ -377,6 +387,11 @@ export const demoStore = {
     const { arquivo_novo, remover_arquivo, ...dados } = data
     if (dados.valor !== undefined) dados.valor = Number(dados.valor) || 0
     if (dados.dia !== undefined) dados.dia = Number(dados.dia) || 1
+    if (col === 'contratos' && dados.itens !== undefined) {
+      dados.itens = typeof dados.itens === 'string' ? JSON.parse(dados.itens || '[]') : dados.itens
+      dados.itens = dados.itens.map((i) => ({ ...i, qtd: Number(i.qtd) || 1, valor: Number(i.valor) || 0 }))
+      if (dados.itens.length) dados.valor = Math.round(dados.itens.reduce((t, i) => t + i.qtd * i.valor, 0) * 100) / 100
+    }
     if (arquivo_novo) dados[campoArq] = await paraDataURL(arquivo_novo)
     else if (remover_arquivo === 'true') dados[campoArq] = ''
     if (id) {
