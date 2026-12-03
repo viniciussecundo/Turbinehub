@@ -6,6 +6,7 @@ import { Calendario } from './components/Calendario'
 import { Lista } from './components/Lista'
 import { ConteudoModal } from './components/ConteudoModal'
 import { Atividade } from './components/Atividade'
+import { Requisicoes } from './components/Requisicoes'
 import { Login } from './components/Login'
 import { SelecaoPerfil } from './components/Perfis'
 import { Avatar } from './components/ui'
@@ -14,7 +15,7 @@ import { Financeiro } from './components/Financeiro'
 import { Equipe } from './components/Equipe'
 import { Agenda } from './components/Agenda'
 import { Alertas } from './components/Alertas'
-import { ehMinha, participantes, urgencia, urgenciaPara } from './lib/prazo'
+import { ehMinha, participantes, urgencia, urgenciaPara, aguardandoMeuAceite } from './lib/prazo'
 import { PERIODOS, noPeriodo } from './lib/periodo'
 import { useTema } from './lib/tema'
 import { BarraInferior, Fab, ICONES, useCelular } from './components/Shell'
@@ -244,6 +245,25 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   const notificar = (t) => {
     setAviso(t)
     setTimeout(() => setAviso(''), 2500)
+  }
+
+  // requisições que eu ainda não aceitei (mais antigas primeiro)
+  const requisicoes = useMemo(
+    () => dados.conteudos.filter((c) => c.status !== 'postado' && aguardandoMeuAceite(c, sessao.id)).sort((a, b) => a.updated.localeCompare(b.updated)),
+    [dados.conteudos, sessao.id],
+  )
+
+  async function aceitar(c) {
+    try {
+      const salvo = await api.aceitarDemanda(c.id)
+      const quem = participantes(c).filter((p) => p !== sessao.id)
+      await api.logAtividade({ acao: 'aceitou a demanda', descricao: c.titulo, conteudo: c.id, para: quem })
+      notificar(`✅ Você aceitou “${c.titulo}”`)
+      await carregar()
+      return salvo
+    } catch (err) {
+      notificar(err.message || 'Não deu para aceitar agora.')
+    }
   }
 
   async function mover(c, novoStatus) {
@@ -513,6 +533,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
             </div>
           </div>
 
+          <Requisicoes itens={requisicoes} eu={sessao.id} mapas={mapas} onAceitar={aceitar} onVer={abrir} />
           <div className="min-h-0 flex-1 overflow-y-auto">
             {visao === 'kanban' && <Kanban conteudos={filtrados} mapas={mapas} compacto={compacto} eu={sessao.id} brilho={brilho} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
             {visao === 'calendario' && <Calendario conteudos={filtrados} mapas={mapas} onOpen={abrir} onNovoData={(data_publicacao) => novo({ data_publicacao })} />}
@@ -583,6 +604,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         onClose={() => setModal({ aberto: false, conteudo: null, padrao: {} })}
         onSalvo={aoSalvar}
         onExcluir={excluir}
+        onAceitar={aceitar}
       />
 
       <Alertas

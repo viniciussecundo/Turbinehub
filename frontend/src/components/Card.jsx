@@ -89,6 +89,12 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
                 ✓ {c.envolvidos.filter((e) => e.feito).length}/{c.envolvidos.length}
               </span>
             )}
+            {(() => {
+              const n = (c.envolvidos || []).filter((e) => !e.aceito && !e.feito).length
+              return n > 0 && c.status !== 'postado' ? (
+                <span className="rounded bg-amber-100 px-1 font-medium text-amber-700" title="Pessoas que ainda não aceitaram a demanda">⏳ {n}</span>
+              ) : null
+            })()}
             {(c.bruto || c.link_bruto) && <span title="Tem material bruto">🎞️</span>}
             {(c.resultado || c.link_resultado) && <span title="Tem resultado editado">🎬</span>}
             {c.link_post && <span title="Publicado">🔗</span>}
@@ -113,7 +119,7 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
                   <Avatar usuario={usuarios[e.perfil]} />
                   <span className="min-w-0 flex-1 truncate text-slate-600">{usuarios[e.perfil]?.nome?.split(' ')[0]}</span>
                   <span className={`shrink-0 rounded-md px-1.5 py-0.5 font-medium ${cor}`}>
-                    {e.feito ? '✓ ' : '📦 '}
+                    {e.feito ? '✓ ' : e.aceito ? '📦 ' : '⏳ '}
                     {e.entrega === hoje ? 'hoje' : dataCurta(e.entrega)}
                     {u?.nivel === 'atrasado' && ' · atrasada'}
                   </span>

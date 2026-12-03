@@ -23,7 +23,7 @@ export function Alertas({ alertas, mapas, onFechar, onAbrir, celular, eu }) {
         const pessoa = mapas.usuarios[a.autor]
         if (a.tipo === 'lembrete')
           return (
-            <div key={a.id} className="pointer-events-auto flex animate-[entrar_.25s_ease-out] items-start gap-2 rounded-xl border-2 border-red-400 bg-red-50 p-3 shadow-xl">
+            <div key={a.id} className="pointer-events-auto flex animate-[entrar_.25s_ease-out] items-start gap-2 rounded-xl border-2 border-red-400 bg-red-50 aviso-entregas p-3 shadow-xl">
               <span className="text-2xl">⏰</span>
               <button onClick={() => onAbrir(a)} className="min-w-0 flex-1 text-left text-sm leading-snug text-red-900">
                 <b className="block">Suas entregas</b>

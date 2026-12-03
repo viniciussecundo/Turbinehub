@@ -4,7 +4,7 @@ import { CORES_CLIENTE, FORMATOS, STATUS, tempoAtras } from '../lib/constants'
 import { Avatar, Campo, Modal, inputCls } from './ui'
 import { ArquivoBox } from './ArquivoBox'
 import { CAMPOS_ARQUIVO, MAX_MB } from '../lib/arquivos'
-import { diasUteisAntes, fimDeSemana } from '../lib/prazo'
+import { dataHora, diasUteisAntes, fimDeSemana, haQuanto } from '../lib/prazo'
 import { dataCurta } from '../lib/constants'
 
 const vazio = (padrao) => ({
@@ -27,7 +27,8 @@ const vazio = (padrao) => ({
 const semArquivos = { arte: null, bruto: null, resultado: null }
 const semRemocao = { arte: false, bruto: false, resultado: false }
 
-export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, sessao, mapas, onClose, onSalvo, onExcluir }) {
+export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, sessao, mapas, onClose, onSalvo, onExcluir, onAceitar }) {
+  const [aceitando, setAceitando] = useState(false)
   const editando = Boolean(conteudo?.id)
   const [form, setForm] = useState(vazio())
   const [arquivos, setArquivos] = useState(semArquivos)
@@ -253,6 +254,33 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, se
                     <span className="font-medium text-red-600">⚠️ Depois da publicação</span>
                   )}
                 </div>
+                {conteudo && e.perfil && (conteudo.envolvidos || []).some((x) => x.perfil === e.perfil) && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {e.aceito ? (
+                      <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 font-medium text-emerald-700" title={`Aceitou em ${dataHora(e.aceito)}`}>
+                        ✅ Aceitou {dataHora(e.aceito)} ({haQuanto(e.aceito)})
+                      </span>
+                    ) : e.feito ? null : (
+                      <span className="rounded-md bg-amber-100 px-1.5 py-0.5 font-medium text-amber-700">⏳ Ainda não aceitou</span>
+                    )}
+                    {!e.aceito && !e.feito && e.perfil === sessao.id && onAceitar && (
+                      <button
+                        type="button"
+                        disabled={aceitando}
+                        onClick={async () => {
+                          setAceitando(true)
+                          const salvo = await onAceitar(conteudo)
+                          setAceitando(false)
+                          const meu = salvo?.envolvidos?.find((x) => x.perfil === sessao.id)
+                          if (meu?.aceito) setEnv(i, { aceito: meu.aceito })
+                        }}
+                        className="rounded-md bg-emerald-600 px-2 py-1 font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                      >
+                        {aceitando ? 'Aceitando…' : '✅ Aceitar agora'}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
               <button
                 type="button"

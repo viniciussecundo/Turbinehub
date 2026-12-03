@@ -429,6 +429,11 @@ export const demoStore = {
       else delete dados[k]
       delete dados[`remover_${k}`]
     }
+    // aceite: igual ao servidor (mantém o anterior; quem marca a si mesmo já aceita)
+    if (dados.envolvidos) {
+      const antes = id ? db.conteudos.find((c) => c.id === id)?.envolvidos || [] : []
+      dados.envolvidos = dados.envolvidos.map((e) => ({ ...e, aceito: antes.find((x) => x.perfil === e.perfil)?.aceito || (e.perfil === me() ? agora() : '') }))
+    }
     if (id) {
       const i = db.conteudos.findIndex((c) => c.id === id)
       db.conteudos[i] = { ...db.conteudos[i], ...dados, updated: agora() }
@@ -439,6 +444,14 @@ export const demoStore = {
     db.conteudos.push(rec)
     persist()
     return rec
+  },
+  async aceitarDemanda(id) {
+    const c = db.conteudos.find((x) => x.id === id)
+    const minha = c?.envolvidos?.find((e) => e.perfil === me())
+    if (!minha) throw new Error('Você não está nesta demanda.')
+    minha.aceito ||= agora()
+    persist()
+    return c
   },
   async deleteConteudo(id) {
     db.conteudos = db.conteudos.filter((c) => c.id !== id)

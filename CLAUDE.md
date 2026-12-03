@@ -29,7 +29,7 @@ App interno da agência (tipo Notion "com a cara deles"). **No ar em**
 
 | Área | id | O que tem |
 |---|---|---|
-| Conteúdos | `conteudos` | Kanban (Ideia → Criação → Revisão interna → Agendado → Postado; **só o responsável pelo post arrasta** o card ou usa "Mover para" no celular — os outros ainda mudam a etapa pela ficha), Calendário, Lista; demanda com **várias pessoas e tarefas** (✓ feito, **data de entrega por pessoa**, sugerida 2 dias úteis antes da publicação), arquivos **bruto / resultado / arte final** com prévia (imagem/vídeo), links Drive/Canva/post, comentários com **@nome**, filtro de **período**, modo **compacto**, selos de **urgência** |
+| Conteúdos | `conteudos` | Kanban (Ideia → Criação → Revisão interna → Agendado → Postado; **só o responsável pelo post arrasta** o card ou usa "Mover para" no celular — os outros ainda mudam a etapa pela ficha), Calendário, Lista; demanda com **várias pessoas e tarefas** (✓ feito, **data de entrega por pessoa**, sugerida 2 dias úteis antes da publicação), **📥 Requisições para você** no topo (quem foi marcado **aceita** a demanda, tipo aceitar uma missão; a ficha mostra "✅ Aceitou dd/mm às hh:mm" ou "⏳ Ainda não aceitou" e o card mostra ⏳ N), arquivos **bruto / resultado / arte final** com prévia (imagem/vídeo), links Drive/Canva/post, comentários com **@nome**, filtro de **período**, modo **compacto**, selos de **urgência** |
 | Clientes | `clientes` | Ficha (contato, WhatsApp, Instagram, serviços, responsável, pasta do Drive, observações); quem também tem `financeiro` vê os **contratos** do cliente na ficha e o selo de renovação no card |
 | Financeiro | `financeiro` | Abas **Visão geral** (recebimentos do mês por dia/empresa, resultado do mês, caixa e reserva, faturamento recorrente × meta, sobra prevista ÷ sócios, peso de cada cliente, renovações em 60 dias, últimos 6 meses), **Recebimentos** (cobranças aberto/pago/atrasado, comprovante), **Despesas** (recibos; categoria "Pró-labore" = retirada dos sócios) e **Contratos** (contrato de cada cliente: serviço, valor, dia do pagamento, início, **renovação**, reajuste, situação, PDF, detalhes + **despesas fixas**). **⚡ Gerar mês** lança as cobranças dos contratos ativos e as despesas fixas (sem duplicar). **📸 Quadro** = faturamento por dia para print. **⚙ Metas**: caixa inicial, meses de reserva, meta mensal, nº de sócios. Nenhum valor vem pré-cadastrado (os dados mudam; a equipe lança pelo app) |
 | Agenda | `agenda` | **📅 Minha agenda** (particular: tarefas próprias, tarefas recebidas, eventos da equipe, ✓ concluir) e **👥 Agenda da equipe** (reuniões, eventos, capturas de mídia); datas do varejo calculadas por ano com aviso "💡 Planejar"; vínculo opcional com conteúdo |
@@ -86,8 +86,9 @@ numa barrinha lateral, lembrado no navegador), **pop-ups ao vivo** (checagem a c
 | `components/Kanban.jsx`, `Card.jsx`, `Calendario.jsx`, `Lista.jsx` | Visões de Conteúdos (no celular o Kanban mostra uma etapa por vez) |
 | `components/Agenda.jsx` | Minha agenda / Agenda da equipe, modal de evento/tarefa |
 | `components/Atividade.jsx`, `Alertas.jsx` | Feed agrupado e pop-ups |
+| `components/Requisicoes.jsx` | Painel "📥 Requisições para você" (aceitar demanda) no topo de Conteúdos |
 | `components/Equipe.jsx`, `Perfis.jsx` | Tags/membros/CEO/foto; tela "Quem está usando?" |
-| `lib/prazo.js` | `participantes()`, `ehMinha()`, `urgencia()` (da publicação), `urgenciaData()`, `urgenciaPara(c, eu)` (usa a **minha data de entrega** se houver), `minhaEntrega()`, `diasUteisAntes()` (pula sábado/domingo), `fimDeSemana()` — **fonte única** dessas regras |
+| `lib/prazo.js` | `participantes()`, `ehMinha()`, `aguardandoMeuAceite()`, `haQuanto()`, `dataHora()`, `urgencia()` (da publicação), `urgenciaData()`, `urgenciaPara(c, eu)` (usa a **minha data de entrega** se houver), `minhaEntrega()`, `diasUteisAntes()` (pula sábado/domingo), `fimDeSemana()` — **fonte única** dessas regras |
 | `lib/periodo.js` | Filtro de período |
 | `lib/financas.js` | `calcular()` (todos os números do Financeiro), `renovacao()` (selo de renovação), `dataNoMes()` — **fonte única** das contas |
 | `components/Financeiro.jsx` + `FinVisao.jsx` | Abas do Financeiro, formulários (cobrança, despesa, contrato, fixa, metas); Visão geral e Quadro para print |
@@ -106,7 +107,7 @@ Em `server/migracoes.js`, aplicadas **sozinhas** no primeiro acesso (tabela `_mi
 | `0001_inicial` | meta(versao), perfis, tags (+5 padrão), clientes, conteudos, comentarios, atividades, cobrancas, recibos |
 | `0002_agenda` | tabela eventos; @todos ganha `agenda` |
 | `0003_foto_perfil` | perfis.foto |
-| `0004_demandas` | conteudos.envolvidos (`[{perfil,tarefa,feito,entrega}]` — `entrega` entrou depois, no JSON, sem migração), bruto, link_bruto, resultado, link_resultado |
+| `0004_demandas` | conteudos.envolvidos (`[{perfil,tarefa,feito,entrega,aceito}]` — `entrega` e `aceito` entraram depois, no JSON, sem migração; `aceito` só o servidor grava: `POST /api/conteudos/:id/aceitar` pela própria pessoa, ou automático para quem se marca), bruto, link_bruto, resultado, link_resultado |
 | `0005_atividade_para` | atividades.para (ids de quem a atividade "é para") |
 | `0006_agenda_pessoal` | eventos.escopo (`equipe`/`pessoal`), dono, conteudo, feito |
 | `0007_contratos_fixas` | tabelas contratos, fixas, fin_config (chave/valor); cobrancas.contrato e recibos.fixa (de onde veio o lançamento gerado) |
@@ -190,7 +191,7 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
   modo noturno, **data de entrega por pessoa** (pedido da designer: entregar ≥ 2 dias úteis antes da publicação e nunca
   em fim de semana — a data de publicação continua separada), **Financeiro completo** (ideia vinda de um chat do ChatGPT:
   quadro de faturamento por dia, despesas fixas, sobra ÷ sócios, reserva de 3 meses, metas; contratos com data de renovação
-  ficam no Financeiro e aparecem na ficha do cliente — decisão: valores só para quem tem a tag do Financeiro).
+  ficam no Financeiro e aparecem na ficha do cliente — decisão: valores só para quem tem a tag do Financeiro), tabela de preços (planos + avulsos), pop-up leva à atividade + feed minimizável, **só o responsável arrasta o card** e tocar na atividade só faz o card **brilhar**, **aceitar requisição** (a demanda chega como pedido; a pessoa aceita e quem pediu vê quando ela aceitou — serve para saber se viu).
 
 ## 11. Ideias pendentes / próximos passos possíveis
 

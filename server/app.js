@@ -505,8 +505,10 @@ const ARQ_CONTEUDO = {
   resultado: { pasta: 'resultados', tipos: MIME_MIDIA },
 }
 
-// [{ perfil, tarefa, feito }] — quem participa e o que cada um faz
-async function envolvidosValidos(db, valor) {
+// [{ perfil, tarefa, feito, entrega, aceito }] — quem participa e o que cada um faz.
+// aceito = quando a pessoa aceitou a requisição ("aceitar a missão"). Só o servidor grava:
+// vem do registro anterior, ou é agora se a pessoa marcou a si mesma.
+async function envolvidosValidos(db, valor, anteriores = [], eu = '') {
   let lista = valor
   if (typeof lista === 'string') lista = json(lista, null)
   if (!Array.isArray(lista)) throw erro(400, 'Lista de envolvidos inválida.')
@@ -523,7 +525,9 @@ async function envolvidosValidos(db, valor) {
     if (tarefa.length > 500) throw erro(400, 'Descrição da tarefa passou de 500 caracteres.')
     const entrega = String(e?.entrega || '').slice(0, 10)
     if (entrega && !/^\d{4}-\d{2}-\d{2}$/.test(entrega)) throw erro(400, 'Data de entrega inválida.')
-    out.push({ perfil, tarefa, feito: e?.feito === true || e?.feito === 'true', entrega })
+    const antes = anteriores.find((x) => x.perfil === perfil)
+    const aceito = antes?.aceito || (perfil === eu ? agora() : '')
+    out.push({ perfil, tarefa, feito: e?.feito === true || e?.feito === 'true', entrega, aceito })
   }
   return JSON.stringify(out)
 }
@@ -541,7 +545,7 @@ async function salvarConteudo(c, id) {
     ? { ...atual, ...d, updated: t }
     : { formato: 'Feed', status: 'ideia', envolvidos: '[]', ...d, id: novoId(), arte: '', bruto: '', resultado: '', created: t, updated: t }
   const temEnvolvidos = body.envolvidos !== undefined
-  if (temEnvolvidos) reg.envolvidos = await envolvidosValidos(db, body.envolvidos)
+  if (temEnvolvidos) reg.envolvidos = await envolvidosValidos(db, body.envolvidos, json(atual?.envolvidos), c.get('perfil').id)
 
   const antigos = []
   for (const [campo, cfg] of Object.entries(ARQ_CONTEUDO)) {
@@ -562,6 +566,23 @@ async function salvarConteudo(c, id) {
   return c.json({ ...reg, envolvidos: json(reg.envolvidos) })
 }
 app.post('/conteudos', (c) => salvarConteudo(c, null))
+
+// A pessoa marcada aceita a requisição (fica registrado quando)
+app.post('/conteudos/:id/aceitar', async (c) => {
+  exigir(c, 'conteudos')
+  const db = c.env.DB
+  const eu = c.get('perfil').id
+  const atual = await db.prepare('SELECT * FROM conteudos WHERE id = ?').bind(c.req.param('id')).first()
+  if (!atual) throw erro(404, 'Conteúdo não encontrado.')
+  const lista = json(atual.envolvidos)
+  const minha = lista.find((e) => e.perfil === eu)
+  if (!minha) throw erro(403, 'Você não está nesta demanda.')
+  if (!minha.aceito) {
+    minha.aceito = agora()
+    await db.batch([db.prepare('UPDATE conteudos SET envolvidos = ?, updated = ? WHERE id = ?').bind(JSON.stringify(lista), agora(), atual.id), bumpVersao(db)])
+  }
+  return c.json({ ...atual, envolvidos: lista })
+})
 app.patch('/conteudos/:id', (c) => salvarConteudo(c, c.req.param('id')))
 
 app.delete('/conteudos/:id', async (c) => {
