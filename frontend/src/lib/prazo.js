@@ -6,6 +6,26 @@ export const participantes = (c) => [...new Set([c?.responsavel, ...(c?.envolvid
 // é "minha" se sou o responsável ou tenho tarefa pendente
 export const ehMinha = (c, eu) => c?.responsavel === eu || (c?.envolvidos || []).some((e) => e.perfil === eu && !e.feito)
 
+// requisição que eu ainda não aceitei (fui marcado e não aceitei nem concluí)
+export const aguardandoMeuAceite = (c, eu) => (c?.envolvidos || []).some((e) => e.perfil === eu && !e.aceito && !e.feito)
+
+// "há 3 h", "há 2 dias" — tempo desde um horário ISO (para o aceite)
+export function haQuanto(iso) {
+  if (!iso) return ''
+  const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  if (min < 1) return 'agora'
+  if (min < 60) return `há ${min} min`
+  const h = Math.round(min / 60)
+  if (h < 24) return `há ${h} h`
+  const d = Math.round(h / 24)
+  return `há ${d} ${d === 1 ? 'dia' : 'dias'}`
+}
+export const dataHora = (iso) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} às ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
 const diasAte = (iso) => {
   const [y, m, d] = iso.split('-').map(Number)
   const [hy, hm, hd] = hojeISO().split('-').map(Number)

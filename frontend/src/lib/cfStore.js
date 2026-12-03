@@ -147,6 +147,9 @@ export const cfStore = {
     await req('/atividades', { metodo: 'POST', corpo: { acao, descricao, conteudo: conteudo || '', para } }).catch(() => {})
   },
 
+  // aceitar a requisição de uma demanda
+  aceitarDemanda: (id) => req(`/conteudos/${id}/aceitar`, { metodo: 'POST' }),
+
   // ---- Agenda
   saveEvento: (dados, id) => req(`/eventos${id ? '/' + id : ''}`, { metodo: id ? 'PATCH' : 'POST', corpo: dados }),
   deleteEvento: (id) => req(`/eventos/${id}`, { metodo: 'DELETE' }),
