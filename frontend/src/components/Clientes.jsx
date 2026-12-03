@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
-import { CORES_CLIENTE, STATUS_CLIENTE, dataCurta, hojeISO, linkInsta, linkWhats } from '../lib/constants'
+import { CORES_CLIENTE, SITUACOES, STATUS_CLIENTE, brl, dataCurta, hojeISO, linkInsta, linkWhats } from '../lib/constants'
+import { renovacao } from '../lib/financas'
 import { Avatar, Campo, Modal, clicavel, inputCls } from './ui'
 import { Fab } from './Shell'
 
@@ -43,10 +44,17 @@ function Atalho({ href, children, titulo }) {
   )
 }
 
-export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onVerConteudos }) {
+export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onVerConteudos, verContratos, onIrFinanceiro }) {
   const [busca, setBusca] = useState('')
   const [status, setStatus] = useState('Ativo')
   const [modal, setModal] = useState(null) // null | {} | cliente
+  const [contratos, setContratos] = useState([]) // só para quem tem acesso ao Financeiro
+
+  useEffect(() => {
+    if (!verContratos) return
+    api.listFin('contratos').then(setContratos, () => setContratos([]))
+  }, [verContratos])
+  const contratosDe = (id) => contratos.filter((k) => k.cliente === id)
 
   const porCliente = useMemo(() => {
     const hoje = hojeISO()
@@ -123,6 +131,14 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
                     </div>
                     <p className="truncate text-xs text-slate-500">{[c.segmento, c.cidade].filter(Boolean).join(' · ') || 'Sem segmento'}</p>
                     {c.servicos && <p className="mt-1 truncate text-xs text-slate-600">{c.servicos}</p>}
+                    {contratosDe(c.id)
+                      .filter((k) => k.situacao !== 'encerrado')
+                      .map((k) => ({ k, ren: renovacao(k) }))
+                      .filter(({ ren }) => ren && ren.n <= 60)
+                      .slice(0, 1)
+                      .map(({ k, ren }) => (
+                        <span key={k.id} className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${ren.cls}`}>🔁 {ren.texto}</span>
+                      ))}
                   </div>
                   {resp && <Avatar usuario={resp} />}
                 </div>
@@ -156,6 +172,8 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
         cliente={modal?.id ? modal : null}
         usuarios={usuarios}
         total={clientes.length}
+        contratos={modal?.id && verContratos ? contratosDe(modal.id) : null}
+        onIrFinanceiro={onIrFinanceiro}
         onClose={() => setModal(null)}
         onSalvo={async (c, novo) => {
           await api.logAtividade({ acao: novo ? 'cadastrou o cliente' : 'editou o cliente', descricao: c.empresa, conteudo: null })
@@ -167,7 +185,7 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
   )
 }
 
-function ClienteModal({ aberto, cliente, usuarios, total, onClose, onSalvo }) {
+function ClienteModal({ aberto, cliente, usuarios, total, contratos, onIrFinanceiro, onClose, onSalvo }) {
   const [f, setF] = useState(vazio())
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
@@ -262,6 +280,43 @@ function ClienteModal({ aberto, cliente, usuarios, total, onClose, onSalvo }) {
         <Campo label="Observações (tom de voz, restrições, acessos combinados…)" className="sm:col-span-2">
           <textarea className={`${inputCls} min-h-24`} value={f.observacoes} onChange={set('observacoes')} />
         </Campo>
+
+        {contratos && (
+          <div className="rounded-xl border border-slate-200 p-3 sm:col-span-2">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-600">📄 Contratos</span>
+              <button type="button" onClick={onIrFinanceiro} className="text-xs text-turbo-600 underline">
+                {contratos.length ? 'editar no Financeiro' : 'cadastrar no Financeiro'}
+              </button>
+            </div>
+            {contratos.length === 0 && <p className="text-xs text-slate-500">Nenhum contrato cadastrado para este cliente.</p>}
+            <div className="space-y-2">
+              {contratos.map((k) => {
+                const ren = k.situacao !== 'encerrado' && renovacao(k)
+                const sit = SITUACOES.find((x) => x.id === k.situacao)
+                return (
+                  <div key={k.id} className="rounded-lg bg-slate-50 p-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-medium">{k.servico || 'Contrato'}</span>
+                      <span className="shrink-0 text-sm font-semibold tabular-nums">{brl(k.valor)}/mês</span>
+                    </div>
+                    <p className="mt-1 text-slate-500">
+                      Paga todo dia {k.dia}
+                      {k.inicio && ` · início ${dataCurta(k.inicio)}`}
+                      {k.renovacao && ` · renovação ${dataCurta(k.renovacao)}`}
+                      {k.reajuste && ` · reajuste: ${k.reajuste}`}
+                    </p>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {sit && k.situacao !== 'ativo' && <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${sit.cls}`}>{sit.nome}</span>}
+                      {ren && <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${ren.cls}`}>🔁 {ren.texto}</span>}
+                    </div>
+                    {k.obs && <p className="mt-1 whitespace-pre-line text-slate-600">{k.obs}</p>}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
 
         {erro && <p className="text-sm text-red-600 sm:col-span-2">{erro}</p>}
         <div className="flex justify-end gap-2 sm:col-span-2">

@@ -705,6 +705,9 @@ app.delete('/eventos/:id', async (c) => {
 // ---------------------------------------------------------------------------
 // Financeiro — só quem tem tag que libera "financeiro" (CEOs sempre)
 // ---------------------------------------------------------------------------
+const FORMAS = ['Pix', 'Boleto', 'Transferência', 'Cartão', 'Dinheiro']
+const CATEGORIAS = ['Ferramentas e assinaturas', 'Impostos', 'Pró-labore', 'Equipe / freelas', 'Equipamentos', 'Anúncios (verba própria)', 'Outros']
+const SITUACOES = ['ativo', 'pausado', 'encerrado']
 const FIN = {
   cobrancas: {
     arquivo: 'comprovante',
@@ -716,8 +719,9 @@ const FIN = {
       vencimento: { tipo: 'data', obrigatorio: true, nome: 'Vencimento' },
       status: { tipo: 'opcao', opcoes: ['aberto', 'pago', 'cancelado'] },
       pago_em: { tipo: 'data' },
-      forma: { tipo: 'opcao', opcoes: ['Pix', 'Boleto', 'Transferência', 'Cartão', 'Dinheiro'] },
+      forma: { tipo: 'opcao', opcoes: FORMAS },
       obs: { tipo: 'texto', max: 1000 },
+      contrato: { tipo: 'texto', max: 20 },
     },
   },
   recibos: {
@@ -725,12 +729,42 @@ const FIN = {
     ordem: 'data DESC',
     spec: {
       descricao: { tipo: 'texto', max: 200, obrigatorio: true, nome: 'Descrição' },
-      categoria: {
-        tipo: 'opcao',
-        opcoes: ['Ferramentas e assinaturas', 'Impostos', 'Pró-labore', 'Equipe / freelas', 'Equipamentos', 'Anúncios (verba própria)', 'Outros'],
-      },
+      categoria: { tipo: 'opcao', opcoes: CATEGORIAS },
       valor: { tipo: 'numero', obrigatorio: true, nome: 'Valor' },
       data: { tipo: 'data', obrigatorio: true, nome: 'Data' },
+      obs: { tipo: 'texto', max: 1000 },
+      fixa: { tipo: 'texto', max: 20 },
+    },
+  },
+  // Contrato de cada cliente (gera a cobrança do mês)
+  contratos: {
+    arquivo: 'arquivo',
+    ordem: 'created',
+    padrao: { situacao: 'ativo', dia: 10 },
+    spec: {
+      cliente: { tipo: 'texto', max: 20, obrigatorio: true, nome: 'Cliente' },
+      servico: { tipo: 'texto', max: 200 },
+      valor: { tipo: 'numero', obrigatorio: true, nome: 'Valor mensal' },
+      dia: { tipo: 'numero', inteiro: true, de: 1, ate: 31, obrigatorio: true, nome: 'Dia do pagamento' },
+      inicio: { tipo: 'data' },
+      renovacao: { tipo: 'data' },
+      reajuste: { tipo: 'texto', max: 200 },
+      situacao: { tipo: 'opcao', opcoes: SITUACOES },
+      forma: { tipo: 'opcao', opcoes: FORMAS },
+      obs: { tipo: 'texto', max: 2000 },
+    },
+  },
+  // Despesa que se repete todo mês (gera o lançamento do mês)
+  fixas: {
+    arquivo: 'arquivo',
+    ordem: 'dia, descricao',
+    padrao: { situacao: 'ativo', dia: 10 },
+    spec: {
+      descricao: { tipo: 'texto', max: 200, obrigatorio: true, nome: 'Descrição' },
+      categoria: { tipo: 'opcao', opcoes: CATEGORIAS },
+      valor: { tipo: 'numero', obrigatorio: true, nome: 'Valor' },
+      dia: { tipo: 'numero', inteiro: true, de: 1, ate: 31, obrigatorio: true, nome: 'Dia do pagamento' },
+      situacao: { tipo: 'opcao', opcoes: SITUACOES },
       obs: { tipo: 'texto', max: 1000 },
     },
   },
@@ -756,8 +790,9 @@ async function salvarFin(c, id) {
   if (id && !atual) throw erro(404, 'Registro não encontrado.')
   const d = limpar(f.spec, body, { criando: !id })
   const t = agora()
-  const reg = id ? { ...atual, ...d, updated: t } : { ...(f.nome === 'cobrancas' ? { status: 'aberto' } : {}), ...d, id: novoId(), [f.arquivo]: '', created: t, updated: t }
-  if (f.nome === 'cobrancas' && reg.cliente && !(await db.prepare('SELECT id FROM clientes WHERE id = ?').bind(reg.cliente).first())) {
+  const padrao = f.nome === 'cobrancas' ? { status: 'aberto' } : f.padrao || {}
+  const reg = id ? { ...atual, ...d, updated: t } : { ...padrao, ...d, id: novoId(), [f.arquivo]: '', created: t, updated: t }
+  if ((f.nome === 'cobrancas' || f.nome === 'contratos') && reg.cliente && !(await db.prepare('SELECT id FROM clientes WHERE id = ?').bind(reg.cliente).first())) {
     throw erro(400, 'Cliente não encontrado.')
   }
   const novo = await salvarArquivo(c.env.ARQUIVOS, f.nome, reg.id, body[f.arquivo] || body.arquivo_novo, { tipos: MIME_DOC, maxMB: 10 })
@@ -785,6 +820,79 @@ app.delete('/fin/:col/:id', async (c) => {
   return c.body(null, 204)
 })
 
+// Gera os lançamentos do mês: uma cobrança por contrato ativo e uma despesa por despesa fixa ativa.
+// Não duplica: o que já foi gerado para o mês (mesmo contrato / mesma fixa) é pulado.
+app.post('/fin-gerar', async (c) => {
+  exigir(c, 'financeiro')
+  const db = c.env.DB
+  const { mes } = await lerCorpo(c)
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(mes || ''))) throw erro(400, 'Mês inválido.')
+  const [y, m] = mes.split('-').map(Number)
+  const ultimo = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const dataDo = (dia) => `${mes}-${String(Math.min(Number(dia) || 1, ultimo)).padStart(2, '0')}`
+  const fimMes = `${mes}-${String(ultimo).padStart(2, '0')}`
+  const t = agora()
+  const ops = []
+
+  const { results: contratos } = await db
+    .prepare("SELECT k.* FROM contratos k JOIN clientes cl ON cl.id = k.cliente WHERE k.situacao = 'ativo' AND (k.inicio = '' OR k.inicio <= ?)")
+    .bind(fimMes)
+    .all()
+  const jaCob = new Set((await db.prepare("SELECT contrato FROM cobrancas WHERE contrato != '' AND vencimento LIKE ?").bind(mes + '%').all()).results.map((r) => r.contrato))
+  for (const k of contratos.filter((k) => !jaCob.has(k.id))) {
+    ops.push(
+      db
+        .prepare(
+          `INSERT INTO cobrancas (id, cliente, descricao, valor, vencimento, status, pago_em, forma, comprovante, obs, contrato, created, updated)
+           VALUES (?, ?, ?, ?, ?, 'aberto', '', ?, '', '', ?, ?, ?)`,
+        )
+        .bind(novoId(), k.cliente, k.servico || 'Mensalidade', k.valor, dataDo(k.dia), k.forma, k.id, t, t),
+    )
+  }
+  const cobrancas = ops.length
+
+  const { results: fixas } = await db.prepare("SELECT * FROM fixas WHERE situacao = 'ativo'").all()
+  const jaRec = new Set((await db.prepare("SELECT fixa FROM recibos WHERE fixa != '' AND data LIKE ?").bind(mes + '%').all()).results.map((r) => r.fixa))
+  for (const x of fixas.filter((x) => !jaRec.has(x.id))) {
+    ops.push(
+      db
+        .prepare(
+          `INSERT INTO recibos (id, descricao, categoria, valor, data, arquivo, obs, fixa, created, updated)
+           VALUES (?, ?, ?, ?, ?, '', '', ?, ?, ?)`,
+        )
+        .bind(novoId(), x.descricao, x.categoria, x.valor, dataDo(x.dia), x.id, t, t),
+    )
+  }
+  if (ops.length) await db.batch(ops)
+  return c.json({ cobrancas, despesas: ops.length - cobrancas })
+})
+
+// Metas e caixa do Financeiro
+const SPEC_FIN_CONFIG = {
+  caixa_inicial: { tipo: 'numero', nome: 'Caixa inicial' },
+  caixa_desde: { tipo: 'data', nome: 'Data do caixa inicial' },
+  meses_reserva: { tipo: 'numero', inteiro: true, de: 0, ate: 24, nome: 'Meses de reserva' },
+  meta_mensal: { tipo: 'numero', nome: 'Meta de faturamento' },
+  socios: { tipo: 'numero', inteiro: true, de: 1, ate: 20, nome: 'Número de sócios' },
+}
+app.get('/fin-config', async (c) => {
+  exigir(c, 'financeiro')
+  const { results } = await c.env.DB.prepare('SELECT * FROM fin_config').all()
+  const out = {}
+  for (const r of results) if (r.chave in SPEC_FIN_CONFIG) out[r.chave] = SPEC_FIN_CONFIG[r.chave].tipo === 'numero' ? Number(r.valor) || 0 : r.valor
+  return c.json(out)
+})
+app.put('/fin-config', async (c) => {
+  exigir(c, 'financeiro')
+  const db = c.env.DB
+  const d = limpar(SPEC_FIN_CONFIG, await lerCorpo(c))
+  const ops = Object.entries(d).map(([k, v]) =>
+    db.prepare('INSERT INTO fin_config (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor').bind(k, String(v)),
+  )
+  if (ops.length) await db.batch(ops)
+  return c.json(d)
+})
+
 app.get('/fin/:col/:id/arquivo', async (c) => {
   const f = fin(c)
   const r = await c.env.DB.prepare(`SELECT ${f.arquivo} AS k FROM ${f.nome} WHERE id = ?`).bind(c.req.param('id')).first()
@@ -798,7 +906,7 @@ app.get('/backup', async (c) => {
   exigirCEO(c)
   const db = c.env.DB
   const out = { gerado_em: agora(), versao_app: 1 }
-  for (const t of ['perfis', 'tags', 'clientes', 'conteudos', 'comentarios', 'atividades', 'eventos', 'cobrancas', 'recibos']) {
+  for (const t of ['perfis', 'tags', 'clientes', 'conteudos', 'comentarios', 'atividades', 'eventos', 'cobrancas', 'recibos', 'contratos', 'fixas', 'fin_config']) {
     out[t] = (await db.prepare(`SELECT * FROM ${t}`).all()).results
   }
   const dia = agora().slice(0, 10)

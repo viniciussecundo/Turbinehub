@@ -66,6 +66,8 @@ function png() {
 
   // 3) financeiro com comprovante
   await a.getByRole('button', { name: 'Financeiro', exact: true }).click()
+  await a.getByText('Comece cadastrando os contratos').waitFor()
+  await a.getByRole('button', { name: /^Recebimentos/ }).click()
   await a.getByRole('button', { name: '+ Nova cobrança' }).click()
   await a.locator('form select').first().selectOption({ label: 'Mercado Teste' })
   await a.getByPlaceholder('1500,00').fill('1.800,00')
@@ -75,6 +77,32 @@ function png() {
   await a.getByRole('button', { name: 'Recebido' }).click()
   await a.getByText('Pago', { exact: true }).first().waitFor()
   console.log('financeiro: cobrança com comprovante criada e marcada como paga')
+
+  // 3b) contrato com renovação, despesa fixa, gerar mês e quadro para print
+  await a.getByRole('button', { name: /^Contratos/ }).click()
+  await a.getByRole('button', { name: '+ Novo contrato' }).first().click()
+  await a.locator('form select').first().selectOption({ label: 'Mercado Teste' })
+  await a.getByPlaceholder(/Social media \+ tráfego/).fill('Social media + tráfego')
+  await a.getByPlaceholder('997,00').fill('997,00')
+  await a.locator('form input[type=number]').fill('15')
+  const ren = new Date(Date.now() + 20 * 86400e3)
+  await a.locator('form input[type=date]').nth(1).fill(ren.toISOString().slice(0, 10))
+  await a.getByText(/Renova em 2\d dia/).first().waitFor()
+  await a.getByRole('button', { name: 'Salvar' }).click()
+  await a.getByText('Social media + tráfego').waitFor()
+  await a.getByRole('button', { name: '+ Despesa fixa' }).click()
+  await a.getByPlaceholder(/ChatGPT Plus/).fill('ChatGPT Plus')
+  await a.getByPlaceholder('100,00').fill('100')
+  await a.getByRole('button', { name: 'Salvar' }).click()
+  await a.getByText('ChatGPT Plus').waitFor()
+  await a.getByRole('button', { name: '⚡ Gerar mês' }).click()
+  await a.getByText(/1 cobrança\(s\) e 1 despesa/).waitFor()
+  await a.getByRole('button', { name: 'Visão geral' }).click()
+  await a.getByText('Renovações de contrato (próximos 60 dias)').waitFor()
+  await a.getByRole('button', { name: '📸 Quadro' }).click()
+  await a.getByText('Projeção anual').waitFor()
+  await a.keyboard.press('Escape')
+  console.log('financeiro: contrato, despesa fixa, gerar mês, visão geral e quadro')
 
   // 4) tag "Arte"
   await a.getByRole('button', { name: 'Equipe', exact: true }).click()

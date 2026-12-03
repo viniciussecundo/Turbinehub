@@ -1,8 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
-import { CATEGORIAS_DESPESA, FORMAS_PAGAMENTO, brl, dataCurta, hojeISO, mesISO, nomeMes, somaMes } from '../lib/constants'
+import { CATEGORIAS_DESPESA, FORMAS_PAGAMENTO, RETIRADA, SITUACOES, brl, dataCurta, hojeISO, mesISO, nomeCategoria, nomeMes, somaMes } from '../lib/constants'
+import { calcular, renovacao, soma } from '../lib/financas'
 import { Campo, Modal, clicavel, inputCls } from './ui'
 import { Fab } from './Shell'
+import { Kpi, QuadroPrint, VisaoGeral } from './FinVisao'
+
+const ABAS = [
+  ['visao', 'Visão geral'],
+  ['cobrancas', 'Recebimentos'],
+  ['recibos', 'Despesas'],
+  ['contratos', 'Contratos'],
+]
+const NOVO = { cobrancas: ['+ Nova cobrança', 'Cobrança'], recibos: ['+ Nova despesa', 'Despesa'], contratos: ['+ Novo contrato', 'Contrato'] }
+const situacaoDe = (id) => SITUACOES.find((s) => s.id === id) || SITUACOES[0]
 
 const situacao = (c) => {
   if (c.status === 'pago') return { nome: 'Pago', cls: 'bg-emerald-100 text-emerald-700' }
@@ -11,23 +22,15 @@ const situacao = (c) => {
   return { nome: 'Em aberto', cls: 'bg-amber-100 text-amber-700' }
 }
 
-function Kpi({ titulo, valor, cor = '', detalhe }) {
-  return (
-    <div className="w-[42vw] shrink-0 snap-start rounded-xl border border-slate-200 bg-white p-3 shadow-sm md:w-auto md:p-4">
-      <p className="text-xs font-medium text-slate-500">{titulo}</p>
-      <p className={`mt-1 text-lg font-bold tabular-nums md:text-xl ${cor}`}>{valor}</p>
-      {detalhe && <p className="mt-0.5 text-xs text-slate-400">{detalhe}</p>}
-    </div>
-  )
-}
-
 export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
   const [mes, setMes] = useState(mesISO())
-  const [aba, setAba] = useState('cobrancas')
-  const [cobrancas, setCobrancas] = useState(null)
-  const [recibos, setRecibos] = useState(null)
+  const [aba, setAba] = useState('visao')
+  const [dados, setDados] = useState(null) // { cobrancas, recibos, contratos, fixas, config }
   const [erro, setErro] = useState('')
   const [modal, setModal] = useState(null) // { col, registro }
+  const [quadro, setQuadro] = useState(false)
+  const [config, setConfig] = useState(false)
+  const [gerando, setGerando] = useState(false)
 
   const tratar = useCallback(
     (err) => {
@@ -39,9 +42,14 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
 
   const carregar = useCallback(async () => {
     try {
-      const [c, r] = await Promise.all([api.listFin('cobrancas'), api.listFin('recibos')])
-      setCobrancas(c)
-      setRecibos(r)
+      const [cobrancas, recibos, contratos, fixas, config] = await Promise.all([
+        api.listFin('cobrancas'),
+        api.listFin('recibos'),
+        api.listFin('contratos'),
+        api.listFin('fixas'),
+        api.getFinConfig(),
+      ])
+      setDados({ cobrancas, recibos, contratos, fixas, config })
       setErro('')
     } catch (err) {
       tratar(err)
@@ -52,30 +60,35 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
     carregar()
   }, [carregar])
 
+  const cobrancas = dados?.cobrancas
   const doMes = useMemo(
     () => ({
-      cobrancas: (cobrancas || []).filter((c) => c.vencimento.startsWith(mes)),
-      recibos: (recibos || []).filter((r) => r.data.startsWith(mes)),
+      cobrancas: (dados?.cobrancas || []).filter((c) => c.vencimento.startsWith(mes)),
+      recibos: (dados?.recibos || []).filter((r) => r.data.startsWith(mes)),
     }),
-    [cobrancas, recibos, mes],
+    [dados, mes],
   )
 
-  const resumo = useMemo(() => {
-    const hoje = hojeISO()
-    const soma = (l) => l.reduce((t, x) => t + (Number(x.valor) || 0), 0)
-    const atrasadas = (cobrancas || []).filter((c) => c.status === 'aberto' && c.vencimento < hoje)
-    const recebido = soma(doMes.cobrancas.filter((c) => c.status === 'pago'))
-    const despesas = soma(doMes.recibos)
-    return {
-      previsto: soma(doMes.cobrancas.filter((c) => c.status !== 'cancelado')),
-      recebido,
-      aReceber: soma(doMes.cobrancas.filter((c) => c.status === 'aberto')),
-      atrasado: soma(atrasadas),
-      qtdAtrasadas: atrasadas.length,
-      despesas,
-      saldo: recebido - despesas,
+  const r = useMemo(
+    () =>
+      dados &&
+      calcular({ mes, cobrancas: dados.cobrancas, recibos: dados.recibos, contratos: dados.contratos, fixas: dados.fixas, config: dados.config, clientesMap: mapas.clientes }),
+    [dados, mes, mapas.clientes],
+  )
+
+  async function gerarMes() {
+    setGerando(true)
+    try {
+      const n = await api.gerarMes(mes)
+      if (!n.cobrancas && !n.despesas) notificar(dados?.contratos.length ? `${nomeMes(mes)} já está gerado.` : 'Cadastre os contratos primeiro (aba Contratos).')
+      else notificar(`⚡ ${nomeMes(mes)}: ${n.cobrancas} cobrança(s) e ${n.despesas} despesa(s) fixa(s) lançadas`)
+      carregar()
+    } catch (err) {
+      tratar(err)
+    } finally {
+      setGerando(false)
     }
-  }, [cobrancas, doMes])
+  }
 
   async function marcarPago(c) {
     try {
@@ -121,7 +134,19 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
     }
   }
 
-  const carregando = cobrancas === null || recibos === null
+  const carregando = dados === null
+  const contratosPorCliente = useMemo(() => {
+    const out = {}
+    for (const k of dados?.contratos || []) (out[k.cliente] ||= []).push(k)
+    return Object.entries(out).sort(([a], [b]) => (mapas.clientes[a]?.empresa || '').localeCompare(mapas.clientes[b]?.empresa || ''))
+  }, [dados, mapas.clientes])
+
+  const novo = NOVO[aba]
+  const contagem = {
+    cobrancas: doMes.cobrancas.length,
+    recibos: doMes.recibos.length,
+    contratos: (dados?.contratos || []).filter((k) => k.situacao === 'ativo').length,
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -137,39 +162,60 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {aba === 'cobrancas' && (
-              <button onClick={repetirMesAnterior} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50 max-md:px-2.5 max-md:text-xs" title="Cria as mensalidades deste mês com base no mês anterior">
-                ↻ Repetir mês anterior
+            <button
+              onClick={gerarMes}
+              disabled={gerando || carregando}
+              className="rounded-lg border border-turbo-400 bg-white px-3 py-2 text-sm font-medium text-turbo-700 hover:bg-turbo-50 disabled:opacity-50 max-md:px-2.5 max-md:text-xs"
+              title="Lança as cobranças dos contratos ativos e as despesas fixas deste mês (não duplica)"
+            >
+              {gerando ? 'Gerando…' : '⚡ Gerar mês'}
+            </button>
+            <button onClick={() => setQuadro(true)} disabled={carregando} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50 max-md:px-2.5 max-md:text-xs">
+              📸 Quadro
+            </button>
+            <button onClick={() => setConfig(true)} disabled={carregando} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50 max-md:px-2.5 max-md:text-xs" aria-label="Metas e caixa" title="Metas e caixa">
+              ⚙<span className="hidden sm:inline"> Metas</span>
+            </button>
+            {novo && (
+              <button onClick={() => setModal({ col: aba, registro: null })} className="hidden rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600 md:block">
+                {novo[0]}
               </button>
             )}
-            <button
-              onClick={() => setModal({ col: aba, registro: null })}
-              className="hidden rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-600 md:block"
-            >
-              {aba === 'cobrancas' ? '+ Nova cobrança' : '+ Novo recibo'}
-            </button>
           </div>
         </div>
 
-        <div className="scroll-x -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 lg:grid-cols-5">
-          <Kpi titulo="Previsto no mês" valor={brl(resumo.previsto)} />
-          <Kpi titulo="Recebido" valor={brl(resumo.recebido)} cor="text-emerald-600" />
-          <Kpi titulo="A receber" valor={brl(resumo.aReceber)} cor="text-amber-600" />
-          <Kpi
-            titulo="Atrasado (todos os meses)"
-            valor={brl(resumo.atrasado)}
-            cor={resumo.atrasado ? 'text-red-600' : ''}
-            detalhe={resumo.qtdAtrasadas ? `${resumo.qtdAtrasadas} cobrança(s)` : 'Nenhum atraso'}
-          />
-          <Kpi titulo="Despesas · Saldo" valor={brl(resumo.despesas)} detalhe={`Saldo do mês: ${brl(resumo.saldo)}`} />
-        </div>
+        {r && (
+          <div className="scroll-x -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 lg:grid-cols-5">
+            <Kpi titulo={r.projecao ? 'Previsto no mês (contratos)' : 'Previsto no mês'} valor={brl(r.previsto)} detalhe={`Recorrente: ${brl(r.recorrente)}/mês`} />
+            <Kpi titulo="Recebido" valor={brl(r.recebido)} cor="text-emerald-600" detalhe={r.previsto ? `${Math.round((r.recebido / r.previsto) * 100)}% do previsto` : undefined} />
+            <Kpi titulo="A receber" valor={brl(r.aReceber)} cor="text-amber-600" />
+            <Kpi
+              titulo="Atrasado (todos os meses)"
+              valor={brl(r.atrasado)}
+              cor={r.atrasado ? 'text-red-600' : ''}
+              detalhe={r.qtdAtrasadas ? `${r.qtdAtrasadas} cobrança(s)` : 'Nenhum atraso'}
+            />
+            <Kpi titulo="Fica na empresa" valor={brl(r.ficaNaEmpresa)} cor={r.ficaNaEmpresa < 0 ? 'text-red-600' : ''} detalhe={`Despesas ${brl(r.despesas)} · Retiradas ${brl(r.retiradas)}`} />
+          </div>
+        )}
 
-        <div className="flex rounded-lg bg-white p-0.5 shadow-sm sm:w-fit">
-          {[['cobrancas', `Recebimentos (${doMes.cobrancas.length})`], ['recibos', `Despesas e recibos (${doMes.recibos.length})`]].map(([id, nome]) => (
-            <button key={id} onClick={() => setAba(id)} className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-xs sm:text-sm ${aba === id ? 'bg-ink-900 text-white' : 'text-slate-600'}`}>
-              {nome}
-            </button>
-          ))}
+        <div className="scroll-x -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <div className="flex w-max rounded-lg bg-white p-0.5 shadow-sm sm:w-fit">
+            {ABAS.map(([id, nome]) => (
+              <button
+                key={id}
+                onClick={() => setAba(id)}
+                aria-pressed={aba === id}
+                className={`flex items-center gap-1 whitespace-nowrap rounded-md px-3 py-1.5 text-xs sm:text-sm ${aba === id ? 'bg-ink-900 text-white' : 'text-slate-600'}`}
+              >
+                {nome}
+                {contagem[id] !== undefined && <span className="opacity-70">({contagem[id]})</span>}
+                {id === 'contratos' && r?.alertasRenovacao > 0 && (
+                  <span className="rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white" title="Renovações próximas ou vencidas">{r.alertasRenovacao}</span>
+                )}
+              </button>
+            ))}
+          </div>
         </div>
         {erro && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{erro}</p>}
       </div>
@@ -177,79 +223,213 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28 sm:px-6 md:pb-6">
         {carregando && <p className="py-10 text-center text-sm text-slate-500">Carregando…</p>}
 
+        {!carregando && aba === 'visao' && (
+          <VisaoGeral
+            r={r}
+            mes={mes}
+            mapas={mapas}
+            onIrPara={setAba}
+            onConfig={() => setConfig(true)}
+            onAbrirContrato={(k) => setModal({ col: 'contratos', registro: k })}
+          />
+        )}
+
         {!carregando && aba === 'cobrancas' && (
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            {doMes.cobrancas.length === 0 && (
-              <p className="px-4 py-10 text-center text-sm text-slate-500">
-                Nenhuma cobrança em {nomeMes(mes)}. Use “Repetir mês anterior” ou “Nova cobrança”.
-              </p>
-            )}
-            {[...doMes.cobrancas]
-              .sort((a, b) => a.vencimento.localeCompare(b.vencimento))
-              .map((c) => {
-                const s = situacao(c)
-                const cli = mapas.clientes[c.cliente]
-                return (
-                  <div
-                    key={c.id}
-                    {...clicavel(() => setModal({ col: 'cobrancas', registro: c }), { semPapel: true })}
-                    className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-4 py-3 last:border-0 hover:bg-slate-50"
-                  >
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: cli?.cor || '#94a3b8' }} />
-                    <div className="min-w-0 flex-1 basis-[75%] sm:basis-0">
-                      <p className="truncate text-sm font-medium">{cli?.empresa || 'Cliente removido'}</p>
-                      <p className="truncate text-xs text-slate-500">
-                        {c.descricao || 'Cobrança'} · vence {dataCurta(c.vencimento)}
-                        {c.status === 'pago' && c.pago_em && <> · pago {dataCurta(c.pago_em)}{c.forma && ` via ${c.forma}`}</>}
-                      </p>
+          <>
+            <div className="mb-2 flex justify-end">
+              <button onClick={repetirMesAnterior} className="text-xs text-slate-500 underline hover:text-turbo-600" title="Cria as cobranças deste mês copiando as do mês anterior">
+                ↻ Repetir cobranças do mês anterior
+              </button>
+            </div>
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+              {doMes.cobrancas.length === 0 && (
+                <p className="px-4 py-10 text-center text-sm text-slate-500">
+                  Nenhuma cobrança em {nomeMes(mes)}. Use “⚡ Gerar mês” para lançar as cobranças dos contratos.
+                </p>
+              )}
+              {[...doMes.cobrancas]
+                .sort((a, b) => a.vencimento.localeCompare(b.vencimento))
+                .map((c) => {
+                  const s = situacao(c)
+                  const cli = mapas.clientes[c.cliente]
+                  return (
+                    <div
+                      key={c.id}
+                      {...clicavel(() => setModal({ col: 'cobrancas', registro: c }), { semPapel: true })}
+                      className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-4 py-3 last:border-0 hover:bg-slate-50"
+                    >
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: cli?.cor || '#94a3b8' }} />
+                      <div className="min-w-0 flex-1 basis-[75%] sm:basis-0">
+                        <p className="truncate text-sm font-medium">{cli?.empresa || 'Cliente removido'}</p>
+                        <p className="truncate text-xs text-slate-500">
+                          {c.descricao || 'Cobrança'} · vence {dataCurta(c.vencimento)}
+                          {c.status === 'pago' && c.pago_em && <> · pago {dataCurta(c.pago_em)}{c.forma && ` via ${c.forma}`}</>}
+                        </p>
+                      </div>
+                      <span className="ml-auto text-sm font-semibold tabular-nums sm:ml-0">{brl(c.valor)}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${s.cls}`}>{s.nome}</span>
+                      <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+                        {c.comprovante && (
+                          <button onClick={() => abrirArquivo('cobrancas', c)} className="rounded-lg px-2 py-1 text-sm hover:bg-slate-200" title="Ver comprovante" aria-label="Ver comprovante">📎</button>
+                        )}
+                        {c.status === 'aberto' && (
+                          <button onClick={() => marcarPago(c)} className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700">
+                            Recebido
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <span className="ml-auto text-sm font-semibold tabular-nums sm:ml-0">{brl(c.valor)}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${s.cls}`}>{s.nome}</span>
-                    <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-                      {c.comprovante && (
-                        <button onClick={() => abrirArquivo('cobrancas', c)} className="rounded-lg px-2 py-1 text-sm hover:bg-slate-200" title="Ver comprovante">📎</button>
-                      )}
-                      {c.status === 'aberto' && (
-                        <button onClick={() => marcarPago(c)} className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700">
-                          Recebido
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-          </div>
+                  )
+                })}
+            </div>
+          </>
         )}
 
         {!carregando && aba === 'recibos' && (
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            {doMes.recibos.length === 0 && <p className="px-4 py-10 text-center text-sm text-slate-500">Nenhum recibo em {nomeMes(mes)}.</p>}
-            {doMes.recibos.map((r) => (
-              <div
-                key={r.id}
-                {...clicavel(() => setModal({ col: 'recibos', registro: r }), { semPapel: true })}
-                className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-4 py-3 last:border-0 hover:bg-slate-50"
-              >
-                <span className="w-12 text-xs text-slate-500">{dataCurta(r.data)}</span>
-                <div className="min-w-0 flex-1 basis-[75%] sm:basis-0">
-                  <p className="truncate text-sm font-medium">{r.descricao}</p>
-                  <p className="truncate text-xs text-slate-500">{r.categoria || 'Sem categoria'}</p>
+            {doMes.recibos.length === 0 && <p className="px-4 py-10 text-center text-sm text-slate-500">Nenhuma despesa em {nomeMes(mes)}. As despesas fixas entram com “⚡ Gerar mês”.</p>}
+            {[...doMes.recibos]
+              .sort((a, b) => a.data.localeCompare(b.data))
+              .map((r) => (
+                <div
+                  key={r.id}
+                  {...clicavel(() => setModal({ col: 'recibos', registro: r }), { semPapel: true })}
+                  className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-4 py-3 last:border-0 hover:bg-slate-50"
+                >
+                  <span className="w-12 text-xs text-slate-500">{dataCurta(r.data)}</span>
+                  <div className="min-w-0 flex-1 basis-[75%] sm:basis-0">
+                    <p className="truncate text-sm font-medium">{r.descricao}</p>
+                    <p className="truncate text-xs text-slate-500">
+                      {nomeCategoria(r.categoria)}
+                      {r.fixa && ' · fixa'}
+                    </p>
+                  </div>
+                  <span className={`ml-auto text-sm font-semibold tabular-nums sm:ml-0 ${r.categoria === RETIRADA ? 'text-violet-600' : ''}`}>{brl(r.valor)}</span>
+                  <div onClick={(e) => e.stopPropagation()}>
+                    {r.arquivo ? (
+                      <button onClick={() => abrirArquivo('recibos', r)} className="rounded-lg px-2 py-1 text-sm hover:bg-slate-200" title="Ver recibo" aria-label="Ver recibo">📎</button>
+                    ) : (
+                      <span className="px-2 text-xs text-slate-400" title="Sem arquivo">—</span>
+                    )}
+                  </div>
                 </div>
-                <span className="ml-auto text-sm font-semibold tabular-nums sm:ml-0">{brl(r.valor)}</span>
-                <div onClick={(e) => e.stopPropagation()}>
-                  {r.arquivo ? (
-                    <button onClick={() => abrirArquivo('recibos', r)} className="rounded-lg px-2 py-1 text-sm hover:bg-slate-200" title="Ver recibo">📎</button>
-                  ) : (
-                    <span className="px-2 text-xs text-slate-400" title="Sem arquivo">—</span>
-                  )}
+              ))}
+            {doMes.recibos.length > 0 && (
+              <div className="flex flex-wrap justify-end gap-x-4 gap-y-1 bg-slate-50 px-4 py-2 text-xs text-slate-600">
+                <span>Operação: <b className="tabular-nums">{brl(r.despesas)}</b></span>
+                <span>Retiradas: <b className="tabular-nums">{brl(r.retiradas)}</b></span>
+                <span>Total: <b className="tabular-nums">{brl(soma(doMes.recibos))}</b></span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {!carregando && aba === 'contratos' && (
+          <div className="space-y-6">
+            <section>
+              <div className="mb-2 flex items-end justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold">Contratos por cliente</h3>
+                  <p className="text-xs text-slate-500">
+                    {r.ativos.length} ativo(s) · <b className="tabular-nums">{brl(r.recorrente)}</b>/mês · {brl(r.anual)}/ano
+                  </p>
                 </div>
               </div>
-            ))}
+              {contratosPorCliente.length === 0 && (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-500">
+                  Nenhum contrato ainda. Cadastre o de cada cliente: serviço, valor mensal, dia do pagamento e data de renovação.
+                  <div>
+                    <button onClick={() => setModal({ col: 'contratos', registro: null })} className="mt-3 rounded-lg bg-turbo-500 px-4 py-2 text-sm font-semibold text-white hover:bg-turbo-600">
+                      + Novo contrato
+                    </button>
+                  </div>
+                </div>
+              )}
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {contratosPorCliente.map(([cliente, lista]) => {
+                  const cli = mapas.clientes[cliente]
+                  const ativo = soma(lista.filter((k) => k.situacao === 'ativo'))
+                  return (
+                    <div key={cliente} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                      <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5">
+                        <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: cli?.cor || '#94a3b8' }} />
+                        <h4 className="min-w-0 flex-1 truncate font-semibold">{cli?.empresa || 'Cliente removido'}</h4>
+                        <span className="text-sm font-bold tabular-nums">{brl(ativo)}</span>
+                      </div>
+                      {lista.map((k) => {
+                        const ren = renovacao(k)
+                        const sit = situacaoDe(k.situacao)
+                        return (
+                          <div
+                            key={k.id}
+                            {...clicavel(() => setModal({ col: 'contratos', registro: k }), { semPapel: true })}
+                            className={`cursor-pointer border-b border-slate-100 px-4 py-2.5 last:border-0 hover:bg-slate-50 ${k.situacao === 'encerrado' ? 'opacity-60' : ''}`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <p className="min-w-0 flex-1 truncate text-sm font-medium">{k.servico || 'Contrato'}</p>
+                              <span className="text-sm font-semibold tabular-nums">{brl(k.valor)}</span>
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                              <span>todo dia {k.dia}</span>
+                              {k.inicio && <span>· desde {dataCurta(k.inicio)}</span>}
+                              {k.situacao !== 'ativo' && <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${sit.cls}`}>{sit.nome}</span>}
+                              {ren && k.situacao !== 'encerrado' && (
+                                <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${ren.cls}`} title={`Renovação: ${dataCurta(k.renovacao)}`}>
+                                  🔁 {ren.texto}
+                                </span>
+                              )}
+                              {k.arquivo && <span title="Contrato anexado">📎</span>}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+
+            <section>
+              <div className="mb-2 flex items-end justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold">Despesas fixas (todo mês)</h3>
+                  <p className="text-xs text-slate-500">
+                    Operação: <b className="tabular-nums">{brl(r.custoFixo)}</b>/mês
+                    {r.retiradaFixa > 0 && <> · Retiradas fixas: <b className="tabular-nums">{brl(r.retiradaFixa)}</b></>}
+                  </p>
+                </div>
+                <button onClick={() => setModal({ col: 'fixas', registro: null })} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50">
+                  + Despesa fixa
+                </button>
+              </div>
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                {(dados.fixas || []).length === 0 && (
+                  <p className="px-4 py-8 text-center text-sm text-slate-500">Ferramentas, funcionária, DAS, retiradas fixas… cadastre aqui o que se repete todo mês.</p>
+                )}
+                {dados.fixas.map((x) => (
+                  <div
+                    key={x.id}
+                    {...clicavel(() => setModal({ col: 'fixas', registro: x }))}
+                    className={`flex cursor-pointer items-center gap-3 border-b border-slate-100 px-4 py-2.5 last:border-0 hover:bg-slate-50 ${x.situacao !== 'ativo' ? 'opacity-60' : ''}`}
+                  >
+                    <span className="w-14 shrink-0 text-xs text-slate-500">dia {x.dia}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{x.descricao}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        {nomeCategoria(x.categoria)}
+                        {x.situacao !== 'ativo' && ` · ${situacaoDe(x.situacao).nome}`}
+                      </p>
+                    </div>
+                    <span className={`text-sm font-semibold tabular-nums ${x.categoria === RETIRADA ? 'text-violet-600' : ''}`}>{brl(x.valor)}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
           </div>
         )}
       </div>
 
-      <Fab rotulo={aba === 'cobrancas' ? 'Cobrança' : 'Recibo'} onClick={() => setModal({ col: aba, registro: null })} />
+      {novo && <Fab rotulo={novo[1]} onClick={() => setModal({ col: aba, registro: null })} />}
 
       <FinModal
         modal={modal}
@@ -263,7 +443,88 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
           carregar()
         }}
       />
+      {r && <QuadroPrint aberto={quadro} onClose={() => setQuadro(false)} r={r} mapas={mapas} />}
+      {dados && (
+        <ConfigModal
+          aberto={config}
+          config={dados.config}
+          onClose={() => setConfig(false)}
+          onErro={tratar}
+          onSalvo={() => {
+            setConfig(false)
+            notificar('Metas e caixa salvos')
+            carregar()
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+function ConfigModal({ aberto, config, onClose, onSalvo, onErro }) {
+  const [f, setF] = useState({})
+  const [erro, setErro] = useState('')
+  useEffect(() => {
+    if (!aberto) return
+    const txt = (v) => (v === undefined || v === null ? '' : String(v).replace('.', ','))
+    setF({
+      caixa_inicial: txt(config.caixa_inicial),
+      caixa_desde: config.caixa_desde || '',
+      meses_reserva: String(config.meses_reserva ?? 3),
+      meta_mensal: txt(config.meta_mensal),
+      socios: String(config.socios ?? 3),
+    })
+    setErro('')
+  }, [aberto, config])
+  if (!aberto) return null
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
+  const num = (v) => Number(String(v || '0').replace(/\./g, '').replace(',', '.'))
+
+  async function salvar(e) {
+    e.preventDefault()
+    try {
+      await api.saveFinConfig({
+        caixa_inicial: num(f.caixa_inicial),
+        caixa_desde: f.caixa_desde,
+        meses_reserva: Number(f.meses_reserva) || 0,
+        meta_mensal: num(f.meta_mensal),
+        socios: Number(f.socios) || 1,
+      })
+      onSalvo()
+    } catch (err) {
+      if (err?.sessaoExpirada) return onErro(err)
+      setErro(err.message)
+    }
+  }
+
+  return (
+    <Modal aberto onClose={onClose} titulo="Metas e caixa" largura="max-w-lg">
+      <form onSubmit={salvar} className="grid gap-4 p-5 sm:grid-cols-2">
+        <Campo label="Caixa da empresa (R$)">
+          <input className={inputCls} value={f.caixa_inicial} onChange={set('caixa_inicial')} inputMode="decimal" placeholder="0,00" />
+        </Campo>
+        <Campo label="Saldo do caixa em">
+          <input className={inputCls} type="date" value={f.caixa_desde} onChange={set('caixa_desde')} />
+        </Campo>
+        <p className="-mt-2 text-xs text-slate-500 sm:col-span-2">
+          Quanto a empresa tinha guardado nessa data. Daí em diante o app soma o que for recebido e desconta as despesas e retiradas.
+        </p>
+        <Campo label="Reserva ideal (meses de custos)">
+          <input className={inputCls} type="number" min="0" max="24" value={f.meses_reserva} onChange={set('meses_reserva')} />
+        </Campo>
+        <Campo label="Número de sócios">
+          <input className={inputCls} type="number" min="1" max="20" value={f.socios} onChange={set('socios')} />
+        </Campo>
+        <Campo label="Meta de faturamento mensal (R$)" className="sm:col-span-2">
+          <input className={inputCls} value={f.meta_mensal} onChange={set('meta_mensal')} inputMode="decimal" placeholder="Ex.: 8.000,00" />
+        </Campo>
+        {erro && <p className="text-sm text-red-600 sm:col-span-2">{erro}</p>}
+        <div className="flex justify-end gap-2 sm:col-span-2">
+          <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Cancelar</button>
+          <button className="rounded-lg bg-turbo-500 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-600">Salvar</button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
@@ -284,8 +545,13 @@ function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
     setErro('')
     setConfirmar(false)
     const diaPadrao = mes === mesISO() ? hojeISO() : `${mes}-10`
+    const base = reg ? { ...reg, valor: String(reg.valor).replace('.', ','), dia: String(reg.dia ?? '') } : null
     if (col === 'cobrancas') {
-      setF(reg ? { ...reg, valor: String(reg.valor).replace('.', ',') } : { cliente: '', descricao: 'Mensalidade', valor: '', vencimento: diaPadrao, status: 'aberto', pago_em: '', forma: 'Pix', obs: '' })
+      setF(base || { cliente: '', descricao: 'Mensalidade', valor: '', vencimento: diaPadrao, status: 'aberto', pago_em: '', forma: 'Pix', obs: '' })
+    } else if (col === 'contratos') {
+      setF(base || { cliente: modal.cliente || '', servico: '', valor: '', dia: '10', inicio: hojeISO(), renovacao: '', reajuste: '', situacao: 'ativo', forma: 'Pix', obs: '' })
+    } else if (col === 'fixas') {
+      setF(base || { descricao: '', categoria: CATEGORIAS_DESPESA[0], valor: '', dia: '10', situacao: 'ativo', obs: '' })
     } else {
       setF(reg ? { ...reg, valor: String(reg.valor).replace('.', ',') } : { descricao: '', categoria: CATEGORIAS_DESPESA[0], valor: '', data: diaPadrao, obs: '' })
     }
@@ -299,15 +565,19 @@ function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
     e.preventDefault()
     const valor = Number(String(f.valor).replace(/\./g, '').replace(',', '.'))
     if (!(valor >= 0) || f.valor === '') return setErro('Informe o valor.')
-    if (col === 'cobrancas' && !f.cliente) return setErro('Escolha o cliente.')
-    if (col === 'recibos' && !f.descricao?.trim()) return setErro('Descreva a despesa.')
+    if ((col === 'cobrancas' || col === 'contratos') && !f.cliente) return setErro('Escolha o cliente.')
+    if ((col === 'recibos' || col === 'fixas') && !f.descricao?.trim()) return setErro('Descreva a despesa.')
+    const dia = Number(f.dia)
+    if ((col === 'contratos' || col === 'fixas') && !(Number.isInteger(dia) && dia >= 1 && dia <= 31)) return setErro('O dia do pagamento vai de 1 a 31.')
     setSalvando(true)
     setErro('')
     try {
-      const campos =
-        col === 'cobrancas'
-          ? ['cliente', 'descricao', 'vencimento', 'status', 'pago_em', 'forma', 'obs']
-          : ['descricao', 'categoria', 'data', 'obs']
+      const campos = {
+        cobrancas: ['cliente', 'descricao', 'vencimento', 'status', 'pago_em', 'forma', 'obs'],
+        recibos: ['descricao', 'categoria', 'data', 'obs'],
+        contratos: ['cliente', 'servico', 'dia', 'inicio', 'renovacao', 'reajuste', 'situacao', 'forma', 'obs'],
+        fixas: ['descricao', 'categoria', 'dia', 'situacao', 'obs'],
+      }[col]
       const dados = Object.fromEntries(campos.map((k) => [k, f[k] ?? '']))
       dados.valor = valor
       if (col === 'cobrancas' && dados.status === 'pago' && !dados.pago_em) dados.pago_em = hojeISO()
@@ -334,12 +604,79 @@ function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
     }
   }
 
-  const titulo = col === 'cobrancas' ? (reg ? 'Editar cobrança' : 'Nova cobrança') : reg ? 'Editar recibo' : 'Novo recibo / despesa'
+  const titulo = {
+    cobrancas: reg ? 'Editar cobrança' : 'Nova cobrança',
+    recibos: reg ? 'Editar despesa' : 'Nova despesa / recibo',
+    contratos: reg ? 'Editar contrato' : 'Novo contrato',
+    fixas: reg ? 'Editar despesa fixa' : 'Nova despesa fixa',
+  }[col]
+  const opcoesCategoria = CATEGORIAS_DESPESA.map((x) => <option key={x} value={x}>{nomeCategoria(x)}</option>)
+  const campoSituacao = (
+    <Campo label="Situação">
+      <select className={inputCls} value={f.situacao} onChange={set('situacao')}>
+        {SITUACOES.filter((x) => col === 'contratos' || x.id !== 'encerrado').map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
+      </select>
+    </Campo>
+  )
+  const ren = col === 'contratos' && f.renovacao ? renovacao(f) : null
 
   return (
     <Modal aberto onClose={onClose} titulo={titulo} largura="max-w-lg">
       <form onSubmit={salvar} className="grid gap-4 p-5 sm:grid-cols-2">
-        {col === 'cobrancas' ? (
+        {col === 'contratos' && (
+          <>
+            <Campo label="Cliente *" className="sm:col-span-2">
+              <select className={inputCls} value={f.cliente} onChange={set('cliente')}>
+                <option value="">Selecione…</option>
+                {clientes.map((c) => <option key={c.id} value={c.id}>{c.empresa}</option>)}
+              </select>
+            </Campo>
+            <Campo label="Serviço" className="sm:col-span-2">
+              <input className={inputCls} value={f.servico} onChange={set('servico')} placeholder="Social media + tráfego, só tráfego pago, atendimento por chat…" />
+            </Campo>
+            <Campo label="Valor mensal (R$) *">
+              <input className={inputCls} value={f.valor} onChange={set('valor')} inputMode="decimal" placeholder="997,00" />
+            </Campo>
+            <Campo label="Dia do pagamento *">
+              <input className={inputCls} type="number" min="1" max="31" value={f.dia} onChange={set('dia')} />
+            </Campo>
+            <Campo label="Início do contrato">
+              <input className={inputCls} type="date" value={f.inicio} onChange={set('inicio')} />
+            </Campo>
+            <Campo label="Data de renovação">
+              <input className={inputCls} type="date" value={f.renovacao} onChange={set('renovacao')} />
+              {ren && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${ren.cls}`}>{ren.texto}</span>}
+            </Campo>
+            <Campo label="Reajuste combinado" className="sm:col-span-2">
+              <input className={inputCls} value={f.reajuste} onChange={set('reajuste')} placeholder="Ex.: IPCA a cada 12 meses, +10% na renovação…" />
+            </Campo>
+            {campoSituacao}
+            <Campo label="Forma de pagamento">
+              <select className={inputCls} value={f.forma} onChange={set('forma')}>
+                <option value="">—</option>
+                {FORMAS_PAGAMENTO.map((x) => <option key={x}>{x}</option>)}
+              </select>
+            </Campo>
+          </>
+        )}
+        {col === 'fixas' && (
+          <>
+            <Campo label="Descrição *" className="sm:col-span-2">
+              <input className={inputCls} value={f.descricao} onChange={set('descricao')} placeholder="Ex.: ChatGPT Plus, funcionária, DAS do MEI…" autoFocus={!reg} />
+            </Campo>
+            <Campo label="Categoria" className="sm:col-span-2">
+              <select className={inputCls} value={f.categoria} onChange={set('categoria')}>{opcoesCategoria}</select>
+            </Campo>
+            <Campo label="Valor (R$) *">
+              <input className={inputCls} value={f.valor} onChange={set('valor')} inputMode="decimal" placeholder="100,00" />
+            </Campo>
+            <Campo label="Dia do pagamento *">
+              <input className={inputCls} type="number" min="1" max="31" value={f.dia} onChange={set('dia')} />
+            </Campo>
+            {campoSituacao}
+          </>
+        )}
+        {col === 'cobrancas' && (
           <>
             <Campo label="Cliente *" className="sm:col-span-2">
               <select className={inputCls} value={f.cliente} onChange={set('cliente')}>
@@ -375,15 +712,14 @@ function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
               </Campo>
             )}
           </>
-        ) : (
+        )}
+        {col === 'recibos' && (
           <>
             <Campo label="Descrição *" className="sm:col-span-2">
-              <input className={inputCls} value={f.descricao} onChange={set('descricao')} placeholder="Ex.: Canva Pro, DAS, freela de vídeo…" autoFocus={!reg} />
+              <input className={inputCls} value={f.descricao} onChange={set('descricao')} placeholder="Ex.: Canva Pro, DAS, freela de vídeo, retirada…" autoFocus={!reg} />
             </Campo>
             <Campo label="Categoria">
-              <select className={inputCls} value={f.categoria} onChange={set('categoria')}>
-                {CATEGORIAS_DESPESA.map((x) => <option key={x}>{x}</option>)}
-              </select>
+              <select className={inputCls} value={f.categoria} onChange={set('categoria')}>{opcoesCategoria}</select>
             </Campo>
             <Campo label="Valor (R$) *">
               <input className={inputCls} value={f.valor} onChange={set('valor')} inputMode="decimal" placeholder="34,90" />
@@ -395,7 +731,9 @@ function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
         )}
 
         <div className="sm:col-span-2">
-          <span className="mb-1 block text-xs font-medium text-slate-600">{col === 'cobrancas' ? 'Comprovante (PDF ou imagem)' : 'Recibo / nota (PDF ou imagem)'}</span>
+          <span className="mb-1 block text-xs font-medium text-slate-600">
+            {{ cobrancas: 'Comprovante (PDF ou imagem)', recibos: 'Recibo / nota (PDF ou imagem)', contratos: 'Contrato assinado (PDF ou imagem)', fixas: 'Anexo (opcional)' }[col]}
+          </span>
           {temArquivo && !arquivo ? (
             <div className="flex items-center gap-3 text-sm">
               <span className="text-emerald-700">📎 Arquivo anexado</span>
@@ -411,8 +749,8 @@ function FinModal({ modal, clientes, mes, onClose, onSalvo, onErro }) {
           )}
           <p className="mt-1 text-xs text-slate-400">Até 10 MB. Só quem tem acesso ao Financeiro abre.</p>
         </div>
-        <Campo label="Observações" className="sm:col-span-2">
-          <textarea className={`${inputCls} min-h-16`} value={f.obs} onChange={set('obs')} />
+        <Campo label={col === 'contratos' ? 'Detalhes do contrato (fidelidade, multa, o que está incluso, combinados…)' : 'Observações'} className="sm:col-span-2">
+          <textarea className={`${inputCls} ${col === 'contratos' ? 'min-h-24' : 'min-h-16'}`} value={f.obs} onChange={set('obs')} />
         </Campo>
 
         {erro && <p className="text-sm text-red-600 sm:col-span-2">{erro}</p>}
