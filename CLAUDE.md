@@ -29,7 +29,7 @@ App interno da agência (tipo Notion "com a cara deles"). **No ar em**
 
 | Área | id | O que tem |
 |---|---|---|
-| Conteúdos | `conteudos` | Kanban (Ideia → Criação → Revisão interna → Agendado → Postado), Calendário, Lista; demanda com **várias pessoas e tarefas** (✓ feito, **data de entrega por pessoa**, sugerida 2 dias úteis antes da publicação), arquivos **bruto / resultado / arte final** com prévia (imagem/vídeo), links Drive/Canva/post, comentários com **@nome**, filtro de **período**, modo **compacto**, selos de **urgência** |
+| Conteúdos | `conteudos` | Kanban (Ideia → Criação → Revisão interna → Agendado → Postado; **só o responsável pelo post arrasta** o card ou usa "Mover para" no celular — os outros ainda mudam a etapa pela ficha), Calendário, Lista; demanda com **várias pessoas e tarefas** (✓ feito, **data de entrega por pessoa**, sugerida 2 dias úteis antes da publicação), arquivos **bruto / resultado / arte final** com prévia (imagem/vídeo), links Drive/Canva/post, comentários com **@nome**, filtro de **período**, modo **compacto**, selos de **urgência** |
 | Clientes | `clientes` | Ficha (contato, WhatsApp, Instagram, serviços, responsável, pasta do Drive, observações); quem também tem `financeiro` vê os **contratos** do cliente na ficha e o selo de renovação no card |
 | Financeiro | `financeiro` | Abas **Visão geral** (recebimentos do mês por dia/empresa, resultado do mês, caixa e reserva, faturamento recorrente × meta, sobra prevista ÷ sócios, peso de cada cliente, renovações em 60 dias, últimos 6 meses), **Recebimentos** (cobranças aberto/pago/atrasado, comprovante), **Despesas** (recibos; categoria "Pró-labore" = retirada dos sócios) e **Contratos** (contrato de cada cliente: serviço, valor, dia do pagamento, início, **renovação**, reajuste, situação, PDF, detalhes + **despesas fixas**). **⚡ Gerar mês** lança as cobranças dos contratos ativos e as despesas fixas (sem duplicar). **📸 Quadro** = faturamento por dia para print. **⚙ Metas**: caixa inicial, meses de reserva, meta mensal, nº de sócios. Nenhum valor vem pré-cadastrado (os dados mudam; a equipe lança pelo app) |
 | Agenda | `agenda` | **📅 Minha agenda** (particular: tarefas próprias, tarefas recebidas, eventos da equipe, ✓ concluir) e **👥 Agenda da equipe** (reuniões, eventos, capturas de mídia); datas do varejo calculadas por ano com aviso "💡 Planejar"; vínculo opcional com conteúdo |
@@ -37,7 +37,7 @@ App interno da agência (tipo Notion "com a cara deles"). **No ar em**
 
 Recursos transversais: feed "Atividade da equipe" agrupado por pessoa/dia (sem flood; no computador dá para **minimizar**
 numa barrinha lateral, lembrado no navegador), **pop-ups ao vivo** (checagem a cada 10 s; tocar no aviso abre o feed e
-**destaca a atividade**, e tocar nela abre o post) com destaque laranja **"📣 Para você"** para quem foi marcado/mencionado/envolvido,
+**destaca a atividade**; tocar numa atividade **não abre** o post, só faz o card **brilhar** no quadro, e a pessoa abre se quiser) com destaque laranja **"📣 Para você"** para quem foi marcado/mencionado/envolvido,
 "(N)" no título da aba, lembrete diário de entregas, **modo noturno**, layout mobile com barra inferior + botão "+".
 
 ## 3. Acesso e permissões (regra de negócio)

@@ -106,3 +106,10 @@ html.escuro .tema-fixo .bg-white { background-color: #fff; }
 html.escuro .tema-fixo .bg-ink-900 { background-color: var(--color-ink-900); }
 html.escuro .tema-fixo .text-ink-900 { color: var(--color-ink-900); }
 html.escuro .tema-fixo .border-ink-900 { border-color: var(--color-ink-900); }
+
+/* Card "brilhando" quando a pessoa toca numa atividade do feed (some sozinho) */
+@keyframes brilho-card {
+  0%, 100% { box-shadow: 0 0 0 2px var(--color-turbo-500), 0 0 6px 2px rgb(255 107 26 / 0.35); }
+  50% { box-shadow: 0 0 0 3px var(--color-turbo-400), 0 0 22px 8px rgb(255 107 26 / 0.6); }
+}
+.brilho-card { animation: brilho-card 1.1s ease-in-out infinite; }

@@ -102,6 +102,8 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   const [modal, setModal] = useState({ aberto: false, conteudo: null, padrao: {} })
   const [feedAberto, setFeedAberto] = useState(false)
   const [destaque, setDestaque] = useState(null) // atividade aberta a partir de um aviso
+  const brilhoTimer = useRef(null)
+  const [brilho, setBrilho] = useState(null) // card que brilha no quadro ao tocar numa atividade do feed
   // no computador o feed fica fixo do lado; dá para minimizar (lembra a escolha neste navegador)
   const [feedMinimizado, setFeedMinimizado] = useState(() => {
     try {
@@ -245,6 +247,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   }
 
   async function mover(c, novoStatus) {
+    if (c.responsavel !== sessao.id) return notificar('Só o responsável pelo post pode movê-lo.')
     setDados((d) => ({ ...d, conteudos: d.conteudos.map((x) => (x.id === c.id ? { ...x, status: novoStatus } : x)) }))
     await api.saveConteudo({ status: novoStatus }, c.id)
     await api.logAtividade({
@@ -511,7 +514,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {visao === 'kanban' && <Kanban conteudos={filtrados} mapas={mapas} compacto={compacto} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
+            {visao === 'kanban' && <Kanban conteudos={filtrados} mapas={mapas} compacto={compacto} eu={sessao.id} brilho={brilho} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
             {visao === 'calendario' && <Calendario conteudos={filtrados} mapas={mapas} onOpen={abrir} onNovoData={(data_publicacao) => novo({ data_publicacao })} />}
             {visao === 'lista' && <Lista conteudos={filtrados} mapas={mapas} onOpen={abrir} />}
           </div>
@@ -553,8 +556,16 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
             itens={dados.atividades}
             mapas={mapas}
             onOpenId={(id) => {
+              // não abre o post: só faz o card brilhar no quadro (a pessoa abre se quiser)
               const c = dados.conteudos.find((x) => x.id === id)
-              if (c) abrir(c)
+              if (!c) return notificar('Esse post não existe mais.')
+              setVisao('kanban')
+              if (!filtrados.some((x) => x.id === id)) setFiltros((f) => ({ ...f, busca: '', cliente: '', responsavel: '', meus: false, periodo: 'tudo' }))
+              setFeedAberto(false)
+              setBrilho(null)
+              setTimeout(() => setBrilho(id), 0)
+              clearTimeout(brilhoTimer.current)
+              brilhoTimer.current = setTimeout(() => setBrilho(null), 6000)
             }}
           />
         </aside>
