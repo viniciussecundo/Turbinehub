@@ -9,7 +9,7 @@ import { Atividade } from './components/Atividade'
 import { Requisicoes } from './components/Requisicoes'
 import { Login } from './components/Login'
 import { SelecaoPerfil } from './components/Perfis'
-import { Avatar } from './components/ui'
+import { Avatar, ProtegeErro } from './components/ui'
 import { Clientes } from './components/Clientes'
 import { Financeiro } from './components/Financeiro'
 import { Equipe } from './components/Equipe'
@@ -268,7 +268,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
 
   // Fluxo de produção: entregar a etapa passa o bastão para a próxima pessoa
   async function entregar(c, etapa, nota) {
-    const r = await api.entregarEtapa(c.id, { etapa: etapa.id, nota })
+    const r = await api.entregarEtapa(c.id, { etapa: etapa.id || '', perfil: etapa.perfil, nota })
     const nome = (id) => mapas.usuarios[id]?.nome?.split(' ')[0] || ''
     const oque = etapa.tarefa ? `“${etapa.tarefa}”` : 'a sua parte'
     const proximos = r.proximos || (r.proximo ? [r.proximo] : [])
@@ -291,7 +291,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   }
 
   async function devolver(c, etapa, motivo) {
-    const salvo = await api.devolverEtapa(c.id, etapa.id, motivo)
+    const salvo = await api.devolverEtapa(c.id, etapa.id || '', motivo, etapa.perfil)
     const quem = mapas.usuarios[etapa.perfil]?.nome?.split(' ')[0] || ''
     await api.logAtividade({ acao: `pediu ajuste para ${quem} (“${motivo.slice(0, 80)}”) em`, descricao: c.titulo, conteudo: c.id, para: [etapa.perfil].filter((x) => x !== sessao.id) })
     notificar(`↩️ Devolvido para ${quem} ajustar`)
@@ -646,6 +646,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
       </div>
       )}
 
+      <ProtegeErro onFechar={() => setModal({ aberto: false, conteudo: null, padrao: {} })}>
       <ConteudoModal
         aberto={modal.aberto}
         conteudo={modal.conteudo}
@@ -665,6 +666,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         conteudos={dados.conteudos}
         eventos={dados.eventos}
       />
+      </ProtegeErro>
 
       <Alertas
         alertas={alertas}

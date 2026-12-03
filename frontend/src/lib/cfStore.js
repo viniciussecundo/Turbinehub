@@ -150,8 +150,8 @@ export const cfStore = {
   // aceitar a requisição de uma demanda
   aceitarDemanda: (id) => req(`/conteudos/${id}/aceitar`, { metodo: 'POST' }),
   // fluxo de produção: entregar a etapa (passa o bastão) e pedir ajuste (devolve para a pessoa)
-  entregarEtapa: (id, { etapa, nota } = {}) => req(`/conteudos/${id}/entregar`, { metodo: 'POST', corpo: { etapa, nota } }),
-  devolverEtapa: (id, etapa, motivo) => req(`/conteudos/${id}/devolver`, { metodo: 'POST', corpo: { etapa, motivo } }),
+  entregarEtapa: (id, { etapa, perfil, nota } = {}) => req(`/conteudos/${id}/entregar`, { metodo: 'POST', corpo: { etapa, perfil, nota } }),
+  devolverEtapa: (id, etapa, motivo, perfil) => req(`/conteudos/${id}/devolver`, { metodo: 'POST', corpo: { etapa, motivo, perfil } }),
 
   // ---- Agenda
   saveEvento: (dados, id) => req(`/eventos${id ? '/' + id : ''}`, { metodo: id ? 'PATCH' : 'POST', corpo: dados }),

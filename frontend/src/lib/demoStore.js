@@ -459,10 +459,10 @@ export const demoStore = {
     return c
   },
   // fluxo de produção (mesmas regras do servidor)
-  async entregarEtapa(id, { etapa, nota = '' } = {}) {
+  async entregarEtapa(id, { etapa, perfil, nota = '' } = {}) {
     const c = db.conteudos.find((x) => x.id === id)
     const lista = c?.envolvidos || []
-    const i = lista.findIndex((e) => e.id === etapa)
+    const i = etapa ? lista.findIndex((e) => e.id === etapa) : lista.findIndex((e) => e.perfil === (perfil || me()) && !e.feito)
     if (i < 0) throw new Error('Etapa não encontrada nesta demanda.')
     if (lista[i].perfil !== me() && c.responsavel !== me()) throw new Error('Só a própria pessoa ou quem posta entrega esta etapa.')
     const e = lista[i]
@@ -479,9 +479,9 @@ export const demoStore = {
     const proximos = aguardando.length ? [] : [...new Set(prox.map((k) => lista[k].perfil))]
     return { conteudo: c, proximo: proximos[0] || '', proximos, aguardando, pronto: lista.every((x) => x.feito) }
   },
-  async devolverEtapa(id, etapa, motivo) {
+  async devolverEtapa(id, etapa, motivo, perfil) {
     const c = db.conteudos.find((x) => x.id === id)
-    const e = c?.envolvidos?.find((x) => x.id === etapa)
+    const e = etapa ? c?.envolvidos?.find((x) => x.id === etapa) : c?.envolvidos?.findLast((x) => x.perfil === perfil && x.feito)
     if (!e) throw new Error('Essa pessoa não tem etapa nesta demanda.')
     if (!String(motivo || '').trim()) throw new Error('Escreva o que precisa ajustar.')
     Object.assign(e, { feito: false, entregue: '', ajuste: String(motivo).trim() })

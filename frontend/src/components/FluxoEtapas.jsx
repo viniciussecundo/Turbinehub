@@ -24,7 +24,7 @@ export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, 
       ;[n[i], n[i + d]] = [n[i + d], n[i]]
       return n
     })
-  const salvaNoServidor = (e) => Boolean(conteudo?.id && (conteudo.envolvidos || []).some((x) => x.id === e.id && x.perfil === e.perfil))
+  const salvaNoServidor = (e) => Boolean(conteudo?.id && (conteudo.envolvidos || []).some((x) => (x.id || '') === (e.id || '') && x.perfil === e.perfil))
   const vez = indicesNaVez({ envolvidos: etapas })
   const pronto = etapas.length > 0 && vez.length === 0
   const gs = grupos(etapas)
@@ -55,14 +55,16 @@ export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, 
       if (acao.tipo === 'entregar') {
         const r = await onEntregar(conteudo, e, acao.texto.trim())
         const salvo = r?.conteudo
-        const doServidor = salvo?.envolvidos?.find((x) => x.id === e.id)
+        const doServidor = e.id ? salvo?.envolvidos?.find((x) => x.id === e.id) : null
         if (doServidor) setEtapas((l) => l.map((x) => (x.id === e.id ? { ...x, ...doServidor } : x)))
+        else if (salvo?.envolvidos) setEtapas(() => salvo.envolvidos.map((x) => ({ ...x })))
         if (salvo?.status) setForm((f) => ({ ...f, status: salvo.status }))
       } else {
         if (!acao.texto.trim()) throw new Error('Escreva o que precisa ajustar.')
         const salvo = await onDevolver(conteudo, e, acao.texto.trim())
-        const doServidor = salvo?.envolvidos?.find((x) => x.id === e.id)
+        const doServidor = e.id ? salvo?.envolvidos?.find((x) => x.id === e.id) : null
         if (doServidor) setEtapas((l) => l.map((x) => (x.id === e.id ? { ...x, ...doServidor } : x)))
+        else if (salvo?.envolvidos) setEtapas(() => salvo.envolvidos.map((x) => ({ ...x })))
         if (salvo?.status) setForm((f) => ({ ...f, status: salvo.status }))
       }
       setAcao(null)
@@ -107,7 +109,7 @@ export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, 
           const posso = minha || (situacao === 'vez' && (form.responsavel === eu || sessao.ceo))
           const urg = !e.feito && urgenciaData(e.entrega)
           const destino = destinoDepois(i)
-          const aberto = acao?.id === e.id
+          const aberto = Boolean(acao) && acao.chave === (e.id || `i${i}`)
           return (
             <li
               key={e.id || i}
@@ -202,7 +204,7 @@ export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, 
                       {!e.feito && posso && (
                         <button
                           type="button"
-                          onClick={() => setAcao({ id: e.id, tipo: 'entregar', texto: '' })}
+                          onClick={() => setAcao({ chave: e.id || `i${i}`, tipo: 'entregar', texto: '' })}
                           className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${situacao === 'vez' ? 'bg-turbo-600 text-white hover:bg-turbo-700' : 'border border-slate-300 text-slate-700 hover:bg-slate-50'}`}
                         >
                           📤 {minha ? 'Entregar' : `Entregar por ${primeiro(mapas.usuarios[e.perfil])}`}
@@ -212,7 +214,7 @@ export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, 
                       {e.feito && form.status !== 'postado' && (
                         <button
                           type="button"
-                          onClick={() => setAcao({ id: e.id, tipo: 'ajuste', texto: '' })}
+                          onClick={() => setAcao({ chave: e.id || `i${i}`, tipo: 'ajuste', texto: '' })}
                           className="rounded-lg border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50"
                         >
                           ↩️ Pedir ajuste
