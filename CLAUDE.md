@@ -35,6 +35,13 @@ App interno da agência (tipo Notion "com a cara deles"). **No ar em**
 | Agenda | `agenda` | **📅 Minha agenda** (particular: **minhas etapas do fluxo** — ▶ "Sua vez" com botão 📤 para entregar direto, ⏳ "Na fila · depois de Fulano"; 🔍 "Aprovar e agendar" para quem posta; tarefas próprias/recebidas, eventos da equipe; bloco **⚠️ Atrasados** no topo) e **👥 Agenda da equipe** (etapas de todo mundo com avatar, reuniões, eventos, capturas de mídia); filtro "Produção (entregas)"; datas do varejo com "💡 Planejar"; vínculo opcional com conteúdo |
 | Equipe | (sempre visível) | Tags estilo Discord, membros, CEO (3 vagas), foto do perfil, botão de backup (CEO). **O selo 👑 CEO só aparece para quem é CEO** (pedido do usuário: visual igualitário); na tela "Quem está usando?" ninguém tem selo de CEO. As permissões continuam iguais por trás |
 
+**Gamificação leve** (`lib/gamificacao.js` + `components/Gamificacao.jsx`, tudo calculado do que já existe): **☀️ dias seguidos no Hub**
+(chip na barra do topo; tocar abre o **ranking que todos veem**; 1ª entrada do dia → confete + aviso verde "Bom dia!"; o **dia vira
+às 6h de Brasília**; com 7+ dias o ☀️ vira 🔥; o servidor grava em `POST /api/presenca`), **🎯 meta da semana** (20 posts publicados
+de segunda a domingo, barrinha no topo de Conteúdos, confete 1× por semana ao bater — `META_SEMANAL`) e **🔥 entregas seguidas no
+prazo** (pessoal, selo na Minha agenda; etapa atrasada zera; aviso a cada nova entrega no prazo e confete a cada 5). Avisos de
+comemoração usam `tipo: 'conquista'` em `Alertas.jsx` (verde, somem em 6 s). Confete respeita "reduzir movimento".
+
 Recursos transversais: feed "Atividade da equipe" agrupado por pessoa/dia (sem flood; no computador dá para **minimizar**
 numa barrinha lateral, lembrado no navegador), **pop-ups ao vivo** (checagem a cada 10 s; tocar no aviso abre o feed e
 **destaca a atividade**; tocar numa atividade **não abre** o post, só faz o card **brilhar** no quadro, e a pessoa abre se quiser) com destaque laranja **"📣 Para você"** para quem foi marcado/mencionado/envolvido,
@@ -92,6 +99,7 @@ numa barrinha lateral, lembrado no navegador), **pop-ups ao vivo** (checagem a c
 | `lib/fluxo.js` | `grupos()`/`indicesNaVez()`/`estadoFluxo()` (quem está na vez), `MODELOS_FLUXO`, `distribuirPrazos()`, `precisaRevisar()`, `prazoRevisao()` — **fonte única** do fluxo |
 | `lib/prazo.js` | `participantes()`, `ehMinha()`, `aguardandoMeuAceite()`, `haQuanto()`, `dataHora()`, `urgencia()` (da publicação), `urgenciaData()`, `urgenciaPara(c, eu)` (usa a **minha data de entrega** se houver), `minhaEntrega()`, `diasUteisAntes()` (pula sábado/domingo), `fimDeSemana()` — **fonte única** dessas regras |
 | `lib/periodo.js` | Filtro de período |
+| `lib/gamificacao.js` + `components/Gamificacao.jsx` | `diaHub()`, `seqLogin()`, `rankingLogin()`, `sequenciaEntregas()`, `progressoSemana()`, `META_SEMANAL`, `confete()`; `SequenciaLogin` (chip + ranking), `MetaSemana`, `SeloEntregas` |
 | `lib/financas.js` | `calcular()` (todos os números do Financeiro), `renovacao()` (selo de renovação), `dataNoMes()` — **fonte única** das contas |
 | `components/Financeiro.jsx` + `FinVisao.jsx` | Abas do Financeiro, formulários (cobrança, despesa, contrato, fixa, metas); Visão geral e Quadro para print |
 | `lib/varejo.js` | Datas do varejo (Páscoa/Carnaval/Mães/Pais/Black Friday calculadas) |
@@ -113,6 +121,8 @@ Em `server/migracoes.js`, aplicadas **sozinhas** no primeiro acesso (tabela `_mi
 | `0005_atividade_para` | atividades.para (ids de quem a atividade "é para") |
 | `0006_agenda_pessoal` | eventos.escopo (`equipe`/`pessoal`), dono, conteudo, feito |
 | `0007_contratos_fixas` | tabelas contratos, fixas, fin_config (chave/valor); cobrancas.contrato e recibos.fixa (de onde veio o lançamento gerado) |
+| `0008_servicos` | tabela servicos (tabela de preços: planos e avulsos) e contratos.itens |
+| `0009_sequencia_login` | perfis.login_dia (dia do Hub, vira às 6h), login_seq, login_recorde — sequência de dias entrando no Hub |
 
 ⚠️ **Dados antigos dentro do JSON** (ex.: etapas sem `id`, sem `tarefa`) existem em produção: o front nunca pode supor que um campo novo existe. Já derrubou a tela ("tela preta" ao abrir card antigo, dez/2026). Teste abrindo registros no formato antigo.
 

@@ -422,6 +422,16 @@ rm.append('remover', 'true')
 rm.append('codigo_atual', '4321')
 ok((await conta.ok(`/api/perfis/${ana.id}/foto`, { metodo: 'POST', form: rm })).foto === '', 'remove a foto com o código da pessoa (tela de perfis)')
 
+// --- Sequência de dias entrando no Hub (dia vira às 6h de Brasília)
+const p1 = await sAna.ok('/api/presenca', { metodo: 'POST' })
+ok(p1.novo === true && p1.seq === 1 && p1.recorde === 1, '1ª entrada do dia conta 1 na sequência (e dispara o confete)')
+const p2 = await sAna.ok('/api/presenca', { metodo: 'POST' })
+ok(p2.novo === false && p2.seq === 1, 'entrar de novo no mesmo dia não conta 2×')
+const vistoPorBia = (await sBia.ok('/api/tudo')).usuarios.find((u) => u.id === ana.id)
+ok(vistoPorBia.login_seq === 1 && vistoPorBia.login_dia === p1.dia, 'todos veem a sequência de cada um (ranking)')
+ok(!('codigo_hash' in vistoPorBia), 'ranking não expõe o código')
+ok((await conta.status('/api/presenca', { metodo: 'POST' })) === 403, 'presença exige perfil logado')
+
 // --- Sair
 await sAna.ok('/api/perfis/sair', { metodo: 'POST' })
 ok((await sAna.status('/api/tudo')) === 403, 'trocar perfil encerra a sessão do perfil')

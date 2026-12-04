@@ -5,6 +5,8 @@ import { datasVarejo } from '../lib/varejo'
 import { Avatar, Campo, Modal, inputCls } from './ui'
 import { Fab } from './Shell'
 import { ehMinha, diasUteisAntes } from '../lib/prazo'
+import { SeloEntregas } from './Gamificacao'
+import { sequenciaEntregas } from '../lib/gamificacao'
 import { estadoFluxo, precisaRevisar, prazoRevisao } from '../lib/fluxo'
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
@@ -253,6 +255,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28 sm:px-6 md:pb-6">
         {visao === 'proximos' && (
           <div className="max-w-3xl space-y-4">
+            {quem === 'minha' && <SeloEntregas seq={sequenciaEntregas(conteudos, sessao.id)} />}
             {atrasados.length > 0 && (
               <div className="rounded-xl border border-red-200 bg-red-50 p-3">
                 <p className="mb-2 text-sm font-semibold text-red-700">⚠️ Atrasados ({atrasados.length})</p>

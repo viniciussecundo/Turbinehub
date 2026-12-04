@@ -265,4 +265,13 @@ export const MIGRACOES = [
         ('trafego', 'Tráfego pago (básico)', 'avulso', 500, 'Gestão de tráfego pago básico (Meta)', datetime('now'), datetime('now'))`,
     ],
   },
+  {
+    id: '0009_sequencia_login',
+    sql: [
+      // Sequência de dias entrando no Hub (o "dia" vira às 6h de Brasília)
+      `ALTER TABLE perfis ADD COLUMN login_dia TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE perfis ADD COLUMN login_seq INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE perfis ADD COLUMN login_recorde INTEGER NOT NULL DEFAULT 0`,
+    ],
+  },
 ]
