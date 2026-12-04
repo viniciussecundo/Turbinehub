@@ -3,7 +3,7 @@ import { iniciais } from '../lib/constants'
 import { api } from '../lib/api'
 
 export function Avatar({ usuario, size = 'sm' }) {
-  const s = size === 'sm' ? 'h-6 w-6 text-[10px]' : 'h-8 w-8 text-xs'
+  const s = (size === 'xs' ? 'h-4 w-4 text-[7px] ring-1' : size === 'sm' ? 'h-6 w-6 text-[10px] ring-2' : 'h-8 w-8 text-xs ring-2')
   const foto = usuario?.foto && api.fotoUrl(usuario)
   if (foto)
     return (
@@ -12,17 +12,39 @@ export function Avatar({ usuario, size = 'sm' }) {
         alt={usuario.nome}
         title={usuario?.nome}
         loading="lazy"
-        className={`${s} inline-block shrink-0 rounded-full object-cover ring-2 ring-white`}
+        className={`${s} inline-block shrink-0 rounded-full object-cover ring-white`}
         style={{ background: usuario.cor }}
       />
     )
   return (
     <span
       title={usuario?.nome}
-      className={`${s} inline-flex shrink-0 items-center justify-center rounded-full bg-ink-800 font-semibold text-white ring-2 ring-white`}
+      className={`${s} inline-flex shrink-0 items-center justify-center rounded-full bg-ink-800 font-semibold text-white ring-white`}
       style={usuario?.cor ? { background: usuario.cor } : undefined}
     >
       {iniciais(usuario?.nome)}
+    </span>
+  )
+}
+
+// Pilha de fotos de quem está envolvido (uma por cima da outra), com "+N" quando passa do máximo
+export function PilhaAvatares({ usuarios = [], max = 4, size = 'sm' }) {
+  const lista = usuarios.filter(Boolean)
+  if (!lista.length) return null
+  const extra = lista.length - max
+  const nomes = lista.map((u) => u.nome).join(', ')
+  return (
+    <span className={`flex shrink-0 items-center ${size === 'xs' ? '-space-x-1' : '-space-x-1.5'}`} role="img" aria-label={`Envolvidos: ${nomes}`} title={nomes}>
+      {lista.slice(0, extra > 0 ? max - 1 : max).map((u) => (
+        <Avatar key={u.id} usuario={u} size={size} />
+      ))}
+      {extra > 0 && (
+        <span
+          className={`${size === 'xs' ? 'h-4 w-4 text-[7px] ring-1' : 'h-6 w-6 text-[10px] ring-2'} inline-flex shrink-0 items-center justify-center rounded-full bg-slate-200 font-semibold text-slate-700 ring-white`}
+        >
+          +{extra + 1}
+        </span>
+      )}
     </span>
   )
 }

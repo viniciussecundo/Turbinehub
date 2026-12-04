@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { STATUS, hojeISO } from '../lib/constants'
+import { PilhaAvatares } from './ui'
+import { participantes } from '../lib/prazo'
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -56,7 +58,10 @@ export function Calendario({ conteudos, mapas, onOpen, onNovoData }) {
                       title={`${mapas.clientes[c.cliente]?.empresa} · ${c.titulo} · ${st?.nome}`}
                     >
                       <span className={`h-1.5 w-1.5 shrink-0 rounded-full bg-white ${c.status === 'postado' ? '' : 'opacity-50'}`} />
-                      <span className="truncate">{c.titulo}</span>
+                      <span className="min-w-0 flex-1 truncate">{c.titulo}</span>
+                      <span className="hidden sm:flex">
+                        <PilhaAvatares usuarios={participantes(c).map((p) => mapas.usuarios[p])} max={3} size="xs" />
+                      </span>
                     </button>
                   )
                 })}

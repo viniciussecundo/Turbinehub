@@ -88,7 +88,7 @@ numa barrinha lateral, lembrado no navegador), **pop-ups ao vivo** (checagem a c
 |---|---|
 | `App.jsx` | Login → seleção de perfil → Hub; topo, navegação, filtros de Conteúdos, feed, alertas, modais |
 | `components/Shell.jsx` | `useCelular()`, `BarraInferior`, `Fab` (botão "+"), `ICONES` (SVG) |
-| `components/ui.jsx` | `Avatar`, `Modal`, `Campo`, `inputCls`, `TagChip`, `clicavel()` (acessível por teclado), `ProtegeErro` (erro numa janela mostra aviso + Fechar em vez de tela preta) |
+| `components/ui.jsx` | `Avatar` (tamanhos `xs`/`sm`/`md`), `PilhaAvatares` (fotos empilhadas de quem está envolvido, com "+N" — usada no Card, Agenda, Lista e Calendário), `Modal`, `Campo`, `inputCls`, `TagChip`, `clicavel()` (acessível por teclado), `ProtegeErro` (erro numa janela mostra aviso + Fechar em vez de tela preta) |
 | `components/ConteudoModal.jsx` + `ArquivoBox.jsx` | Ficha da demanda (pessoas/tarefas, 3 caixas de arquivo com prévia) |
 | `components/Kanban.jsx`, `Card.jsx`, `Calendario.jsx`, `Lista.jsx` | Visões de Conteúdos (no celular o Kanban mostra uma etapa por vez) |
 | `components/Agenda.jsx` | Minha agenda / Agenda da equipe, modal de evento/tarefa |
