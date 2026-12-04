@@ -4,7 +4,7 @@ import { dataCurta, hojeISO } from '../lib/constants'
 import { Avatar } from './ui'
 import { tipoArquivo } from '../lib/arquivos'
 import { ESTILO_URGENCIA, urgencia, urgenciaData } from '../lib/prazo'
-import { estadoFluxo } from '../lib/fluxo'
+import { estadoFluxo, prazoDaVez } from '../lib/fluxo'
 
 // travado = quem não é o responsável pelo post não arrasta (evita mover sem querer)
 // brilho = card destacado a partir do feed de atividade
@@ -16,7 +16,19 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
     if (brilho) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
   }, [brilho])
   const hoje = hojeISO()
-  const urg = urgencia(c)
+  // a data da frente do card é o prazo que importa agora (etapa na vez → aprovação → publicação)
+  const prazo = prazoDaVez(c)
+  const nomeDe = (e) => usuarios[e.perfil]?.nome?.split(' ')[0] || 'alguém'
+  const quemPrazo =
+    prazo.tipo === 'etapa' ? prazo.etapas.map((e) => `${nomeDe(e)}${e.tarefa ? ` · ${e.tarefa}` : ''}`).join(' + ') : prazo.tipo === 'revisao' ? 'aprovar e agendar' : ''
+  const urg = prazo.tipo === 'publicacao' ? urgencia(c) : urgenciaData(prazo.data)
+  const ICONE_PRAZO = { etapa: '📦', revisao: '🔍', publicacao: '📅' }
+  const tituloPrazo =
+    prazo.tipo === 'etapa'
+      ? `Entrega da etapa: ${quemPrazo}`
+      : prazo.tipo === 'revisao'
+        ? 'Prazo para aprovar e agendar'
+        : 'Publicação'
   // entregas por pessoa (no compacto, só a mais próxima pendente)
   const comData = (c.envolvidos || []).map((e, i) => ({ ...e, n: i })).filter((e) => e.entrega && usuarios[e.perfil])
   const entregas = compacto ? comData.filter((e) => !e.feito).slice(0, 1) : comData
@@ -49,7 +61,10 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
       } ${overlay ? 'rotate-2 shadow-xl' : ''} ${estilo?.borda || ''}`}
     >
       {urg && (urg.nivel === 'atrasado' || urg.nivel === 'hoje') && (
-        <div className={`relative z-10 px-3 py-1 pl-4 text-[11px] font-bold uppercase tracking-wide ${estilo.selo}`}>{urg.rotulo}</div>
+        <div className={`relative z-10 truncate px-3 py-1 pl-4 text-[11px] font-bold uppercase tracking-wide ${estilo.selo}`}>
+          {urg.rotulo}
+          {quemPrazo && ` · ${quemPrazo}`}
+        </div>
       )}
       <span className="absolute inset-y-0 left-0 w-1" style={{ background: cliente?.cor || '#94a3b8' }} />
       {arteUrl && !compacto &&
@@ -78,14 +93,15 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
         </p>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs">
-            {c.data_publicacao && (
+            {prazo.data && (
               <span
                 className={`rounded-md px-1.5 py-0.5 font-medium ${
                   urg?.nivel === 'amanha' || urg?.nivel === 'breve' ? estilo.selo : urg ? 'text-slate-700' : 'text-slate-500'
                 }`}
-                title={`Publicação${urg ? ` · ${urg.rotulo}` : ''}`}
+                title={`${tituloPrazo}: ${dataCurta(prazo.data)}${urg ? ` · ${urg.rotulo}` : ''}${prazo.tipo !== 'publicacao' && c.data_publicacao ? ` · publicação ${dataCurta(c.data_publicacao)}` : ''}`}
+                aria-label={`${tituloPrazo}: ${dataCurta(prazo.data)}`}
               >
-                📅 {c.data_publicacao === hoje ? 'Hoje' : dataCurta(c.data_publicacao)}
+                {ICONE_PRAZO[prazo.tipo]} {prazo.data === hoje ? 'Hoje' : dataCurta(prazo.data)}
                 {(urg?.nivel === 'amanha' || urg?.nivel === 'breve') && ` · ${urg.nivel === 'amanha' ? 'amanhã' : urg.rotulo.toLowerCase()}`}
               </span>
             )}
