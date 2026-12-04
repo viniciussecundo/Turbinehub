@@ -1,5 +1,5 @@
 import { Component, useEffect } from 'react'
-import { iniciais } from '../lib/constants'
+import { corTexto, iniciais } from '../lib/constants'
 import { api } from '../lib/api'
 
 export function Avatar({ usuario, size = 'sm' }) {
@@ -20,7 +20,7 @@ export function Avatar({ usuario, size = 'sm' }) {
     <span
       title={usuario?.nome}
       className={`${s} inline-flex shrink-0 items-center justify-center rounded-full bg-ink-800 font-semibold text-white ring-white`}
-      style={usuario?.cor ? { background: usuario.cor } : undefined}
+      style={usuario?.cor ? { background: usuario.cor, color: corTexto(usuario.cor) } : undefined}
     >
       {iniciais(usuario?.nome)}
     </span>

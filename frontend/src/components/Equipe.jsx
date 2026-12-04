@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
-import { AREAS, CORES_CLIENTE, COR_CEO, MAX_CEOS, ehCEO } from '../lib/constants'
+import { AREAS, CORES_CLIENTE, CORES_PESSOA, COR_CEO, corTexto, MAX_CEOS, ehCEO } from '../lib/constants'
 import { Avatar, Campo, Modal, TagChip, inputCls } from './ui'
 
 const CORES_TAG = [...CORES_CLIENTE, '#64748b', '#6366f1']
@@ -314,7 +314,7 @@ function FotoPerfil({ membro, onSalvo, tratar }) {
       {membro.foto ? (
         <img src={api.fotoUrl(membro)} alt="" className="h-16 w-16 rounded-xl object-cover" style={{ background: membro.cor }} />
       ) : (
-        <span className="flex h-16 w-16 items-center justify-center rounded-xl text-xl font-black text-white" style={{ background: membro.cor }}>
+        <span className="flex h-16 w-16 items-center justify-center rounded-xl text-xl font-black text-white" style={{ background: membro.cor, color: corTexto(membro.cor || '#1e293b') }}>
           {membro.nome.slice(0, 2).toUpperCase()}
         </span>
       )}
@@ -339,13 +339,13 @@ function FotoPerfil({ membro, onSalvo, tratar }) {
 }
 
 function MembroModal({ membro, tags, totalCEOs, onClose, onSalvo, tratar, souCEO = true }) {
-  const [f, setF] = useState({ ceo: false, tags: [] })
+  const [f, setF] = useState({ ceo: false, tags: [], cor: '' })
   const [erro, setErro] = useState('')
 
   useEffect(() => {
     if (!membro) return
     setErro('')
-    setF({ ceo: Boolean(membro.ceo), tags: membro.tags || [] })
+    setF({ ceo: Boolean(membro.ceo), tags: membro.tags || [], cor: membro.cor || '' })
   }, [membro])
 
   if (!membro) return null
@@ -357,8 +357,8 @@ function MembroModal({ membro, tags, totalCEOs, onClose, onSalvo, tratar, souCEO
     e.preventDefault()
     setErro('')
     try {
-      await api.editarPerfil(membro.id, { tags: f.tags, ceo: f.ceo }).catch(tratar)
-      onSalvo(`Tags de ${membro.nome} atualizadas`)
+      await api.editarPerfil(membro.id, { tags: f.tags, ceo: f.ceo, ...(f.cor && f.cor !== membro.cor ? { cor: f.cor } : {}) }).catch(tratar)
+      onSalvo(`Perfil de ${membro.nome} atualizado`)
     } catch (err) {
       setErro(err.message)
     }
@@ -388,6 +388,28 @@ function MembroModal({ membro, tags, totalCEOs, onClose, onSalvo, tratar, souCEO
             onChange={(e) => setF((x) => ({ ...x, ceo: e.target.checked }))}
           />
         </label>
+
+        {/* cor da pessoa: pinta as etiquetas do Calendário dos posts que ela está fazendo */}
+        <div>
+          <span className="mb-1.5 block text-xs font-medium text-slate-600">Cor da pessoa <span className="font-normal text-slate-500">(etiquetas do Calendário)</span></span>
+          <div className="flex flex-wrap items-center gap-2">
+            {CORES_PESSOA.map((c) => (
+              <button
+                type="button"
+                key={c}
+                onClick={() => setF((x) => ({ ...x, cor: c }))}
+                aria-label={`Cor ${c}`}
+                aria-pressed={f.cor === c}
+                className={`h-8 w-8 rounded-full ${f.cor === c ? 'ring-2 ring-slate-900 ring-offset-2' : ''}`}
+                style={{ background: c }}
+              />
+            ))}
+            <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-slate-300 px-2.5 text-xs text-slate-600" title="Escolher outra cor">
+              <input type="color" value={/^#[0-9a-f]{6}$/i.test(f.cor) ? f.cor : '#64748b'} onChange={(e) => setF((x) => ({ ...x, cor: e.target.value }))} className="h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0" aria-label="Outra cor" />
+              Outra
+            </label>
+          </div>
+        </div>
 
         <div>
           <span className="mb-1.5 block text-xs font-medium text-slate-600">Tags</span>
