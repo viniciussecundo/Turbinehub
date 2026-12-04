@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import { dataCurta, hojeISO } from '../lib/constants'
-import { Avatar } from './ui'
+import { Avatar, PilhaAvatares } from './ui'
+import { participantes } from '../lib/prazo'
 import { tipoArquivo } from '../lib/arquivos'
 import { ESTILO_URGENCIA, urgencia, urgenciaData } from '../lib/prazo'
 import { estadoFluxo, prazoDaVez } from '../lib/fluxo'
@@ -124,15 +125,7 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
             {(c.resultado || c.link_resultado) && <span title="Tem resultado editado">🎬</span>}
             {c.link_post && <span title="Publicado">🔗</span>}
           </div>
-          <div className="flex -space-x-1.5">
-            {responsavel && <Avatar usuario={responsavel} />}
-            {[...new Set((c.envolvidos || []).map((e) => e.perfil))]
-              .filter((p) => p !== responsavel?.id && usuarios[p])
-              .slice(0, 3)
-              .map((p) => (
-                <Avatar key={p} usuario={usuarios[p]} />
-              ))}
-          </div>
+          <PilhaAvatares usuarios={[responsavel, ...participantes(c).filter((p) => p !== responsavel?.id).map((p) => usuarios[p])]} />
         </div>
         {entregas.length > 0 && (
           <ul className="space-y-1 border-t border-slate-100 pt-2" aria-label="Entregas da equipe">

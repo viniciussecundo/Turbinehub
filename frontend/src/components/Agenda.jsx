@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { brl, hojeISO, pode } from '../lib/constants'
 import { datasVarejo } from '../lib/varejo'
-import { Avatar, Campo, Modal, inputCls } from './ui'
+import { Avatar, Campo, Modal, PilhaAvatares, inputCls } from './ui'
 import { Fab } from './Shell'
-import { ehMinha, diasUteisAntes } from '../lib/prazo'
+import { ehMinha, diasUteisAntes, participantes } from '../lib/prazo'
 import { SeloEntregas } from './Gamificacao'
 import { sequenciaEntregas } from '../lib/gamificacao'
 import { estadoFluxo, precisaRevisar, prazoRevisao } from '../lib/fluxo'
@@ -87,7 +87,10 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
         out.push({
           chave: 'e' + e.id, tipo: 'evento', data: e.data, hora: e.hora, titulo: e.titulo, cor: t.cor, icone: t.icone,
           sub: [origem, t.nome, mapas.clientes[e.cliente]?.empresa, vinculo && `🔗 ${vinculo.titulo}`].filter(Boolean).join(' · '),
-          ref: e, pessoa: mapas.usuarios[pessoal ? e.dono : e.responsavel], checavel: pessoal, feito: Boolean(e.feito), atrasavel: pessoal && !e.feito,
+          ref: e, pessoa: mapas.usuarios[pessoal ? e.dono : e.responsavel],
+          // envolvidos: o dono/responsável, quem enviou e, se estiver ligado a um post, a equipe do post
+          pessoas: [...new Set([pessoal ? e.dono : e.responsavel, pessoal ? e.autor : '', ...participantes(conteudos.find((c) => c.id === e.conteudo))].filter(Boolean))].map((p) => mapas.usuarios[p]),
+          checavel: pessoal, feito: Boolean(e.feito), atrasavel: pessoal && !e.feito,
         })
       }
     }
@@ -123,7 +126,9 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
             titulo: `${quem === 'equipe' ? nome + ': ' : vez ? 'Sua vez: ' : ''}${e.tarefa || 'Etapa ' + (i + 1)} · ${c.titulo}`,
             cor: vez ? '#0369a1' : '#94a3b8', icone: vez ? '▶️' : '⏳',
             sub: [vez ? (e.ajuste ? `↩️ Ajuste: ${e.ajuste}` : 'Na vez') : `Na fila · depois de ${mapas.usuarios[antes?.perfil]?.nome?.split(' ')[0] || 'etapa anterior'}`, cli?.empresa, pub].filter(Boolean).join(' · '),
-            pessoa: quem === 'equipe' ? mapas.usuarios[e.perfil] : null,
+            pessoa: mapas.usuarios[e.perfil],
+            // a pessoa da etapa primeiro, depois o resto da equipe do post
+            pessoas: [e.perfil, ...participantes(c).filter((p) => p !== e.perfil)].map((p) => mapas.usuarios[p]),
             // entregar direto da agenda: a própria pessoa (ou quem posta), quando é a vez
             checavel: vez && (e.perfil === eu || c.responsavel === eu), atrasavel: vez,
           })
@@ -132,7 +137,8 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
           out.push({
             chave: 'rv' + c.id, tipo: 'revisao', data: prazoRevisao(c) || hoje, ref: c, atrasavel: true,
             titulo: `Aprovar e agendar: ${c.titulo}`, cor: '#4f46e5', icone: '🔍',
-            sub: ['Tudo entregue', cli?.empresa, pub].filter(Boolean).join(' · '), pessoa: quem === 'equipe' ? mapas.usuarios[c.responsavel] : null,
+            sub: ['Tudo entregue', cli?.empresa, pub].filter(Boolean).join(' · '), pessoa: mapas.usuarios[c.responsavel],
+            pessoas: participantes(c).map((p) => mapas.usuarios[p]),
           })
         }
       }
@@ -142,7 +148,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
         if (!c.data_publicacao) continue
         if (quem === 'minha' && !ehMinha(c, eu)) continue
         const cli = mapas.clientes[c.cliente]
-        out.push({ chave: 'c' + c.id, tipo: 'post', data: c.data_publicacao, titulo: c.titulo, cor: cli?.cor || '#64748b', icone: c.status === 'postado' ? '✅' : '📱', sub: [cli?.empresa, c.formato].filter(Boolean).join(' · '), ref: c, pessoa: mapas.usuarios[c.responsavel] })
+        out.push({ chave: 'c' + c.id, tipo: 'post', data: c.data_publicacao, titulo: c.titulo, cor: cli?.cor || '#64748b', icone: c.status === 'postado' ? '✅' : '📱', sub: [cli?.empresa, c.formato].filter(Boolean).join(' · '), ref: c, pessoa: mapas.usuarios[c.responsavel], pessoas: participantes(c).map((p) => mapas.usuarios[p]) })
       }
     }
     if (filtros.vencimentos && verFin) {
@@ -376,7 +382,7 @@ function Linha({ item: i, onClick, onFeito, atrasado }) {
         <span className="block truncate text-xs text-slate-500">{atrasado ? <b className="text-red-700">{atrasado} · </b> : null}{i.sub}</span>
       </span>
       {i.hora && <span className="text-sm font-semibold tabular-nums text-slate-700">{i.hora}</span>}
-      {i.pessoa && <Avatar usuario={i.pessoa} />}
+      {i.pessoas?.filter(Boolean).length ? <PilhaAvatares usuarios={i.pessoas} /> : i.pessoa && <Avatar usuario={i.pessoa} />}
     </button>
     </div>
   )

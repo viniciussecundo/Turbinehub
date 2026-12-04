@@ -1,7 +1,7 @@
 import { STATUS, dataCurta } from '../lib/constants'
-import { Avatar } from './ui'
+import { Avatar, PilhaAvatares } from './ui'
 import { estadoFluxo } from '../lib/fluxo'
-import { ESTILO_URGENCIA, urgencia } from '../lib/prazo'
+import { ESTILO_URGENCIA, participantes, urgencia } from '../lib/prazo'
 
 export function Lista({ conteudos, mapas, onOpen }) {
   const ordenados = [...conteudos].sort((a, b) => (a.data_publicacao || '9').localeCompare(b.data_publicacao || '9'))
@@ -18,6 +18,7 @@ export function Lista({ conteudos, mapas, onOpen }) {
               <th className="px-4 py-2.5">Etapa</th>
               <th className="px-4 py-2.5">Com quem</th>
               <th className="px-4 py-2.5">Quem posta</th>
+              <th className="px-4 py-2.5">Envolvidos</th>
             </tr>
           </thead>
           <tbody>
@@ -60,11 +61,14 @@ export function Lista({ conteudos, mapas, onOpen }) {
                   <td className="px-4 py-2.5">
                     <span className="flex items-center gap-2"><Avatar usuario={mapas.usuarios[c.responsavel]} /> {mapas.usuarios[c.responsavel]?.nome}</span>
                   </td>
+                  <td className="px-4 py-2.5">
+                    <PilhaAvatares usuarios={participantes(c).map((p) => mapas.usuarios[p])} max={5} />
+                  </td>
                 </tr>
               )
             })}
             {ordenados.length === 0 && (
-              <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-400">Nenhum conteúdo com esses filtros.</td></tr>
+              <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-400">Nenhum conteúdo com esses filtros.</td></tr>
             )}
           </tbody>
         </table>
