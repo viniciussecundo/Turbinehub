@@ -70,6 +70,8 @@ export const cfStore = {
     return this.getPerfil()
   },
   entrarPerfil: (id, codigo) => req('/perfis/entrar', { metodo: 'POST', corpo: { perfil: id, codigo } }),
+  // ☀️ 1ª vez no dia (vira às 6h) conta +1 na sequência; responde { novo, seq, recorde }
+  registrarPresenca: () => req('/presenca', { metodo: 'POST' }),
   criarPerfil: (dados) => req('/perfis', { metodo: 'POST', corpo: dados }),
   editarPerfil: (id, dados) => req(`/perfis/${id}`, { metodo: 'PATCH', corpo: dados }),
   excluirPerfil: (id, autorizacao) => req(`/perfis/${id}`, { metodo: 'DELETE', corpo: { autorizacao } }),

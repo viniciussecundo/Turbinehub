@@ -18,6 +18,8 @@ import { Alertas } from './components/Alertas'
 import { ehMinha, participantes, urgencia, urgenciaPara, aguardandoMeuAceite } from './lib/prazo'
 import { PERIODOS, noPeriodo } from './lib/periodo'
 import { useTema } from './lib/tema'
+import { MetaSemana, SequenciaLogin } from './components/Gamificacao'
+import { confete, sequenciaEntregas } from './lib/gamificacao'
 import { BarraInferior, Fab, ICONES, useCelular } from './components/Shell'
 
 // "area" = precisa de uma tag que libere a área (CEO libera tudo)
@@ -353,6 +355,46 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     carregar()
   }
 
+  // ☀️ Presença no Hub: 1ª vez no dia (vira às 6h) → confete + conta no ranking.
+  // Confere ao abrir, ao voltar para a aba e a cada 10 min (aba aberta de um dia para o outro).
+  useEffect(() => {
+    if (typeof api.registrarPresenca !== 'function') return
+    let vivo = true
+    const marcar = async () => {
+      if (document.visibilityState !== 'visible') return
+      try {
+        const r = await api.registrarPresenca()
+        if (!vivo || !r?.novo) return
+        confete()
+        setAlertas((l) => [
+          ...l,
+          { id: `presenca-${r.dia}`, tipo: 'conquista', texto: r.seq > 1 ? `☀️ Bom dia! ${r.seq} dias seguidos no Hub.` : '☀️ Bom dia! Primeiro dia da sua sequência no Hub.' },
+        ])
+        carregar()
+      } catch {}
+    }
+    marcar()
+    const t = setInterval(marcar, 10 * 60e3)
+    document.addEventListener('visibilitychange', marcar)
+    return () => {
+      vivo = false
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', marcar)
+    }
+  }, [carregar])
+
+  // 🔥 Entregas seguidas no prazo: comemora quando a sequência sobe (confete a cada 5)
+  const seqEntregas = useMemo(() => sequenciaEntregas(dados.conteudos, sessao.id), [dados.conteudos, sessao.id])
+  const seqAntes = useRef(null)
+  useEffect(() => {
+    if (!dados.conteudos.length) return
+    const antes = seqAntes.current
+    seqAntes.current = seqEntregas
+    if (antes === null || seqEntregas <= antes) return
+    if (seqEntregas % 5 === 0) confete({ pecas: 60 })
+    setAlertas((l) => [...l, { id: `seq-${seqEntregas}-${Date.now()}`, tipo: 'conquista', texto: `🔥 ${seqEntregas} ${seqEntregas === 1 ? 'entrega' : 'entregas seguidas'} no prazo! Continue assim.` }])
+  }, [seqEntregas, dados.conteudos.length])
+
   const abrir = (c) => setModal({ aberto: true, conteudo: c, padrao: {} })
   const novo = (padrao = {}) => setModal({ aberto: true, conteudo: null, padrao })
 
@@ -366,6 +408,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
             T<span className="text-turbo-500">H</span>
           </button>
           <h1 className="flex-1 truncate text-lg font-extrabold tracking-tight">{MODULOS.find((m) => m.id === modulo)?.nome}</h1>
+          <SequenciaLogin usuarios={dados.usuarios} sessao={sessao} />
           {botaoTema()}
           {modulo === 'conteudos' && (
             <button onClick={() => setFeedAberto(true)} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-300 active:bg-white/10" aria-label="Atividade da equipe">
@@ -404,6 +447,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           >
             {ICONES.sino}
           </button>
+          <SequenciaLogin usuarios={dados.usuarios} sessao={sessao} />
           {botaoTema()}
           <button onClick={onTrocarPerfil} className="flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm text-slate-300 hover:bg-white/10 hover:text-white" title="Trocar de perfil">
             <Avatar usuario={sessao} size="md" />
@@ -491,6 +535,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
                     </span>
                   )}
                 </p>
+                <div className="mt-1"><MetaSemana conteudos={dados.conteudos} /></div>
               </div>
               <div className="flex w-full items-center gap-2 md:w-auto">
                 <div className="flex flex-1 rounded-lg bg-white p-0.5 shadow-sm md:flex-none">

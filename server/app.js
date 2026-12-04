@@ -122,7 +122,15 @@ app.get('/conta', (c) => c.json({ email: c.get('conta') }))
 // ---------------------------------------------------------------------------
 // Perfis, CEO e tags
 // ---------------------------------------------------------------------------
-const publico = (p) => ({ id: p.id, nome: p.nome, cor: p.cor, ceo: Boolean(p.ceo), tags: json(p.tags), foto: p.foto || '' })
+const publico = (p) => ({
+  id: p.id, nome: p.nome, cor: p.cor, ceo: Boolean(p.ceo), tags: json(p.tags), foto: p.foto || '',
+  // sequência de dias entrando no Hub (todos veem: ranking na barra do topo)
+  login_dia: p.login_dia || '', login_seq: p.login_seq || 0, login_recorde: p.login_recorde || 0,
+})
+
+// "Dia do Hub": vira às 6h da manhã de Brasília (UTC-3, sem horário de verão) → UTC - 9 h
+const diaHub = (ms = Date.now()) => new Date(ms - 9 * 3600e3).toISOString().slice(0, 10)
+const diaAnterior = (dia) => new Date(Date.parse(dia + 'T12:00:00Z') - 86400e3).toISOString().slice(0, 10)
 
 async function listarTags(db) {
   const { results } = await db.prepare('SELECT * FROM tags ORDER BY ordem, created').all()
@@ -391,6 +399,23 @@ app.delete('/tags/:id', async (c) => {
     .map((p) => db.prepare('UPDATE perfis SET tags = ? WHERE id = ?').bind(JSON.stringify(json(p.tags).filter((t) => t !== tag.id)), p.id))
   await db.batch([db.prepare('DELETE FROM tags WHERE id = ?').bind(tag.id), ...ajustes, bumpVersao(db)])
   return c.body(null, 204)
+})
+
+// Presença: a 1ª vez no dia (depois das 6h) conta +1 na sequência. Responde novo=true para o confete.
+app.post('/presenca', async (c) => {
+  const db = c.env.DB
+  const p = c.get('perfil')
+  const hoje = diaHub()
+  if (p.login_dia === hoje) return c.json({ novo: false, dia: hoje, seq: p.login_seq, recorde: p.login_recorde })
+  const seq = p.login_dia === diaAnterior(hoje) ? (p.login_seq || 0) + 1 : 1
+  const recorde = Math.max(seq, p.login_recorde || 0)
+  // a condição no WHERE evita contar 2× se duas abas chamarem juntas
+  const r = await db
+    .prepare('UPDATE perfis SET login_dia = ?, login_seq = ?, login_recorde = ? WHERE id = ? AND login_dia != ?')
+    .bind(hoje, seq, recorde, p.id, hoje)
+    .run()
+  if (r.meta?.changes) await bumpVersao(db).run()
+  return c.json({ novo: Boolean(r.meta?.changes), dia: hoje, seq, recorde })
 })
 
 // ---------------------------------------------------------------------------

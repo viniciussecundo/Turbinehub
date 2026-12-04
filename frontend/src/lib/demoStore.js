@@ -1,5 +1,6 @@
 // Modo demo: guarda tudo no navegador (localStorage). Mesma interface do pbStore.
 import { hojeISO } from './constants'
+import { diaHub } from './gamificacao'
 
 const KEY = 'turbine-hub-demo-v5'
 const listeners = new Set()
@@ -177,6 +178,19 @@ export const demoStore = {
     db.sessao = id
     persist()
     return this.getPerfil()
+  },
+  // ☀️ mesma regra do servidor: o dia vira às 6h de Brasília
+  async registrarPresenca() {
+    const p = atual()
+    if (!p) throw new Error('Entre no perfil.')
+    const hoje = diaHub()
+    if (p.login_dia === hoje) return { novo: false, dia: hoje, seq: p.login_seq, recorde: p.login_recorde }
+    const ontem = new Date(Date.parse(hoje + 'T12:00:00Z') - 86400e3).toISOString().slice(0, 10)
+    p.login_seq = p.login_dia === ontem ? (p.login_seq || 0) + 1 : 1
+    p.login_recorde = Math.max(p.login_seq, p.login_recorde || 0)
+    p.login_dia = hoje
+    persist()
+    return { novo: true, dia: hoje, seq: p.login_seq, recorde: p.login_recorde }
   },
   async criarPerfil({ nome, cor, codigo, tags, ceo: querCEO, autorizacao }) {
     if (!nome?.trim()) throw new Error('Informe o nome do perfil.')

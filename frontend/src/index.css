@@ -109,6 +109,10 @@ html.escuro .border-indigo-200 { border-color: rgb(99 102 241 / .35); }
 html.escuro .text-indigo-700, html.escuro .text-indigo-800 { color: #c7d2fe; }
 /* pop-ups e painéis por cima de outras coisas: fundo sólido no escuro (o translúcido deixava ler o que está atrás) */
 html.escuro .aviso-solido { background-color: #1d2240; }
+html.escuro .aviso-conquista { background-color: #10261f; } /* comemoração: fundo sólido no escuro */
+html.escuro .text-emerald-900 { color: #6ee7b7; }
+html.escuro .text-emerald-800 { color: #6ee7b7; }
+html.escuro .hover\:bg-emerald-100:hover { background-color: rgb(16 185 129 / .2); }
 
 /* Acessibilidade: quem pediu "menos movimento" no celular/computador não vê animações */
 @media (prefers-reduced-motion: reduce) {

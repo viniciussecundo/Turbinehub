@@ -11,7 +11,7 @@ export function Alertas({ alertas, mapas, onFechar, onAbrir, celular, eu }) {
   useEffect(() => {
     if (!alertas.length || pausado) return
     // o que é para mim fica mais tempo na tela
-    const t = setTimeout(() => onFechar(alertas[0].id), paraMim(alertas[0]) ? 20000 : 7000)
+    const t = setTimeout(() => onFechar(alertas[0].id), alertas[0].tipo === 'conquista' ? 6000 : paraMim(alertas[0]) ? 20000 : 7000)
     return () => clearTimeout(t)
   }, [alertas, onFechar, pausado]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -30,6 +30,16 @@ export function Alertas({ alertas, mapas, onFechar, onAbrir, celular, eu }) {
     >
       {alertas.slice(-3).map((a) => {
         const pessoa = mapas.usuarios[a.autor]
+        // comemoração (☀️ bom dia, 🔥 sequência): aviso leve, verde, some sozinho
+        if (a.tipo === 'conquista')
+          return (
+            <div key={a.id} className="pointer-events-auto flex animate-[entrar_.25s_ease-out] items-center gap-2 rounded-xl border border-emerald-200 border-l-4 border-l-emerald-500 bg-emerald-50 aviso-conquista p-3 shadow-xl">
+              <p className="min-w-0 flex-1 text-sm font-medium leading-snug text-emerald-900">{a.texto}</p>
+              <button onClick={() => onFechar(a.id)} className={`${fechar} text-emerald-800 hover:bg-emerald-100`} aria-label="Fechar aviso">
+                ✕
+              </button>
+            </div>
+          )
         if (a.tipo === 'lembrete')
           return (
             <div key={a.id} className="pointer-events-auto flex animate-[entrar_.25s_ease-out] items-start gap-2 rounded-xl border border-red-200 border-l-4 border-l-red-600 bg-red-50 aviso-entregas p-3 shadow-xl">
