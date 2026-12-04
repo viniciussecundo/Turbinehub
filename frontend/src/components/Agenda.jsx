@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
-import { brl, hojeISO, pode } from '../lib/constants'
+import { brl, corTexto, hojeISO, pode } from '../lib/constants'
 import { datasVarejo } from '../lib/varejo'
 import { Avatar, Campo, Modal, PilhaAvatares, inputCls } from './ui'
 import { Fab } from './Shell'
 import { ehMinha, diasUteisAntes, participantes } from '../lib/prazo'
 import { SeloEntregas } from './Gamificacao'
 import { sequenciaEntregas } from '../lib/gamificacao'
-import { estadoFluxo, precisaRevisar, prazoRevisao } from '../lib/fluxo'
+import { estadoFluxo, precisaRevisar, prazoRevisao, quemFaz } from '../lib/fluxo'
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -124,7 +124,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
           out.push({
             chave: `en${c.id}${e.id || i}`, tipo: 'entrega', data, ref: c, etapa: e, vez,
             titulo: `${quem === 'equipe' ? nome + ': ' : vez ? 'Sua vez: ' : ''}${e.tarefa || 'Etapa ' + (i + 1)} · ${c.titulo}`,
-            cor: vez ? '#0369a1' : '#94a3b8', icone: vez ? '▶️' : '⏳',
+            cor: mapas.usuarios[e.perfil].cor || '#0369a1', corCliente: cli?.cor, icone: vez ? '▶️' : '⏳',
             sub: [vez ? (e.ajuste ? `↩️ Ajuste: ${e.ajuste}` : 'Na vez') : `Na fila · depois de ${mapas.usuarios[antes?.perfil]?.nome?.split(' ')[0] || 'etapa anterior'}`, cli?.empresa, pub].filter(Boolean).join(' · '),
             pessoa: mapas.usuarios[e.perfil],
             // a pessoa da etapa primeiro, depois o resto da equipe do post
@@ -136,7 +136,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
         if (precisaRevisar(c) && (quem === 'equipe' || c.responsavel === eu)) {
           out.push({
             chave: 'rv' + c.id, tipo: 'revisao', data: prazoRevisao(c) || hoje, ref: c, atrasavel: true,
-            titulo: `Aprovar e agendar: ${c.titulo}`, cor: '#4f46e5', icone: '🔍',
+            titulo: `Aprovar e agendar: ${c.titulo}`, cor: mapas.usuarios[c.responsavel]?.cor || '#4f46e5', corCliente: cli?.cor, icone: '🔍',
             sub: ['Tudo entregue', cli?.empresa, pub].filter(Boolean).join(' · '), pessoa: mapas.usuarios[c.responsavel],
             pessoas: participantes(c).map((p) => mapas.usuarios[p]),
           })
@@ -148,7 +148,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
         if (!c.data_publicacao) continue
         if (quem === 'minha' && !ehMinha(c, eu)) continue
         const cli = mapas.clientes[c.cliente]
-        out.push({ chave: 'c' + c.id, tipo: 'post', data: c.data_publicacao, titulo: c.titulo, cor: cli?.cor || '#64748b', icone: c.status === 'postado' ? '✅' : '📱', sub: [cli?.empresa, c.formato].filter(Boolean).join(' · '), ref: c, pessoa: mapas.usuarios[c.responsavel], pessoas: participantes(c).map((p) => mapas.usuarios[p]) })
+        out.push({ chave: 'c' + c.id, tipo: 'post', data: c.data_publicacao, titulo: c.titulo, cor: (mapas.usuarios[quemFaz(c)] || mapas.usuarios[c.responsavel])?.cor || cli?.cor || '#64748b', corCliente: cli?.cor, icone: c.status === 'postado' ? '✅' : '📱', sub: [cli?.empresa, c.formato].filter(Boolean).join(' · '), ref: c, pessoa: mapas.usuarios[c.responsavel], pessoas: participantes(c).map((p) => mapas.usuarios[p]) })
       }
     }
     if (filtros.vencimentos && verFin) {
@@ -315,8 +315,8 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
                             abrirItem(i)
                           }}
                           title={`${i.titulo} · ${i.sub}`}
-                          className={`flex w-full items-center gap-1 truncate rounded-md px-1 py-0.5 text-left text-[10px] font-medium sm:text-xs ${i.tipo === 'planejar' ? 'border border-dashed border-amber-400 bg-amber-50 text-amber-800' : 'text-white'}`}
-                          style={i.tipo === 'planejar' ? undefined : { background: i.cor }}
+                          className={`flex w-full items-center gap-1 truncate rounded-md px-1 py-0.5 text-left text-[10px] font-medium sm:text-xs ${i.tipo === 'planejar' ? 'border border-dashed border-amber-400 bg-amber-50 text-amber-800' : ''} ${i.tipo === 'entrega' && !i.vez ? 'opacity-60' : ''}`}
+                          style={i.tipo === 'planejar' ? undefined : { background: i.cor, color: corTexto(i.cor) }}
                         >
                           <span className="hidden sm:inline">{i.icone}</span>
                           <span className="truncate">{i.hora ? `${i.hora} ` : ''}{i.titulo}</span>
@@ -359,7 +359,11 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
 function Linha({ item: i, onClick, onFeito, atrasado }) {
   const entrega = i.tipo === 'entrega'
   return (
-    <div className="flex w-full items-center gap-2 border-b border-slate-100 pl-2 last:border-0 hover:bg-slate-50">
+    <div
+      className="flex w-full items-center gap-2 border-b border-slate-100 pl-2 last:border-0 hover:bg-slate-50"
+      /* filete = cor da pessoa (só nos itens de conteúdo: posts, etapas e aprovação) */
+      style={'corCliente' in i ? { boxShadow: `inset 4px 0 0 ${i.cor}` } : undefined}
+    >
       {i.checavel && onFeito && (
         <button
           onClick={onFeito}
@@ -379,7 +383,10 @@ function Linha({ item: i, onClick, onFeito, atrasado }) {
       </span>
       <span className="min-w-0 flex-1">
         <span className={`block truncate text-sm font-medium ${i.feito ? 'line-through' : ''}`}>{i.titulo}</span>
-        <span className="block truncate text-xs text-slate-500">{atrasado ? <b className="text-red-700">{atrasado} · </b> : null}{i.sub}</span>
+        <span className="flex items-center gap-1.5 truncate text-xs text-slate-500">
+          {i.corCliente && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: i.corCliente }} title="Cor do cliente" />}
+          <span className="truncate">{atrasado ? <b className="text-red-700">{atrasado} · </b> : null}{i.sub}</span>
+        </span>
       </span>
       {i.hora && <span className="text-sm font-semibold tabular-nums text-slate-700">{i.hora}</span>}
       {i.pessoas?.filter(Boolean).length ? <PilhaAvatares usuarios={i.pessoas} /> : i.pessoa && <Avatar usuario={i.pessoa} />}

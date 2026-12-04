@@ -1,6 +1,6 @@
 import { STATUS, dataCurta } from '../lib/constants'
 import { Avatar, PilhaAvatares } from './ui'
-import { estadoFluxo } from '../lib/fluxo'
+import { estadoFluxo, quemFaz } from '../lib/fluxo'
 import { ESTILO_URGENCIA, participantes, urgencia } from '../lib/prazo'
 
 export function Lista({ conteudos, mapas, onOpen }) {
@@ -33,7 +33,7 @@ export function Lista({ conteudos, mapas, onOpen }) {
                   tabIndex={0}
                   className="cursor-pointer border-t border-slate-100 hover:bg-slate-50 focus-visible:bg-slate-50"
                 >
-                  <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">
+                  <td className="whitespace-nowrap px-4 py-2.5 text-slate-600" style={{ boxShadow: `inset 4px 0 0 ${(mapas.usuarios[quemFaz(c)] || mapas.usuarios[c.responsavel])?.cor || '#94a3b8'}` }}>
                     {dataCurta(c.data_publicacao) || '—'}
                     {urgencia(c) && (
                       <span className={`ml-2 rounded px-1.5 py-0.5 text-[11px] font-semibold ${ESTILO_URGENCIA[urgencia(c).nivel].selo}`}>
@@ -41,7 +41,9 @@ export function Lista({ conteudos, mapas, onOpen }) {
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-2.5 font-medium" style={{ color: cli?.cor }}>{cli?.empresa}</td>
+                  <td className="px-4 py-2.5 font-medium">
+                    <span className="flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: cli?.cor || '#94a3b8' }} />{cli?.empresa}</span>
+                  </td>
                   <td className="px-4 py-2.5">{c.titulo}</td>
                   <td className="px-4 py-2.5 text-slate-600">{c.formato}</td>
                   <td className="px-4 py-2.5">
