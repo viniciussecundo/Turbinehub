@@ -85,3 +85,19 @@ export function distribuirPrazos(lista, publicacao) {
 
 // prazos que já ficaram para trás (para avisar ao distribuir)
 export const prazoNoPassado = (lista) => lista.some((e) => !e.feito && e.entrega && e.entrega < hojeISO())
+
+// Prazo que importa AGORA no card: a entrega da etapa na vez; com tudo entregue, a data para aprovar;
+// sem fluxo (ou já agendado/postado), a data de publicação.
+// tipo: 'etapa' | 'revisao' | 'publicacao'
+export function prazoDaVez(c) {
+  const pub = { tipo: 'publicacao', data: c?.data_publicacao || '' }
+  if (!c || ['agendado', 'postado'].includes(c.status)) return pub
+  const lista = etapas(c)
+  const st = estadoFluxo(c)
+  if (st.pronto) return prazoRevisao(c) ? { tipo: 'revisao', data: prazoRevisao(c) } : pub
+  // etapas na vez com data (dados antigos podem não ter): vale a mais próxima
+  const comData = st.vez.map((i) => lista[i]).filter((e) => e?.entrega).sort((a, b) => (a.entrega < b.entrega ? -1 : 1))
+  if (!comData.length) return pub
+  const d = comData[0].entrega
+  return { tipo: 'etapa', data: d, etapas: comData.filter((e) => e.entrega === d) }
+}
