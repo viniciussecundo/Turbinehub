@@ -20,10 +20,10 @@ function Bloco({ perfil, onClick, editando, grande = true, tags, fotoSrc }) {
         )}
       </span>
       <span className="max-w-32 truncate text-sm text-slate-300 group-hover:text-white">{perfil.nome}</span>
-      {tags && (perfil.ceo || perfil.tags?.length > 0) && (
+      {/* o CEO não ganha selo aqui: visual igual para todos (o acesso continua igual por trás) */}
+      {tags && perfil.tags?.length > 0 && (
         <span className="flex max-w-36 flex-wrap justify-center gap-1">
-          {perfil.ceo && <TagChip ceo escuro />}
-          {perfil.tags?.slice(0, perfil.ceo ? 1 : 2).map((id) => tags[id] && <TagChip key={id} nome={tags[id].nome} cor={tags[id].cor} escuro />)}
+          {perfil.tags.slice(0, 2).map((id) => tags[id] && <TagChip key={id} nome={tags[id].nome} cor={tags[id].cor} escuro />)}
         </span>
       )}
     </button>
