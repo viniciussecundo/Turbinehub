@@ -5,7 +5,7 @@ import { Avatar, PilhaAvatares } from './ui'
 import { participantes } from '../lib/prazo'
 import { tipoArquivo } from '../lib/arquivos'
 import { ESTILO_URGENCIA, urgencia, urgenciaData } from '../lib/prazo'
-import { estadoFluxo, prazoDaVez } from '../lib/fluxo'
+import { estadoFluxo, prazoDaVez, quemFaz } from '../lib/fluxo'
 
 // travado = quem não é o responsável pelo post não arrasta (evita mover sem querer)
 // brilho = card destacado a partir do feed de atividade
@@ -67,7 +67,8 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
           {quemPrazo && ` · ${quemPrazo}`}
         </div>
       )}
-      <span className="absolute inset-y-0 left-0 w-1" style={{ background: cliente?.cor || '#94a3b8' }} />
+      {/* filete à esquerda = cor de quem faz o conteúdo (mesma regra do Calendário) */}
+      <span className="absolute inset-y-0 left-0 w-1" style={{ background: (usuarios[quemFaz(c)] || responsavel)?.cor || '#94a3b8' }} title={`Responsável: ${(usuarios[quemFaz(c)] || responsavel)?.nome || '—'}`} />
       {arteUrl && !compacto &&
         (tipoArquivo(c.arte) === 'video' ? (
           <video
