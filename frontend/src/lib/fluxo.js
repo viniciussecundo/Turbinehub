@@ -86,6 +86,18 @@ export function distribuirPrazos(lista, publicacao) {
 // prazos que já ficaram para trás (para avisar ao distribuir)
 export const prazoNoPassado = (lista) => lista.some((e) => !e.feito && e.entrega && e.entrega < hojeISO())
 
+// Quem está encarregado de FAZER o conteúdo (para a cor da etiqueta no Calendário):
+// a pessoa da etapa na vez; com tudo entregue, quem fez a última etapa; sem fluxo, quem posta.
+// Cor da etiqueta no Calendário = quem vai FAZER o conteúdo. A 1ª etapa é de quem distribui
+// (ex.: Maria "comunicar"); a cor é de quem ela escolheu em seguida (1ª pessoa diferente dela).
+// Só uma pessoa no fluxo → ela mesma. Sem etapas → Quem posta.
+export function quemFaz(c) {
+  const lista = etapas(c).filter((e) => e?.perfil)
+  if (!lista.length) return c?.responsavel || ''
+  const outra = lista.find((e) => e.perfil !== lista[0].perfil)
+  return (outra || lista[0]).perfil
+}
+
 // Prazo que importa AGORA no card: a entrega da etapa na vez; com tudo entregue, a data para aprovar;
 // sem fluxo (ou já agendado/postado), a data de publicação.
 // tipo: 'etapa' | 'revisao' | 'publicacao'

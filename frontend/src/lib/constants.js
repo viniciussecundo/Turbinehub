@@ -65,6 +65,22 @@ export const linkInsta = (user) => {
   return u ? `https://instagram.com/${u}` : ''
 }
 
+// Cor de cada pessoa (as primeiras combinam com o fundo das fotos da equipe: vermelho, verde, roxo, rosa)
+export const CORES_PESSOA = ['#dc2626', '#16a34a', '#7c3aed', '#e11d63', '#0284c7', '#d97706', '#ea580c', '#0d9488', '#475569']
+
+// Texto legível sobre uma cor de fundo: branco ou quase-preto, o que tiver mais contraste
+export function corTexto(hex = '') {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex).trim())
+  if (!m) return '#ffffff'
+  const n = parseInt(m[1], 16)
+  const lin = (v) => {
+    v /= 255
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  }
+  const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255)
+  return 1.05 / (L + 0.05) >= (L + 0.05) / 0.05 ? '#ffffff' : '#0f172a'
+}
+
 export const CORES_CLIENTE = ['#0ea5e9', '#22c55e', '#a855f7', '#ff6b1a', '#14b8a6', '#ec4899', '#eab308', '#ef4444']
 
 export const statusNome = (id) => STATUS.find((s) => s.id === id)?.nome ?? id

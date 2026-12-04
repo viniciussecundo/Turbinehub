@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { STATUS, hojeISO } from '../lib/constants'
+import { STATUS, corTexto, hojeISO } from '../lib/constants'
 import { PilhaAvatares } from './ui'
+import { quemFaz } from '../lib/fluxo'
 import { participantes } from '../lib/prazo'
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
@@ -46,6 +47,11 @@ export function Calendario({ conteudos, mapas, onOpen, onNovoData }) {
               <div className="space-y-1">
                 {itens.map((c) => {
                   const st = STATUS.find((s) => s.id === c.status)
+                  // cor da etiqueta = quem está fazendo o conteúdo (etapa na vez); sem fluxo, quem posta; senão o cliente
+                  const dono = mapas.usuarios[quemFaz(c)] || mapas.usuarios[c.responsavel]
+                  const corCliente = mapas.clientes[c.cliente]?.cor || '#64748b'
+                  const fundo = dono?.cor || corCliente
+                  const texto = corTexto(fundo)
                   return (
                     <button
                       key={c.id}
@@ -53,11 +59,11 @@ export function Calendario({ conteudos, mapas, onOpen, onNovoData }) {
                         e.stopPropagation()
                         onOpen(c)
                       }}
-                      className="flex w-full items-center gap-1 truncate rounded-md px-1 py-0.5 text-left text-[10px] font-medium text-white sm:text-xs"
-                      style={{ background: mapas.clientes[c.cliente]?.cor || '#64748b' }}
-                      title={`${mapas.clientes[c.cliente]?.empresa} · ${c.titulo} · ${st?.nome}`}
+                      className="flex w-full items-center gap-1 truncate rounded-md border-l-4 px-1 py-0.5 text-left text-[10px] font-medium sm:text-xs"
+                      style={{ background: fundo, color: texto, borderLeftColor: corCliente }}
+                      title={`${mapas.clientes[c.cliente]?.empresa} · ${c.titulo} · ${st?.nome}${dono ? ` · Responsável: ${dono.nome}` : ''}`}
                     >
-                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full bg-white ${c.status === 'postado' ? '' : 'opacity-50'}`} />
+                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${c.status === 'postado' ? '' : 'opacity-50'}`} style={{ background: texto }} />
                       <span className="min-w-0 flex-1 truncate">{c.titulo}</span>
                       <span className="hidden sm:flex">
                         <PilhaAvatares usuarios={participantes(c).map((p) => mapas.usuarios[p])} max={3} size="xs" />
@@ -70,7 +76,7 @@ export function Calendario({ conteudos, mapas, onOpen, onNovoData }) {
           )
         })}
       </div>
-      <p className="mt-2 text-xs text-slate-500">Toque num dia vazio para criar um conteúdo naquela data. Ponto cheio = já postado.</p>
+      <p className="mt-2 text-xs text-slate-500">Cor da etiqueta = quem a 1ª etapa escolheu para fazer · faixa à esquerda = cor do cliente · ponto cheio = já postado. Toque num dia vazio para criar um conteúdo naquela data.</p>
     </div>
   )
 }
