@@ -48,8 +48,12 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
       <div className="px-4 pb-3 pt-3 sm:px-6 md:pt-4">
         <h2 className="hidden font-display text-2xl font-extrabold tracking-tight text-slate-900 md:block">Equipe e tags</h2>
         <p className="text-sm text-slate-500">
-          As tags liberam áreas do app. <b>CEOs</b> ({ceos.length}/{MAX_CEOS} vagas) veem tudo e distribuem as tags.
-          {!souCEO && ' Só CEOs podem editar.'}
+          As tags liberam áreas do app.
+          {souCEO && (
+            <>
+              {' '}<b>CEOs</b> ({ceos.length}/{MAX_CEOS} vagas) veem tudo e distribuem as tags. O selo de CEO só aparece para quem é CEO.
+            </>
+          )}
         </p>
         {souCEO && (
           <button
@@ -74,7 +78,8 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
             )}
           </div>
 
-          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3">
+          {/* quadro de CEOs: só quem é CEO vê (visual igualitário para o resto da equipe) */}
+          {souCEO && <div className="rounded-xl border border-amber-300 bg-amber-50 p-3">
             <div className="flex items-center justify-between">
               <TagChip ceo />
               <span className="text-xs font-medium text-amber-800">{ceos.length}/{MAX_CEOS} vagas</span>
@@ -86,7 +91,7 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
                 <span key={i} className="h-6 w-6 rounded-full border-2 border-dashed border-amber-300" title="Vaga livre" />
               ))}
             </div>
-          </div>
+          </div>}
 
           {base && (
             <button
@@ -131,13 +136,13 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
               >
                 <Avatar usuario={u} size="md" />
                 <div className="min-w-0 flex-1">
-                  <p className={`text-sm font-semibold ${u.ceo ? 'text-amber-700' : ''}`}>
+                  <p className="text-sm font-semibold">
                     {u.nome} {u.id === sessao.id && <span className="font-normal text-slate-400">(você)</span>}
                   </p>
                   <div className="mt-1 flex flex-wrap gap-1">
-                    {u.ceo && <TagChip ceo />}
+                    {u.ceo && souCEO && <TagChip ceo />}
                     {u.tags?.map((id) => mapaTags[id] && <TagChip key={id} nome={mapaTags[id].nome} cor={mapaTags[id].cor} />)}
-                    {!u.ceo && !u.tags?.length && <span className="text-xs text-slate-400">sem tags</span>}
+                    {(!u.ceo || !souCEO) && !u.tags?.length && <span className="text-xs text-slate-400">sem tags</span>}
                   </div>
                   <div className="mt-1.5"><Areas lista={areasDe(u, tags)} /></div>
                 </div>
@@ -145,7 +150,7 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
               </button>
             ))}
           </div>
-          <p className="text-xs text-slate-400">Novos membros: tela “Quem está usando?” → Adicionar perfil (com o código de um CEO).</p>
+          {souCEO && <p className="text-xs text-slate-400">Novos membros: tela “Quem está usando?” → Adicionar perfil (com o código de um CEO).</p>}
         </section>
       </div>
 
