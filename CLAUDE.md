@@ -199,6 +199,8 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
    - ⚠️ **"Retry build" numa linha antiga republica a versão ANTIGA por cima da nova** (aconteceu em 04/12/2026: o retry do
      PR #21 tirou do ar a gamificação do PR #22). Se precisar republicar, use a linha do commit mais recente da `main` — ou
      simplesmente faça o merge de um PR novo, que publica a `main` inteira.
+     Aconteceu de novo em 04/12/2026 (retry na linha do PR #25 depois do merge do PR #26): resolvido com um PR pequeno.
+     Na lista de builds, a linha certa é a **mais de cima**, com o título do **último PR mergeado**.
 5. Conferir se entrou no ar: baixar o JS do site e procurar um texto novo, por exemplo
    `curl -s https://turbinehub.agencia-turbinetech.workers.dev/ | grep -o 'assets/index-[^"]*\.js'` e dar `grep` no arquivo.
 6. O banco de produção migra sozinho no primeiro acesso após o deploy.
