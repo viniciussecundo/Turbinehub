@@ -53,7 +53,8 @@ export function PilhaAvatares({ usuarios = [], max = 4, size = 'sm' }) {
   )
 }
 
-export function Modal({ aberto, onClose, titulo, children, largura = 'max-w-2xl' }) {
+// cheia: no celular ocupa a tela inteira (ficha do post), no computador continua janela
+export function Modal({ aberto, onClose, titulo, children, largura = 'max-w-2xl', cheia = false }) {
   useVoltar(aberto, onClose) // voltar do celular fecha a janela
   useEffect(() => {
     if (!aberto) return
@@ -63,18 +64,18 @@ export function Modal({ aberto, onClose, titulo, children, largura = 'max-w-2xl'
   }, [aberto, onClose])
   if (!aberto) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink-950/50 sm:items-center sm:p-4" onMouseDown={onClose}>
+    <div className={`fixed inset-0 z-50 flex items-end justify-center bg-ink-950/50 sm:items-center sm:p-4 ${cheia ? 'max-md:p-0' : ''}`} onMouseDown={onClose}>
       <div
-        className={`flex max-h-[94dvh] w-full ${largura} flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl`}
+        className={`flex max-h-[94dvh] w-full ${largura} flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl ${cheia ? 'max-md:h-dvh max-md:max-h-dvh max-md:rounded-none' : ''}`}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3" style={cheia ? { paddingTop: 'max(0.75rem, env(safe-area-inset-top))' } : undefined}>
           <h2 className="text-lg font-bold tracking-tight">{titulo}</h2>
           <button onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100" aria-label="Fechar">
             ✕
           </button>
         </div>
-        <div className="overflow-y-auto overscroll-contain" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
           {children}
         </div>
       </div>
