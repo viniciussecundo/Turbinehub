@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DndContext, DragOverlay, PointerSensor, TouchSensor, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
 import { STATUS } from '../lib/constants'
 import { CardConteudo } from './Card'
@@ -32,11 +32,40 @@ function Coluna({ status, children, total, onNovo }) {
 // Celular: uma etapa por vez (chips no topo) e botão para avançar o card
 function KanbanCelular({ conteudos, props, onMover, eu, brilho }) {
   const contagem = Object.fromEntries(STATUS.map((s) => [s.id, conteudos.filter((c) => c.status === s.id).length]))
-  const [etapa, setEtapa] = useState(() => STATUS.find((s) => s.id !== 'postado' && contagem[s.id])?.id || 'ideia')
+  const [etapa, setEtapaBruta] = useState(() => STATUS.find((s) => s.id !== 'postado' && contagem[s.id])?.id || 'ideia')
+  const [lado, setLado] = useState('') // de que lado a etapa nova entra (deslizar)
+  const chips = useRef(null)
+  const setEtapa = (id) => {
+    if (id === etapa) return
+    setLado(STATUS.findIndex((s) => s.id === id) > STATUS.findIndex((s) => s.id === etapa) ? 'da-direita' : 'da-esquerda')
+    setEtapaBruta(id)
+  }
+  // o chip da etapa escolhida rola até ficar visível
+  useEffect(() => {
+    chips.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
+  }, [etapa])
+  // deslizar o dedo para o lado troca de etapa
+  const toque = useRef(null)
+  const inicioToque = (e) => {
+    const t = e.touches[0]
+    toque.current = { x: t.clientX, y: t.clientY, t: Date.now() }
+  }
+  const fimToque = (e) => {
+    const ini = toque.current
+    toque.current = null
+    if (!ini) return
+    const t = e.changedTouches[0]
+    const dx = t.clientX - ini.x
+    const dy = t.clientY - ini.y
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.6 || Date.now() - ini.t > 700) return
+    const i = STATUS.findIndex((s) => s.id === etapa)
+    const nova = STATUS[i + (dx < 0 ? 1 : -1)]
+    if (nova) setEtapa(nova.id)
+  }
   // card destacado pelo feed: mostra a etapa dele
   const etapaBrilho = brilho && conteudos.find((c) => c.id === brilho)?.status
   useEffect(() => {
-    if (etapaBrilho) setEtapa(etapaBrilho)
+    if (etapaBrilho) setEtapaBruta(etapaBrilho)
   }, [etapaBrilho, brilho])
   const idx = STATUS.findIndex((s) => s.id === etapa)
   const proxima = STATUS[idx + 1]
@@ -44,11 +73,12 @@ function KanbanCelular({ conteudos, props, onMover, eu, brilho }) {
     .filter((c) => c.status === etapa)
     .sort((a, b) => (a.data_publicacao || '9').localeCompare(b.data_publicacao || '9'))
   return (
-    <div className="pb-28">
-      <div className="scroll-x sticky top-0 z-10 flex gap-2 overflow-x-auto bg-slate-100/95 px-4 py-2 backdrop-blur">
+    <div className="min-h-full pb-28" onTouchStart={inicioToque} onTouchEnd={fimToque}>
+      <div ref={chips} className="scroll-x sticky top-0 z-10 flex gap-2 overflow-x-auto bg-slate-100/95 px-4 py-2 backdrop-blur" data-sem-puxar>
         {STATUS.map((s) => (
           <button
             key={s.id}
+            aria-pressed={etapa === s.id}
             onClick={() => setEtapa(s.id)}
             className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium ${etapa === s.id ? 'border-ink-900 bg-ink-900 text-white' : 'border-slate-300 bg-white text-slate-600'}`}
           >
@@ -58,10 +88,10 @@ function KanbanCelular({ conteudos, props, onMover, eu, brilho }) {
           </button>
         ))}
       </div>
-      <div className="space-y-3 px-4 pt-2">
-        {itens.length === 0 && <p className="py-12 text-center text-sm text-slate-400">Nada em “{STATUS[idx].nome}”.</p>}
-        {itens.map((c) => (
-          <div key={c.id}>
+      <div key={etapa} className={`space-y-3 px-4 pt-2 ${lado}`}>
+        {itens.length === 0 && <p className="py-12 text-center text-sm text-slate-500">Nada em “{STATUS[idx].nome}”. Deslize para o lado para ver outras etapas.</p>}
+        {itens.map((c, i) => (
+          <div key={c.id} className="item-entrar" style={{ '--i': i }}>
             <CardConteudo {...props(c)} semArrastar />
             {proxima && (!c.responsavel || c.responsavel === eu) && (
               <button

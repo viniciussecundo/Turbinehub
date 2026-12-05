@@ -1,3 +1,4 @@
+import { FundoParallax } from './ui'
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 
@@ -40,7 +41,8 @@ export function Login({ onEntrar }) {
   }
 
   return (
-    <div className="tema-fixo flex min-h-full items-center justify-center bg-ink-950 p-4">
+    <div className="tema-fixo relative isolate overflow-hidden flex min-h-full items-center justify-center bg-ink-950 p-4">
+      <FundoParallax />
       <div className="w-full max-w-sm text-center">
         <h1 className="mb-1 text-4xl font-black tracking-tight text-white">
           TURBINE <span className="text-turbo-500">HUB</span>

@@ -87,6 +87,9 @@ html.escuro .bg-turbo-50 { background-color: rgb(255 107 26 / .12); }
 html.escuro .bg-turbo-100 { background-color: rgb(255 107 26 / .2); }
 html.escuro .bg-red-50 { background-color: rgb(239 68 68 / .12); }
 html.escuro .aviso-entregas { background-color: #2b1720; } /* pop-up por cima da tela: fundo sólido */
+html.escuro .aviso-atencao { background-color: #2a2212; } /* lembrete sem atraso: âmbar sólido */
+html.escuro .border-amber-200 { border-color: rgb(245 158 11 / .35); }
+html.escuro .hover\:bg-amber-100:hover { background-color: rgb(245 158 11 / .2); }
 html.escuro .bg-red-100 { background-color: rgb(239 68 68 / .2); }
 html.escuro .bg-amber-50 { background-color: rgb(245 158 11 / .12); }
 html.escuro .bg-amber-100 { background-color: rgb(245 158 11 / .2); }
@@ -149,3 +152,67 @@ html.escuro .tema-fixo .border-ink-900 { border-color: var(--color-ink-900); }
   50% { box-shadow: 0 0 0 3px var(--color-turbo-400), 0 0 22px 8px rgb(255 107 26 / 0.6); }
 }
 .brilho-card { animation: brilho-card 1.1s ease-in-out infinite; }
+
+/* ------------------------------------------------------------------ */
+/* Movimento (Fase 3): rolagem suave, janelas que abrem com mola,      */
+/* áreas que entram deslizando e listas que aparecem em cascata.       */
+/* Tudo desliga sozinho com "reduzir movimento" (bloco acima).          */
+/* ------------------------------------------------------------------ */
+html, .overflow-y-auto, .overflow-x-auto { scroll-behavior: smooth; }
+:root {
+  --mola: cubic-bezier(.32, .72, 0, 1);      /* curva das folhas do iPhone */
+  --suave: cubic-bezier(.16, 1, .3, 1);      /* "ease-out-expo": começa rápido e assenta devagar */
+}
+/* só o fundo escurece/clareia (a janela por cima continua sólida) */
+@keyframes fundo-entrar { from { background-color: transparent; } }
+@keyframes fundo-sair { to { background-color: transparent; } }
+@keyframes folha-subir { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes folha-descer { from { transform: translateY(var(--arrasto, 0px)); } to { transform: translateY(100%); } }
+@keyframes janela-entrar { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes janela-sair { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(.97); } }
+@keyframes area-entrar { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes item-entrar { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes da-direita { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
+@keyframes da-esquerda { from { opacity: 0; transform: translateX(-36px); } to { opacity: 1; transform: none; } }
+@keyframes aviso-entrar { from { opacity: 0; transform: translateY(-14px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes brilho-esqueleto { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+.fundo-entrar { animation: fundo-entrar .28s ease-out both; }
+.fundo-sair { animation: fundo-sair .22s ease-in both; }
+.janela-entrar { animation: janela-entrar .34s var(--suave) both; }
+.janela-sair { animation: janela-sair .2s ease-in both; }
+@media (max-width: 767px) {
+  .janela-entrar.folha { animation: folha-subir .46s var(--mola) both; }
+  .janela-sair.folha { animation: folha-descer .26s cubic-bezier(.4, 0, 1, 1) both; }
+}
+.area-entrar { animation: area-entrar .38s var(--suave) backwards; }
+.da-direita { animation: da-direita .32s var(--suave) backwards; }
+.da-esquerda { animation: da-esquerda .32s var(--suave) backwards; }
+/* cascata: cada item entra um pouco depois do anterior (até o 12º) */
+.item-entrar { animation: item-entrar .42s var(--suave) backwards; animation-delay: calc(min(var(--i, 0), 12) * 35ms); }
+.aviso-entrar { animation: aviso-entrar .4s var(--suave) backwards; }
+
+/* toque: cards e linhas afundam um pouquinho ao tocar */
+[role='button'] { transition: transform .18s var(--suave), box-shadow .18s, background-color .15s; }
+[role='button']:active { transform: scale(.985); }
+button:not(:disabled):active { transform: scale(.97); }
+
+/* esqueleto enquanto carrega */
+.esqueleto {
+  background: linear-gradient(90deg, var(--color-slate-200) 25%, var(--color-slate-100) 37%, var(--color-slate-200) 63%);
+  background-size: 400% 100%;
+  animation: brilho-esqueleto 1.4s ease infinite;
+}
+
+/* topo de Conteúdos no celular: some deslizando (parallax ao rolar) */
+.topo-recolhe { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .32s var(--suave), opacity .25s; }
+.topo-recolhe > * { min-height: 0; overflow: hidden; }
+.topo-recolhe.recolhido { grid-template-rows: 0fr; opacity: 0; }
+.parallax { transform: translateY(calc(var(--p, 0) * -18px)); opacity: calc(1 - var(--p, 0) * .55); will-change: transform; }
+@media (prefers-reduced-motion: reduce) {
+  html, .overflow-y-auto, .overflow-x-auto { scroll-behavior: auto; }
+  .parallax { transform: none; opacity: 1; }
+  [role='button']:active, button:not(:disabled):active { transform: none; }
+}
+/* o Kanban rola sozinho ao arrastar card: ali a rolagem tem que ser imediata */
+.scroll-x, .scroll-fina { scroll-behavior: auto; }

@@ -5,7 +5,7 @@ const B = 'http://127.0.0.1:8788'
 const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('✓', m) }
 ;(async () => {
   const b = await chromium.launch(); const errs = []
-  const ctx = await b.newContext({ viewport: { width: 1366, height: 820 } }); const d = await ctx.newPage()
+  const ctx = await b.newContext({ viewport: { width: 1366, height: 820 }, reducedMotion: 'reduce' }); const d = await ctx.newPage()
   d.on('pageerror', (e) => errs.push(e.message))
   await d.request.post(B + '/api/auth/dev', { data: { email: 'agencia@teste.local' } })
   const entrar = async (nome, codigo) => {
@@ -51,7 +51,7 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('✓
   await item.waitFor()
   await d.screenshot({ path: D + '/fluxo-agenda-lara.png' })
   await d.getByRole('button', { name: /Entregar: Sua vez: Arte/ }).click()
-  await d.getByText(/Tudo entregue/).waitFor()
+  await d.getByText(/📤 Tudo entregue/).waitFor()
   await d.getByText('Aprovar e agendar: POST - ABERTURA NATALINA').waitFor()
   ok(true, 'Lara entrega pela agenda e aparece "Aprovar e agendar" para ela (quem posta)')
   const tudo = await (await d.request.get(B + '/api/tudo')).json()
@@ -78,7 +78,7 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('✓
   await d.getByText(/Já terminei — mandar direto para Bia aprovar/).click()
   await d.screenshot({ path: D + '/fluxo-criou-sozinha.png' })
   await d.getByRole('button', { name: 'Salvar' }).click()
-  await d.getByText(/Tudo entregue/).waitFor()
+  await d.getByText(/📤 Tudo entregue/).waitFor()
   const avulsa = (await (await d.request.get(B + '/api/tudo')).json()).conteudos.find((x) => x.titulo === 'Arte avulsa da Lara')
   ok(avulsa.status === 'revisao' && avulsa.envolvidos.length === 1 && avulsa.envolvidos[0].feito && avulsa.responsavel !== avulsa.envolvidos[0].perfil, 'quem cria sozinho entra como "Criação" e o post já vai para quem posta aprovar')
   console.log('erros:', errs); await b.close()

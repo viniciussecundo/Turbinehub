@@ -13,7 +13,7 @@ function comQuem(c, mapas) {
 }
 
 // Celular: um cartão por post (a tabela não cabe numa tela de 390 px)
-function CartaoLista({ c, mapas, onOpen }) {
+function CartaoLista({ c, mapas, onOpen, i = 0 }) {
   const st = STATUS.find((s) => s.id === c.status)
   const cli = mapas.clientes[c.cliente]
   const u = urgencia(c)
@@ -22,8 +22,8 @@ function CartaoLista({ c, mapas, onOpen }) {
   return (
     <div
       {...clicavel(() => onOpen(c))}
-      className="rounded-xl border border-slate-200 bg-white p-3 active:bg-slate-50"
-      style={{ boxShadow: `inset 4px 0 0 ${cor}` }}
+      className="item-entrar rounded-xl border border-slate-200 bg-white p-3 active:bg-slate-50"
+      style={{ boxShadow: `inset 4px 0 0 ${cor}`, '--i': i }}
     >
       <div className="flex items-center gap-2 pl-1 text-xs text-slate-600">
         <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: cli?.cor || '#94a3b8' }} />
@@ -49,7 +49,7 @@ export function Lista({ conteudos, mapas, onOpen }) {
   return (
     <div className="px-4 pb-6 sm:px-6">
       <div className="space-y-2 md:hidden">
-        {ordenados.map((c) => <CartaoLista key={c.id} c={c} mapas={mapas} onOpen={onOpen} />)}
+        {ordenados.map((c, i) => <CartaoLista key={c.id} c={c} mapas={mapas} onOpen={onOpen} i={i} />)}
         {ordenados.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nenhum conteúdo com esses filtros.</p>}
       </div>
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white max-md:hidden">

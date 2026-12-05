@@ -1,6 +1,6 @@
 const { chromium, devices } = require('playwright')
 ;(async () => {
-  const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 13'] }); const d = await ctx.newPage(); const errs = []
+  const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 13'], reducedMotion: 'reduce' }); const d = await ctx.newPage(); const errs = []
   d.on('pageerror', (e) => errs.push(e.message))
   await d.request.post('http://127.0.0.1:8788/api/auth/dev', { data: { email: 'agencia@teste.local' } })
   await d.goto('http://127.0.0.1:8788/')

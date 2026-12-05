@@ -3,7 +3,7 @@ const D = process.env.SAIDA || require('os').tmpdir()
 ;(async () => {
   const b = await chromium.launch(); const errs = []
   const abrir = async (nome, cod) => {
-    const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }); const d = await ctx.newPage()
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' }); const d = await ctx.newPage()
     d.on('pageerror', (e) => errs.push(e.message))
     await d.request.post('http://127.0.0.1:8788/api/auth/dev', { data: { email: 'agencia@teste.local' } })
     await d.goto('http://127.0.0.1:8788/')
