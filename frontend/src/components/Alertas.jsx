@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Avatar } from './ui'
+import { vibrar } from '../lib/gestos'
 
 // Avisos que aparecem quando alguém da equipe faz algo (sem precisar recarregar a página)
 export function Alertas({ alertas, mapas, onFechar, onAbrir, celular, eu }) {
@@ -65,7 +66,7 @@ export function Alertas({ alertas, mapas, onFechar, onAbrir, celular, eu }) {
           >
             <Avatar usuario={pessoa} size="md" />
             <button onClick={() => onAbrir(a)} className="min-w-0 flex-1 text-left text-sm leading-snug text-slate-600">
-              {mim && <span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-indigo-700">📣 Para você</span>}
+              {mim && <span className="mb-0.5 block text-xs font-bold uppercase tracking-wide text-indigo-700">📣 Para você</span>}
               {!mim && <span className="mr-1">🔔</span>}
               <b className="text-slate-900">{pessoa?.nome ?? 'Alguém'}</b> {a.acao} <span className="font-medium text-slate-900">“{a.descricao}”</span>
               <span className="mt-1 block text-xs font-medium text-sky-700">{verbo} para ver na atividade da equipe →</span>
@@ -102,6 +103,7 @@ function Deslizavel({ onFechar, className = '', children }) {
     if (!el) return
     el.style.transition = 'transform .3s var(--suave), opacity .3s'
     if (Math.abs(dx) > 90) {
+      vibrar('leve')
       el.style.transform = `translateX(${dx > 0 ? 120 : -120}%)`
       el.style.opacity = '0'
       setTimeout(onFechar, 220)

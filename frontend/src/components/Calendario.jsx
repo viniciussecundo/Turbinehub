@@ -70,7 +70,7 @@ export function Calendario({ conteudos, mapas, onOpen, onNovoData }) {
                   {itens.slice(0, 3).map((c) => (
                     <span key={c.id} className="h-1.5 w-1.5 rounded-full" style={{ background: corPessoa(c) }} />
                   ))}
-                  {itens.length > 3 && <span className="text-[9px] font-semibold leading-none text-slate-500">+{itens.length - 3}</span>}
+                  {itens.length > 3 && <span className="text-xs font-semibold leading-none text-slate-500">+{itens.length - 3}</span>}
                 </span>
               </button>
             )
@@ -156,7 +156,7 @@ export function Calendario({ conteudos, mapas, onOpen, onNovoData }) {
                         e.stopPropagation()
                         onOpen(c)
                       }}
-                      className="flex w-full items-center gap-1 truncate rounded-md border-l-4 px-1 py-0.5 text-left text-[10px] font-medium sm:text-xs"
+                      className="flex w-full items-center gap-1 truncate rounded-md border-l-4 px-1 py-0.5 text-left text-xs font-medium"
                       style={{ background: fundo, color: texto, borderLeftColor: corCliente }}
                       title={`${mapas.clientes[c.cliente]?.empresa} · ${c.titulo} · ${st?.nome}${dono ? ` · Responsável: ${dono.nome}` : ''}`}
                     >

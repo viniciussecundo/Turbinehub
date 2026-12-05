@@ -93,7 +93,9 @@ export function usePuxarAtualizar(aoSoltar, ativo) {
         if (d) setDist((d = 0))
         return
       }
+      const antes = d
       d = Math.min(dy * 0.5, 96)
+      if (antes < PUXAR_LIMITE && d >= PUXAR_LIMITE) vibrar('leve') // "pode soltar"
       setDist(d)
     }
     const fim = async () => {
@@ -125,4 +127,18 @@ export function usePuxarAtualizar(aoSoltar, ativo) {
     }
   }, [ativo])
   return { dist, atualizando }
+}
+
+// ---------------------------------------------------------------------------
+// Vibração leve (Android). O iPhone não deixa sites vibrarem: lá não faz nada.
+// leve = toque de confirmação; firme = algo importante (entregou, conquista).
+// ---------------------------------------------------------------------------
+export const VIBRA = { leve: 8, medio: 15, firme: [12, 60, 18] }
+export function vibrar(tipo = 'leve') {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.vibrate) return
+    navigator.vibrate(VIBRA[tipo] ?? tipo)
+  } catch {
+    // alguns navegadores bloqueiam sem toque do usuário: tudo bem
+  }
 }

@@ -1,7 +1,7 @@
 import { Component, useEffect, useRef, useState } from 'react'
 import { corTexto, iniciais } from '../lib/constants'
 import { api } from '../lib/api'
-import { useVoltar } from '../lib/gestos'
+import { useVoltar, vibrar } from '../lib/gestos'
 
 // Foco automático só no computador: no celular ele abre o teclado e cobre metade da tela
 export const focoAuto = typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches
@@ -102,6 +102,7 @@ export function Modal({ aberto, onClose, titulo, children, largura = 'max-w-2xl'
     const rapido = a.dy / Math.max(1, Date.now() - a.t0) > 0.6
     a.y0 = null
     if (a.dy > 110 || (rapido && a.dy > 30)) {
+      vibrar('leve')
       painel.current.style.setProperty('--arrasto', `${a.dy}px`)
       painel.current.style.transform = ''
       onClose()
@@ -182,7 +183,7 @@ export function TagChip({ nome, cor = '#64748b', ceo = false, onRemover, escuro 
       {ceo ? <span className="text-[11px] leading-none">👑</span> : <span className="h-2 w-2 rounded-full" style={{ background: cor }} />}
       {ceo ? 'CEO' : nome}
       {onRemover && (
-        <button type="button" onClick={onRemover} className="-mr-0.5 text-slate-400 hover:text-red-500" aria-label={`Tirar ${nome}`}>
+        <button type="button" onClick={onRemover} className="alvo-texto -mr-0.5 text-slate-400 hover:text-red-500" aria-label={`Tirar ${nome}`}>
           ×
         </button>
       )}
