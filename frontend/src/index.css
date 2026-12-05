@@ -24,6 +24,8 @@
 }
 
 html, body, #root { height: 100%; }
+/* nada pode alargar a página no celular (senão a tela inteira "escorrega" para o lado) */
+html, body, #root { overflow-x: clip; }
 body { @apply bg-slate-100 text-slate-900 antialiased; font-feature-settings: "cv11", "ss01"; }
 /* Títulos com a fonte de destaque (Plus Jakarta Sans); números alinhados em tabelas e valores */
 h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.01em; }
@@ -31,6 +33,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0
 .scroll-x { scrollbar-width: thin; }
 
 /* Celular */
+/* o puxar-para-atualizar do navegador recarregaria o app inteiro; usamos o nosso (lib/gestos.js) */
 body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
 .scroll-x::-webkit-scrollbar { display: none; }
 @media (max-width: 767px) {

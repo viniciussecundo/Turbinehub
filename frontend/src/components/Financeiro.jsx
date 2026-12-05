@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { CATEGORIAS_DESPESA, FORMAS_PAGAMENTO, RETIRADA, SITUACOES, brl, dataCurta, hojeISO, mesISO, nomeCategoria, nomeMes, somaMes } from '../lib/constants'
 import { calcular, renovacao, soma } from '../lib/financas'
-import { Campo, Modal, clicavel, inputCls } from './ui'
+import { Campo, Modal, clicavel, inputCls, focoAuto } from './ui'
 import { Fab } from './Shell'
 import { Kpi, QuadroPrint, VisaoGeral } from './FinVisao'
 
@@ -784,7 +784,7 @@ function FinModal({ modal, clientes, servicos, mes, onClose, onSalvo, onErro }) 
         {col === 'servicos' && (
           <>
             <Campo label="Nome *" className="sm:col-span-2">
-              <input className={inputCls} value={f.nome} onChange={set('nome')} placeholder="Ex.: Plano Turbo, Encarte, Vídeo extra…" autoFocus={!reg} />
+              <input className={inputCls} value={f.nome} onChange={set('nome')} placeholder="Ex.: Plano Turbo, Encarte, Vídeo extra…" autoFocus={focoAuto && (!reg)} />
             </Campo>
             <Campo label="Tipo">
               <select className={inputCls} value={f.tipo} onChange={set('tipo')}>
@@ -810,7 +810,7 @@ function FinModal({ modal, clientes, servicos, mes, onClose, onSalvo, onErro }) 
         {col === 'fixas' && (
           <>
             <Campo label="Descrição *" className="sm:col-span-2">
-              <input className={inputCls} value={f.descricao} onChange={set('descricao')} placeholder="Ex.: ChatGPT Plus, funcionária, DAS do MEI…" autoFocus={!reg} />
+              <input className={inputCls} value={f.descricao} onChange={set('descricao')} placeholder="Ex.: ChatGPT Plus, funcionária, DAS do MEI…" autoFocus={focoAuto && (!reg)} />
             </Campo>
             <Campo label="Categoria" className="sm:col-span-2">
               <select className={inputCls} value={f.categoria} onChange={set('categoria')}>{opcoesCategoria}</select>
@@ -878,7 +878,7 @@ function FinModal({ modal, clientes, servicos, mes, onClose, onSalvo, onErro }) 
         {col === 'recibos' && (
           <>
             <Campo label="Descrição *" className="sm:col-span-2">
-              <input className={inputCls} value={f.descricao} onChange={set('descricao')} placeholder="Ex.: Canva Pro, DAS, freela de vídeo, retirada…" autoFocus={!reg} />
+              <input className={inputCls} value={f.descricao} onChange={set('descricao')} placeholder="Ex.: Canva Pro, DAS, freela de vídeo, retirada…" autoFocus={focoAuto && (!reg)} />
             </Campo>
             <Campo label="Categoria">
               <select className={inputCls} value={f.categoria} onChange={set('categoria')}>{opcoesCategoria}</select>

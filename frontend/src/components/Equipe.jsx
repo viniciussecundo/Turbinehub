@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { AREAS, CORES_CLIENTE, CORES_PESSOA, COR_CEO, corTexto, MAX_CEOS, ehCEO } from '../lib/constants'
-import { Avatar, Campo, Modal, TagChip, inputCls } from './ui'
+import { Avatar, Campo, Modal, TagChip, focoAuto, inputCls } from './ui'
 
 const CORES_TAG = [...CORES_CLIENTE, '#64748b', '#6366f1']
 
@@ -223,7 +223,7 @@ function TagModal({ tag, onClose, onSalvo, tratar }) {
         ) : (
           <>
             <Campo label="Nome da tag">
-              <input className={inputCls} value={f.nome} onChange={(e) => setF((x) => ({ ...x, nome: e.target.value }))} maxLength={32} placeholder="Ex.: Financeiro, Freela, Estagiário" autoFocus />
+              <input className={inputCls} value={f.nome} onChange={(e) => setF((x) => ({ ...x, nome: e.target.value }))} maxLength={32} placeholder="Ex.: Financeiro, Freela, Estagiário" autoFocus={focoAuto} />
             </Campo>
             <div>
               <span className="mb-1 block text-xs font-medium text-slate-600">Cor</span>

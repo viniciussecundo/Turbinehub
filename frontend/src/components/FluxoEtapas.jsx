@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { dataCurta } from '../lib/constants'
 import { dataHora, diasUteisAntes, fimDeSemana, haQuanto, urgenciaData, ESTILO_URGENCIA } from '../lib/prazo'
 import { MODELOS_FLUXO, distribuirPrazos, grupos, indicesNaVez, prazoRevisao } from '../lib/fluxo'
-import { inputCls } from './ui'
+import { inputCls, focoAuto } from './ui'
 
 const novoIdLocal = () => Math.random().toString(36).slice(2, 12)
 const primeiro = (u) => u?.nome?.split(' ')[0] || ''
@@ -232,7 +232,7 @@ export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, 
                           : `O que ${primeiro(mapas.usuarios[e.perfil]) || 'a pessoa'} precisa ajustar?`}
                         <textarea
                           rows={2}
-                          autoFocus
+                          autoFocus={focoAuto}
                           maxLength={500}
                           value={acao.texto}
                           onChange={(ev) => setAcao((a) => ({ ...a, texto: ev.target.value }))}

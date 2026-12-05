@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { CORES_CLIENTE, SITUACOES, STATUS_CLIENTE, brl, dataCurta, hojeISO, linkInsta, linkWhats } from '../lib/constants'
 import { renovacao } from '../lib/financas'
-import { Avatar, Campo, Modal, clicavel, inputCls } from './ui'
+import { Avatar, Campo, Modal, clicavel, inputCls, focoAuto } from './ui'
 import { Fab } from './Shell'
 
 const vazio = () => ({
@@ -218,7 +218,7 @@ function ClienteModal({ aberto, cliente, usuarios, total, contratos, onIrFinance
     <Modal aberto={aberto} onClose={onClose} titulo={cliente ? cliente.empresa : 'Novo cliente'}>
       <form onSubmit={salvar} className="grid gap-4 p-5 sm:grid-cols-2">
         <Campo label="Nome do cliente / empresa *" className="sm:col-span-2">
-          <input className={inputCls} value={f.empresa} onChange={set('empresa')} placeholder="Ex.: Mercado Padrão" autoFocus={!cliente} />
+          <input className={inputCls} value={f.empresa} onChange={set('empresa')} placeholder="Ex.: Mercado Padrão" autoFocus={focoAuto && (!cliente)} />
         </Campo>
         <Campo label="Status">
           <select className={inputCls} value={f.status} onChange={set('status')}>

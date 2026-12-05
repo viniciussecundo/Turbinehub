@@ -21,6 +21,7 @@ import { useTema } from './lib/tema'
 import { MetaSemana, SequenciaLogin } from './components/Gamificacao'
 import { confete, sequenciaEntregas } from './lib/gamificacao'
 import { BarraInferior, Fab, ICONES, useCelular } from './components/Shell'
+import { PUXAR_LIMITE, usePuxarAtualizar, useVoltar } from './lib/gestos'
 
 // "area" = precisa de uma tag que libere a área (CEO libera tudo)
 const MODULOS = [
@@ -86,7 +87,23 @@ export default function App() {
 function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], tags: [], atividades: [], comentarios: {}, eventos: [] })
   const liberados = MODULOS.filter((m) => m.pronto && (!m.area || pode(sessao, m.area)))
-  const [escolhido, setModulo] = useState(liberados[0]?.id || 'equipe')
+  // a área aberta fica no endereço (#agenda...): recarregar volta para ela e o "voltar" do celular troca de área
+  const [escolhido, setEscolhido] = useState(() => {
+    const h = location.hash.slice(1)
+    return liberados.some((m) => m.id === h) ? h : liberados[0]?.id || 'equipe'
+  })
+  const setModulo = useCallback((m) => {
+    setEscolhido(m)
+    if (history.state?.modulo === m && !history.state?.janela) return
+    history.pushState({ modulo: m }, '', '#' + m)
+  }, [])
+  useEffect(() => {
+    if (!history.state?.modulo) history.replaceState({ ...(history.state || {}), modulo: escolhido }, '', '#' + escolhido)
+    const aoVoltar = () => history.state?.modulo && setEscolhido(history.state.modulo)
+    window.addEventListener('popstate', aoVoltar)
+    return () => window.removeEventListener('popstate', aoVoltar)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   // se um CEO tirar a tag que liberava a área aberta, volta para a primeira liberada
   const modulo = liberados.some((m) => m.id === escolhido) ? escolhido : liberados[0]?.id || 'equipe'
   const [visao, setVisao] = useState('kanban')
@@ -123,6 +140,9 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   }
   const [filtrosAbertos, setFiltrosAbertos] = useState(false)
   const celular = useCelular()
+  // puxar a lista para baixo e soltar recarrega os dados (celular)
+  const puxar = usePuxarAtualizar(() => carregar(), celular)
+  useVoltar(feedAberto && celular, () => setFeedAberto(false)) // voltar do celular fecha o painel
   const [escuro, alternarTema] = useTema()
   const [compacto, setCompacto] = useState(() => {
     try {
@@ -467,6 +487,27 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         )}
       </header>
 
+      {/* Puxar para atualizar (celular): aparece conforme o dedo puxa a lista para baixo */}
+      {(puxar.dist > 0 || puxar.atualizando) && (
+        <div
+          className="flex shrink-0 items-end justify-center overflow-hidden text-xs font-medium text-slate-500 md:hidden"
+          style={{ height: puxar.dist }}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="mb-2 flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className={`inline-block text-base ${puxar.atualizando ? 'animate-spin' : ''}`}
+              style={puxar.atualizando ? undefined : { transform: `rotate(${puxar.dist * 4}deg)` }}
+            >
+              ↻
+            </span>
+            {puxar.atualizando ? 'Atualizando…' : puxar.dist >= PUXAR_LIMITE ? 'Solte para atualizar' : 'Puxe para atualizar'}
+          </span>
+        </div>
+      )}
+
       {modulo === 'clientes' && (
         <Clientes
           clientes={dados.clientes}
@@ -632,7 +673,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           </div>
 
           <Requisicoes itens={requisicoes} eu={sessao.id} mapas={mapas} onAceitar={aceitar} onVer={abrir} />
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className={`min-h-0 flex-1 overflow-y-auto ${visao === 'kanban' ? '' : 'max-md:pb-24'}`}>
             {visao === 'kanban' && <Kanban conteudos={filtrados} mapas={mapas} compacto={compacto} eu={sessao.id} brilho={brilho} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
             {visao === 'calendario' && <Calendario conteudos={filtrados} mapas={mapas} onOpen={abrir} onNovoData={(data_publicacao) => novo({ data_publicacao })} />}
             {visao === 'lista' && <Lista conteudos={filtrados} mapas={mapas} onOpen={abrir} />}

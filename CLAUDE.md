@@ -105,6 +105,7 @@ numa barrinha lateral, lembrado no navegador), **pop-ups ao vivo** (checagem a c
 | `lib/varejo.js` | Datas do varejo (Páscoa/Carnaval/Mães/Pais/Black Friday calculadas) |
 | `lib/arquivos.js` | Tipo/nome/tamanho de arquivo, `MAX_MB` |
 | `lib/tema.js` | Modo noturno (`useTema`) |
+| `lib/gestos.js` | `useVoltar(aberto, fechar)` (o "voltar" do celular fecha a janela — o `Modal` já usa; painéis próprios devem chamar) e `usePuxarAtualizar()` (puxar a lista para baixo recarrega, no celular) |
 
 ## 5. Banco de dados — migrações
 
@@ -135,6 +136,11 @@ Ao criar migração: testar o **upgrade de um banco antigo** (ver seção 7) al�
   no front devem bater com o `SPEC_*` do servidor.
 - Nova área liberável por tag: incluir em `AREAS` de `server/lib.js` **e** de `frontend/src/lib/constants.js`,
   e em `MODULOS` (`App.jsx`).
+- **Nada pode alargar a página no celular**: um texto `whitespace-nowrap` largo demais deixou a tela de Conteúdos com 426 px num iPhone de 390 px
+  e tudo "escorregava" para o lado (dez/2026). Use `flex-wrap`/`min-w-0`; o `index.css` tem `overflow-x: clip` como rede de segurança.
+  Teste: `document.documentElement.scrollWidth === innerWidth` no iPhone 13.
+- A área aberta fica no endereço (`#conteudos`, `#agenda`…) e no histórico: use sempre `setModulo()` do `App.jsx`.
+- `autoFocus` só com `focoAuto` (de `ui.jsx`): no celular o teclado subindo sozinho cobre metade da tela.
 - Mobile primeiro: testar em 390 px (iPhone). Ação principal da tela = `<Fab>` no celular (e botão normal no desktop).
   Campos com 16 px no celular (evita zoom do iPhone). Respeitar `env(safe-area-inset-*)`.
 - Acessibilidade: botões com `aria-label` quando só têm ícone; elementos clicáveis que não são `<button>` usam
@@ -223,9 +229,17 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
   modo noturno, **data de entrega por pessoa** (pedido da designer: entregar ≥ 2 dias úteis antes da publicação e nunca
   em fim de semana — a data de publicação continua separada), **Financeiro completo** (ideia vinda de um chat do ChatGPT:
   quadro de faturamento por dia, despesas fixas, sobra ÷ sócios, reserva de 3 meses, metas; contratos com data de renovação
-  ficam no Financeiro e aparecem na ficha do cliente — decisão: valores só para quem tem a tag do Financeiro), tabela de preços (planos + avulsos), pop-up leva à atividade + feed minimizável, **só o responsável arrasta o card** e tocar na atividade só faz o card **brilhar**, **aceitar requisição** (a demanda chega como pedido; a pessoa aceita e quem pediu vê quando ela aceitou — serve para saber se viu), **fluxo de produção com passagem de bastão** (pedido: "eu produzo e entrego para outra pessoa continuar"; "Responsável" virou **Quem posta (social media)** porque quem cria não é necessariamente quem posta — só ele mexe nas etapas do quadro; Agenda passou a mostrar as etapas de cada um, "Sua vez/Na fila", aprovação final e atrasados; etapas em paralelo; "✅ Aprovar e agendar"), **revisão visual geral** (kit de cores por papel, menos laranja, contraste WCAG AA em todas as telas, fontes Inter + Plus Jakarta Sans, pop-ups mais legíveis, KPIs do Financeiro em grade no celular, Agenda alinhada).
+  ficam no Financeiro e aparecem na ficha do cliente — decisão: valores só para quem tem a tag do Financeiro), tabela de preços (planos + avulsos), pop-up leva à atividade + feed minimizável, **só o responsável arrasta o card** e tocar na atividade só faz o card **brilhar**, **aceitar requisição** (a demanda chega como pedido; a pessoa aceita e quem pediu vê quando ela aceitou — serve para saber se viu), **fluxo de produção com passagem de bastão** (pedido: "eu produzo e entrego para outra pessoa continuar"; "Responsável" virou **Quem posta (social media)** porque quem cria não é necessariamente quem posta — só ele mexe nas etapas do quadro; Agenda passou a mostrar as etapas de cada um, "Sua vez/Na fila", aprovação final e atrasados; etapas em paralelo; "✅ Aprovar e agendar"), **cor da pessoa** em todo o projeto (filete na cor de quem faz; bolinha na cor do cliente), **análise de UI/UX do celular + Fase 1** (largura, voltar, puxar para atualizar), **revisão visual geral** (kit de cores por papel, menos laranja, contraste WCAG AA em todas as telas, fontes Inter + Plus Jakarta Sans, pop-ups mais legíveis, KPIs do Financeiro em grade no celular, Agenda alinhada).
 
 ## 11. Ideias pendentes / próximos passos possíveis
+
+- **Plano de UI/UX do celular** (análise completa de 05/12/2026, relatório em https://claude.ai/artifact/JSeVeUuYYTkaZaky3yaGHj):
+  - Fase 1 ✅ feita: largura travada, "+" sem cobrir a barra, voltar fecha janelas, puxar para atualizar, espaço no fim das listas, teclado sem abrir sozinho.
+  - Fase 2: topo de Conteúdos que some ao rolar; filtros numa folha que sobe de baixo; ficha do post em tela cheia com abas
+    (Resumo · Fluxo · Arquivos · Conversa) e barra de ações fixa; Lista em cartões; Calendário com bolinhas + lista do dia.
+  - Fase 3: resposta na hora sem recarregar tudo (hoje cada ação chama `carregar()`), esqueletos de carregamento, deslizar entre
+    etapas do Kanban, avisos menos invasivos (faixa vermelha só para o essencial).
+  - Fase 4: botões com 44 px (Calendário tem 28 de 34 menores), textos com no mínimo 12 px (37 usos de 10–11 px), vibração leve no Android.
 
 - Contratos já existem dentro do Financeiro. Falta: aviso de renovação na Agenda/pop-up e retirada por sócio (hoje é uma
   despesa "Pró-labore" com o nome na descrição). Lembrar o usuário: MEI não permite sócios (conversar com o contador).

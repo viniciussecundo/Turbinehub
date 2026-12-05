@@ -83,7 +83,7 @@ export function MetaSemana({ conteudos }) {
     confete()
   }, [p.batida, p.semana])
   return (
-    <div className="flex items-center gap-2 text-xs text-slate-600" title={`${p.postados} publicados e ${p.agendados} agendados nesta semana (segunda a domingo)`}>
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600" title={`${p.postados} publicados e ${p.agendados} agendados nesta semana (segunda a domingo)`}>
       <span className="whitespace-nowrap font-medium">{p.batida ? '🎉 Meta batida!' : '🎯 Meta da semana'}</span>
       <span
         className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-200 sm:w-32"
@@ -97,8 +97,9 @@ export function MetaSemana({ conteudos }) {
       </span>
       <span className="whitespace-nowrap tabular-nums">
         <b className="text-slate-800">{p.postados}</b>/{p.meta} publicados
-        {p.agendados > 0 && <span className="text-slate-500"> · +{p.agendados} agendados</span>}
       </span>
+      {/* em linha separada quando não cabe (no celular a linha toda estourava a largura da tela) */}
+      {p.agendados > 0 && <span className="whitespace-nowrap text-slate-500">+{p.agendados} {p.agendados === 1 ? 'agendado' : 'agendados'}</span>}
     </div>
   )
 }
