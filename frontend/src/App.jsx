@@ -9,7 +9,7 @@ import { Atividade } from './components/Atividade'
 import { Requisicoes } from './components/Requisicoes'
 import { Login } from './components/Login'
 import { SelecaoPerfil } from './components/Perfis'
-import { Avatar, ProtegeErro } from './components/ui'
+import { Avatar, Modal, ProtegeErro } from './components/ui'
 import { Clientes } from './components/Clientes'
 import { Financeiro } from './components/Financeiro'
 import { Equipe } from './components/Equipe'
@@ -140,6 +140,24 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   }
   const [filtrosAbertos, setFiltrosAbertos] = useState(false)
   const celular = useCelular()
+  // celular: o topo de Conteúdos some ao rolar para baixo e volta ao rolar para cima
+  const [topoOculto, setTopoOculto] = useState(false)
+  const ultimaRolagem = useRef(0)
+  const aoRolar = (e) => {
+    if (!celular) return
+    const el = e.currentTarget
+    const y = el.scrollTop
+    const dy = y - ultimaRolagem.current
+    // lista curta: esconder o topo faria a tela "pular" sem parar
+    if (y < 24 || el.scrollHeight - el.clientHeight < 240) setTopoOculto(false)
+    else if (dy > 12) setTopoOculto(true)
+    else if (dy < -12) setTopoOculto(false)
+    if (Math.abs(dy) > 12 || y < 24) ultimaRolagem.current = y
+  }
+  useEffect(() => {
+    setTopoOculto(false)
+    ultimaRolagem.current = 0
+  }, [visao, modulo])
   // puxar a lista para baixo e soltar recarrega os dados (celular)
   const puxar = usePuxarAtualizar(() => carregar(), celular)
   useVoltar(feedAberto && celular, () => setFeedAberto(false)) // voltar do celular fecha o painel
@@ -418,6 +436,52 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   const abrir = (c) => setModal({ aberto: true, conteudo: c, padrao: {} })
   const novo = (padrao = {}) => setModal({ aberto: true, conteudo: null, padrao })
 
+  // controles de filtro de Conteúdos: em linha no computador, numa folha no celular
+  const controlesFiltro = (
+    <>
+      <select aria-label="Filtrar por cliente" value={filtros.cliente} onChange={(e) => setFiltros((f) => ({ ...f, cliente: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm md:py-1.5">
+        <option value="">Todos os clientes</option>
+        {dados.clientes.map((c) => <option key={c.id} value={c.id}>{c.empresa}</option>)}
+      </select>
+      <select aria-label="Filtrar por pessoa" value={filtros.responsavel} onChange={(e) => setFiltros((f) => ({ ...f, responsavel: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm md:py-1.5">
+        <option value="">Toda a equipe</option>
+        {dados.usuarios.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
+      </select>
+      <button
+        onClick={() => setFiltros((f) => ({ ...f, meus: !f.meus }))}
+        className={`col-span-2 rounded-lg border px-3 py-2 text-sm md:py-1.5 ${filtros.meus ? 'border-ink-900 bg-ink-900 font-medium text-white' : 'border-slate-300 bg-white text-slate-600'}`}
+      >
+        Só os meus
+      </button>
+      <select
+        value={filtros.periodo}
+        onChange={(e) => setFiltros((f) => ({ ...f, periodo: e.target.value }))}
+        className={`col-span-2 min-w-0 rounded-lg border px-2 py-2 text-sm md:col-span-1 md:py-1.5 ${filtros.periodo !== 'tudo' ? 'border-ink-900 bg-ink-900 font-medium text-white' : 'border-slate-300 bg-white'}`}
+        aria-label="Período"
+        title="Período (data de publicação)"
+      >
+        {Object.entries(PERIODOS).map(([id, nome]) => (
+          <option key={id} value={id}>📅 {nome}</option>
+        ))}
+      </select>
+      {filtros.periodo === 'personalizado' && (
+        <div className="col-span-2 flex items-center gap-1.5 text-sm md:col-span-1">
+          <input type="date" value={filtros.de} onChange={(e) => setFiltros((f) => ({ ...f, de: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" aria-label="De" />
+          <span className="text-slate-400">até</span>
+          <input type="date" value={filtros.ate} onChange={(e) => setFiltros((f) => ({ ...f, ate: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" aria-label="Até" />
+        </div>
+      )}
+      {(filtros.periodo !== 'tudo' || filtros.cliente || filtros.responsavel || filtros.meus) && (
+        <button
+          onClick={() => setFiltros((f) => ({ ...f, cliente: '', responsavel: '', meus: false, periodo: 'tudo', de: '', ate: '' }))}
+          className="col-span-2 px-2 py-1.5 text-sm text-slate-500 underline hover:text-slate-800 md:col-span-1"
+        >
+          Limpar filtros
+        </button>
+      )}
+    </>
+  )
+
   return (
     <div className="flex h-[100dvh] flex-col">
       {/* Topo */}
@@ -559,11 +623,21 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         />
       )}
 
+      {/* Celular: filtros numa folha que sobe de baixo */}
+      <Modal aberto={modulo === 'conteudos' && celular && filtrosAbertos} onClose={() => setFiltrosAbertos(false)} titulo="Filtros">
+        <div className="grid grid-cols-2 gap-2 p-5">{controlesFiltro}</div>
+        <div className="sticky bottom-0 border-t border-slate-200 bg-white px-5 py-3">
+          <button onClick={() => setFiltrosAbertos(false)} className="w-full rounded-lg bg-ink-900 py-3 text-sm font-semibold text-white">
+            Ver {filtrados.length} post{filtrados.length === 1 ? '' : 's'}
+          </button>
+        </div>
+      </Modal>
+
       {modulo === 'conteudos' && (
       <div className="flex min-h-0 flex-1">
         <main className="flex min-w-0 flex-1 flex-col">
           {/* Cabeçalho do módulo */}
-          <div className="space-y-2.5 px-4 pb-3 pt-3 sm:px-6 md:space-y-3 md:pt-4">
+          <div className={`space-y-2.5 px-4 pb-3 pt-3 sm:px-6 md:space-y-3 md:pt-4 ${topoOculto ? 'max-md:hidden' : ''}`}>
             <div className="flex flex-wrap items-end justify-between gap-2 md:gap-3">
               <div>
                 <h2 className="hidden font-display text-2xl font-extrabold tracking-tight text-slate-900 md:block">Conteúdos</h2>
@@ -622,58 +696,19 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
                 {(filtros.cliente || filtros.responsavel || filtros.meus || filtros.periodo !== 'tudo') && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-sky-600 ring-2 ring-slate-100" />}
               </button>
             </div>
-            <div className={`${filtrosAbertos ? 'grid' : 'hidden'} grid-cols-2 gap-2 md:flex md:flex-wrap`}>
+            <div className="hidden gap-2 md:flex md:flex-wrap">
               <input
                 value={filtros.busca}
                 onChange={(e) => setFiltros((f) => ({ ...f, busca: e.target.value }))}
                 placeholder="Buscar…"
-                className="hidden w-48 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-turbo-600 md:block"
+                className="w-48 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-turbo-600"
               />
-              <select aria-label="Filtrar por cliente" value={filtros.cliente} onChange={(e) => setFiltros((f) => ({ ...f, cliente: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm md:py-1.5">
-                <option value="">Todos os clientes</option>
-                {dados.clientes.map((c) => <option key={c.id} value={c.id}>{c.empresa}</option>)}
-              </select>
-              <select aria-label="Filtrar por pessoa" value={filtros.responsavel} onChange={(e) => setFiltros((f) => ({ ...f, responsavel: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm md:py-1.5">
-                <option value="">Toda a equipe</option>
-                {dados.usuarios.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
-              </select>
-              <button
-                onClick={() => setFiltros((f) => ({ ...f, meus: !f.meus }))}
-                className={`col-span-2 rounded-lg border px-3 py-2 text-sm md:py-1.5 ${filtros.meus ? 'border-ink-900 bg-ink-900 font-medium text-white' : 'border-slate-300 bg-white text-slate-600'}`}
-              >
-                Só os meus
-              </button>
-              <select
-                value={filtros.periodo}
-                onChange={(e) => setFiltros((f) => ({ ...f, periodo: e.target.value }))}
-                className={`col-span-2 min-w-0 rounded-lg border px-2 py-2 text-sm md:col-span-1 md:py-1.5 ${filtros.periodo !== 'tudo' ? 'border-ink-900 bg-ink-900 font-medium text-white' : 'border-slate-300 bg-white'}`}
-                aria-label="Período"
-                title="Período (data de publicação)"
-              >
-                {Object.entries(PERIODOS).map(([id, nome]) => (
-                  <option key={id} value={id}>📅 {nome}</option>
-                ))}
-              </select>
-              {filtros.periodo === 'personalizado' && (
-                <div className="col-span-2 flex items-center gap-1.5 text-sm md:col-span-1">
-                  <input type="date" value={filtros.de} onChange={(e) => setFiltros((f) => ({ ...f, de: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" aria-label="De" />
-                  <span className="text-slate-400">até</span>
-                  <input type="date" value={filtros.ate} onChange={(e) => setFiltros((f) => ({ ...f, ate: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" aria-label="Até" />
-                </div>
-              )}
-              {(filtros.periodo !== 'tudo' || filtros.cliente || filtros.responsavel || filtros.meus) && (
-                <button
-                  onClick={() => setFiltros((f) => ({ ...f, cliente: '', responsavel: '', meus: false, periodo: 'tudo', de: '', ate: '' }))}
-                  className="col-span-2 px-2 py-1.5 text-sm text-slate-500 underline hover:text-slate-800 md:col-span-1"
-                >
-                  Limpar filtros
-                </button>
-              )}
+              {controlesFiltro}
             </div>
           </div>
 
           <Requisicoes itens={requisicoes} eu={sessao.id} mapas={mapas} onAceitar={aceitar} onVer={abrir} />
-          <div className={`min-h-0 flex-1 overflow-y-auto ${visao === 'kanban' ? '' : 'max-md:pb-24'}`}>
+          <div onScroll={aoRolar} className={`min-h-0 flex-1 overflow-y-auto ${visao === 'kanban' ? '' : 'max-md:pb-24'}`}>
             {visao === 'kanban' && <Kanban conteudos={filtrados} mapas={mapas} compacto={compacto} eu={sessao.id} brilho={brilho} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
             {visao === 'calendario' && <Calendario conteudos={filtrados} mapas={mapas} onOpen={abrir} onNovoData={(data_publicacao) => novo({ data_publicacao })} />}
             {visao === 'lista' && <Lista conteudos={filtrados} mapas={mapas} onOpen={abrir} />}

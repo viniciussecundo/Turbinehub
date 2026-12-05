@@ -39,6 +39,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
   const [novoComentario, setNovoComentario] = useState('')
   const [novoCliente, setNovoCliente] = useState(null)
   const [confirmarExclusao, setConfirmarExclusao] = useState(false)
+  const [aba, setAba] = useState('resumo') // só no celular: a ficha vira abas
 
   useEffect(() => {
     if (!aberto) return
@@ -50,6 +51,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
     setNovoCliente(null)
     setConfirmarExclusao(false)
     setJaPronto(false)
+    setAba('resumo')
     if (conteudo?.id) api.listComentarios(conteudo.id).then(setComentarios)
     else setComentarios([])
   }, [aberto, conteudo, padrao, sessao?.id]) // eslint-disable-line react-hooks/exhaustive-deps -- recarregar a tela troca o objeto da sessão; não pode apagar o que está sendo editado
@@ -138,9 +140,39 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
   // a etapa do quadro (Agendado, Postado…) é de quem posta; o fluxo muda Criação/Revisão sozinho
   const podeEtapa = !editando || !conteudo.responsavel || conteudo.responsavel === sessao?.id
 
+  // celular: cada aba mostra uma parte da ficha; no computador aparece tudo
+  const so = (id) => (aba === id ? 'contents' : 'contents max-md:hidden')
+  const etapasFluxo = form.envolvidos.filter((e) => e?.perfil)
+  const abas = [
+    ['resumo', 'Resumo'],
+    ['fluxo', `Fluxo${etapasFluxo.length ? ` ${etapasFluxo.filter((e) => e.feito).length}/${etapasFluxo.length}` : ''}`],
+    ['arquivos', 'Arquivos'],
+    ...(editando ? [['conversa', `Conversa${comentarios.length ? ` (${comentarios.length})` : ''}`]] : []),
+  ]
+  const irPara = (id) => {
+    setAba(id)
+    const rolagem = document.getElementById('ficha-topo')?.parentElement
+    if (rolagem) rolagem.scrollTop = 0
+  }
+
   return (
-    <Modal aberto={aberto} onClose={onClose} titulo={editando ? 'Editar conteúdo' : 'Novo conteúdo'}>
-      <form onSubmit={salvar} className="grid gap-4 p-5 sm:grid-cols-2">
+    <Modal aberto={aberto} onClose={onClose} titulo={editando ? 'Editar conteúdo' : 'Novo conteúdo'} cheia>
+      <div id="ficha-topo" className="sticky top-0 z-10 flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 md:hidden" role="tablist" aria-label="Partes da ficha">
+        {abas.map(([id, nome]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={aba === id}
+            onClick={() => irPara(id)}
+            className={`shrink-0 rounded-full px-3.5 py-2 text-sm font-medium ${aba === id ? 'bg-ink-900 text-white' : 'text-slate-600 active:bg-slate-100'}`}
+          >
+            {nome}
+          </button>
+        ))}
+      </div>
+      <form onSubmit={salvar} className={`grid gap-4 p-5 sm:grid-cols-2 ${aba === 'conversa' ? 'max-md:hidden' : ''}`}>
+        <div className={so('resumo')}>
         <Campo label="Título *" className="sm:col-span-2">
           <input className={inputCls} value={form.titulo} onChange={set('titulo')} placeholder="Ex.: Ofertas de fim de semana" autoFocus={focoAuto && (!editando)} />
         </Campo>
@@ -232,6 +264,9 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
           </div>
         )}
 
+        </div>
+
+        <div className={so('fluxo')}>
         <FluxoEtapas
           form={form}
           setForm={setForm}
@@ -272,6 +307,9 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
           </div>
         )}
 
+        </div>
+
+        <div className={so('arquivos')}>
         {/* Arquivos da demanda */}
         <div className="sm:col-span-2">
           <p className="mb-2 text-sm font-semibold text-slate-800">📁 Arquivos</p>
@@ -321,9 +359,14 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
           </div>
         )}
 
+        </div>
+
         {erro && <p className="text-sm text-red-600 sm:col-span-2">{erro}</p>}
 
-        <div className="flex items-center justify-between gap-2 sm:col-span-2">
+        {/* barra de ações: no celular fica presa embaixo da tela */}
+        <div
+          className="flex items-center justify-between gap-2 sm:col-span-2 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-5 max-md:-mb-5 max-md:border-t max-md:border-slate-200 bg-white max-md:px-5 max-md:py-3"
+        >
           {editando ? (
             confirmarExclusao ? (
               <span className="flex items-center gap-2 text-sm">
@@ -347,7 +390,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
       </form>
 
       {editando && (
-        <div className="border-t border-slate-200 bg-slate-50 p-5">
+        <div className={`border-t border-slate-200 bg-slate-50 p-5 ${aba === 'conversa' ? 'max-md:min-h-full max-md:border-t-0' : 'max-md:hidden'}`}>
           <h3 className="mb-3 text-sm font-semibold">Comentários da equipe</h3>
           <div className="mb-3 space-y-3">
             {comentarios.map((cm) => (

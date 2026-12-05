@@ -1,13 +1,58 @@
 import { STATUS, dataCurta } from '../lib/constants'
-import { Avatar, PilhaAvatares } from './ui'
+import { Avatar, PilhaAvatares, clicavel } from './ui'
 import { estadoFluxo, quemFaz } from '../lib/fluxo'
 import { ESTILO_URGENCIA, participantes, urgencia } from '../lib/prazo'
+
+// "Com quem" está o post agora (fluxo de produção)
+function comQuem(c, mapas) {
+  const f = estadoFluxo(c)
+  if (c.status === 'postado' || !f.total) return '—'
+  if (f.pronto) return c.status === 'agendado' ? '✅ Agendado' : '🔍 Aprovar'
+  const nomes = [...new Set(f.vez.map((i) => mapas.usuarios[c.envolvidos[i]?.perfil]?.nome?.split(' ')[0]).filter(Boolean))]
+  return `▶ ${nomes.join(' + ') || '—'} (${f.feitas}/${f.total})`
+}
+
+// Celular: um cartão por post (a tabela não cabe numa tela de 390 px)
+function CartaoLista({ c, mapas, onOpen }) {
+  const st = STATUS.find((s) => s.id === c.status)
+  const cli = mapas.clientes[c.cliente]
+  const u = urgencia(c)
+  const cor = (mapas.usuarios[quemFaz(c)] || mapas.usuarios[c.responsavel])?.cor || '#94a3b8'
+  const quem = comQuem(c, mapas)
+  return (
+    <div
+      {...clicavel(() => onOpen(c))}
+      className="rounded-xl border border-slate-200 bg-white p-3 active:bg-slate-50"
+      style={{ boxShadow: `inset 4px 0 0 ${cor}` }}
+    >
+      <div className="flex items-center gap-2 pl-1 text-xs text-slate-600">
+        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: cli?.cor || '#94a3b8' }} />
+        <span className="min-w-0 flex-1 truncate font-medium text-slate-700">{cli?.empresa || 'Sem cliente'}</span>
+        <span className="shrink-0 tabular-nums">{dataCurta(c.data_publicacao) || 'Sem data'}</span>
+      </div>
+      <p className="mt-1 pl-1 font-medium text-slate-900">{c.titulo}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-1 text-xs">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+          <span className={`h-2 w-2 rounded-full ${st?.cor}`} /> {st?.nome}
+        </span>
+        {c.formato && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">{c.formato}</span>}
+        {u && <span className={`rounded px-1.5 py-0.5 font-semibold ${ESTILO_URGENCIA[u.nivel].selo}`}>{u.rotulo.replace(/^[^\p{L}\d]+/u, '')}</span>}
+        {quem !== '—' && <span className="text-slate-700">{quem}</span>}
+        <span className="ml-auto"><PilhaAvatares usuarios={participantes(c).map((p) => mapas.usuarios[p])} max={4} /></span>
+      </div>
+    </div>
+  )
+}
 
 export function Lista({ conteudos, mapas, onOpen }) {
   const ordenados = [...conteudos].sort((a, b) => (a.data_publicacao || '9').localeCompare(b.data_publicacao || '9'))
   return (
     <div className="px-4 pb-6 sm:px-6">
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+      <div className="space-y-2 md:hidden">
+        {ordenados.map((c) => <CartaoLista key={c.id} c={c} mapas={mapas} onOpen={onOpen} />)}
+        {ordenados.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nenhum conteúdo com esses filtros.</p>}
+      </div>
+      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white max-md:hidden">
         <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
             <tr>
@@ -52,13 +97,7 @@ export function Lista({ conteudos, mapas, onOpen }) {
                     </span>
                   </td>
                   <td className="px-4 py-2.5 text-slate-700">
-                    {(() => {
-                      const f = estadoFluxo(c)
-                      if (c.status === 'postado' || !f.total) return '—'
-                      if (f.pronto) return c.status === 'agendado' ? '✅ Agendado' : '🔍 Aprovar'
-                      const nomes = [...new Set(f.vez.map((i) => mapas.usuarios[c.envolvidos[i].perfil]?.nome?.split(' ')[0]).filter(Boolean))]
-                      return `▶ ${nomes.join(' + ') || '—'} (${f.feitas}/${f.total})`
-                    })()}
+                    {comQuem(c, mapas)}
                   </td>
                   <td className="px-4 py-2.5">
                     <span className="flex items-center gap-2"><Avatar usuario={mapas.usuarios[c.responsavel]} /> {mapas.usuarios[c.responsavel]?.nome}</span>
