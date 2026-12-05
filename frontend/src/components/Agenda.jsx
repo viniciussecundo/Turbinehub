@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { brl, corTexto, hojeISO, pode } from '../lib/constants'
 import { datasVarejo } from '../lib/varejo'
-import { Avatar, Campo, Modal, PilhaAvatares, inputCls } from './ui'
+import { Avatar, Campo, Modal, PilhaAvatares, inputCls, focoAuto } from './ui'
 import { Fab } from './Shell'
 import { ehMinha, diasUteisAntes, participantes } from '../lib/prazo'
 import { SeloEntregas } from './Gamificacao'
@@ -522,7 +522,7 @@ function EventoModal({ modal, quem, conteudos, mapas, clientes, usuarios, sessao
             value={f.titulo}
             onChange={set('titulo')}
             placeholder={para === 'equipe' ? 'Ex.: Reunião de pauta com o Mercado Padrão' : 'Ex.: Enviar roteiro para o cliente gravar'}
-            autoFocus={!ev}
+            autoFocus={focoAuto && (!ev)}
           />
         </Campo>
         <div className="sm:col-span-2">

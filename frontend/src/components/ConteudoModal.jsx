@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { CORES_CLIENTE, FORMATOS, STATUS, tempoAtras } from '../lib/constants'
-import { Avatar, Campo, Modal, inputCls } from './ui'
+import { Avatar, Campo, Modal, inputCls, focoAuto } from './ui'
 import { ArquivoBox } from './ArquivoBox'
 import { CAMPOS_ARQUIVO, MAX_MB } from '../lib/arquivos'
 import { FluxoEtapas } from './FluxoEtapas'
@@ -142,7 +142,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
     <Modal aberto={aberto} onClose={onClose} titulo={editando ? 'Editar conteúdo' : 'Novo conteúdo'}>
       <form onSubmit={salvar} className="grid gap-4 p-5 sm:grid-cols-2">
         <Campo label="Título *" className="sm:col-span-2">
-          <input className={inputCls} value={form.titulo} onChange={set('titulo')} placeholder="Ex.: Ofertas de fim de semana" autoFocus={!editando} />
+          <input className={inputCls} value={form.titulo} onChange={set('titulo')} placeholder="Ex.: Ofertas de fim de semana" autoFocus={focoAuto && (!editando)} />
         </Campo>
 
         <Campo label="Cliente *">
@@ -160,7 +160,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
             </div>
           ) : (
             <div className="flex gap-2">
-              <input className={inputCls} value={novoCliente} onChange={(e) => setNovoCliente(e.target.value)} placeholder="Nome do cliente" autoFocus />
+              <input className={inputCls} value={novoCliente} onChange={(e) => setNovoCliente(e.target.value)} placeholder="Nome do cliente" autoFocus={focoAuto} />
               <button type="button" onClick={criarCliente} className="shrink-0 rounded-lg bg-ink-900 px-3 text-sm text-white">OK</button>
             </div>
           )}

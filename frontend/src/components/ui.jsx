@@ -1,6 +1,10 @@
 import { Component, useEffect } from 'react'
 import { corTexto, iniciais } from '../lib/constants'
 import { api } from '../lib/api'
+import { useVoltar } from '../lib/gestos'
+
+// Foco automático só no computador: no celular ele abre o teclado e cobre metade da tela
+export const focoAuto = typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches
 
 export function Avatar({ usuario, size = 'sm' }) {
   const s = (size === 'xs' ? 'h-4 w-4 text-[7px] ring-1' : size === 'sm' ? 'h-6 w-6 text-[10px] ring-2' : 'h-8 w-8 text-xs ring-2')
@@ -50,6 +54,7 @@ export function PilhaAvatares({ usuarios = [], max = 4, size = 'sm' }) {
 }
 
 export function Modal({ aberto, onClose, titulo, children, largura = 'max-w-2xl' }) {
+  useVoltar(aberto, onClose) // voltar do celular fecha a janela
   useEffect(() => {
     if (!aberto) return
     const esc = (e) => e.key === 'Escape' && onClose()

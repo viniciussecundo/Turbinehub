@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { CORES_CLIENTE, ehCEO, iniciais } from '../lib/constants'
-import { TagChip } from './ui'
+import { TagChip, focoAuto } from './ui'
 
 const inputEscuro =
   'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2.5 text-white outline-none placeholder:text-slate-500 focus:border-turbo-600'
@@ -229,7 +229,7 @@ function FormPerfil({ perfil, perfis, onCancelar, onSalvo }) {
         <>
           <label className="block">
             <span className="mb-1 block text-xs text-slate-400">Nome</span>
-            <input className={inputEscuro} value={f.nome} onChange={set('nome')} maxLength={40} placeholder="Ex.: Vinicius" autoFocus />
+            <input className={inputEscuro} value={f.nome} onChange={set('nome')} maxLength={40} placeholder="Ex.: Vinicius" autoFocus={focoAuto} />
           </label>
           <div>
             <span className="mb-1 block text-xs text-slate-400">Cor</span>
