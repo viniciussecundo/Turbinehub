@@ -5,7 +5,7 @@ const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.
 ;(async () => {
   const b = await chromium.launch(); const errs = []
   const abrir = async (nome, cod) => {
-    const ctx = await b.newContext({ viewport: { width: 1366, height: 800 } }); const d = await ctx.newPage()
+    const ctx = await b.newContext({ viewport: { width: 1366, height: 800 }, reducedMotion: 'reduce' }); const d = await ctx.newPage()
     d.on('pageerror', (e) => errs.push(e.message))
     await d.request.post(B + '/api/auth/dev', { data: { email: 'agencia@teste.local' } })
     return d

@@ -1,4 +1,4 @@
-import { Component, useEffect } from 'react'
+import { Component, useEffect, useRef, useState } from 'react'
 import { corTexto, iniciais } from '../lib/constants'
 import { api } from '../lib/api'
 import { useVoltar } from '../lib/gestos'
@@ -53,34 +53,110 @@ export function PilhaAvatares({ usuarios = [], max = 4, size = 'sm' }) {
   )
 }
 
+// Janela que abre com mola e fecha com animação. No celular sobe de baixo (folha)
+// e pode ser arrastada para baixo pelo topo para fechar.
 // cheia: no celular ocupa a tela inteira (ficha do post), no computador continua janela
+const SAIDA_MS = 240
 export function Modal({ aberto, onClose, titulo, children, largura = 'max-w-2xl', cheia = false }) {
   useVoltar(aberto, onClose) // voltar do celular fecha a janela
+  const [montado, setMontado] = useState(aberto)
+  const [entrou, setEntrou] = useState(false)
+  const ultimo = useRef(children) // durante a saída mostra o último conteúdo
+  if (aberto) ultimo.current = children
+  const painel = useRef(null)
+  const arrasto = useRef({ y0: null, dy: 0, t0: 0 })
+  useEffect(() => {
+    if (aberto) {
+      setMontado(true)
+      setEntrou(false)
+      return
+    }
+    if (!montado) return
+    const t = setTimeout(() => setMontado(false), SAIDA_MS)
+    return () => clearTimeout(t)
+  }, [aberto]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!aberto) return
     const esc = (e) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
   }, [aberto, onClose])
-  if (!aberto) return null
+  if (!montado && !aberto) return null
+  const saindo = !aberto
+
+  // arrastar a folha para baixo pelo topo (celular)
+  const tocar = (e) => {
+    if (window.innerWidth >= 768 || e.target.closest('button')) return
+    arrasto.current = { y0: e.touches[0].clientY, dy: 0, t0: Date.now() }
+    if (painel.current) painel.current.style.transition = 'none'
+  }
+  const mover = (e) => {
+    const a = arrasto.current
+    if (a.y0 == null || !painel.current) return
+    a.dy = Math.max(0, e.touches[0].clientY - a.y0)
+    painel.current.style.transform = `translateY(${a.dy}px)`
+  }
+  const soltar = () => {
+    const a = arrasto.current
+    if (a.y0 == null || !painel.current) return
+    const rapido = a.dy / Math.max(1, Date.now() - a.t0) > 0.6
+    a.y0 = null
+    if (a.dy > 110 || (rapido && a.dy > 30)) {
+      painel.current.style.setProperty('--arrasto', `${a.dy}px`)
+      painel.current.style.transform = ''
+      onClose()
+    } else {
+      painel.current.style.transition = 'transform .35s var(--mola)'
+      painel.current.style.transform = ''
+    }
+  }
+
   return (
-    <div className={`fixed inset-0 z-50 flex items-end justify-center bg-ink-950/50 sm:items-center sm:p-4 ${cheia ? 'max-md:p-0' : ''}`} onMouseDown={onClose}>
+    <div
+      className={`fixed inset-0 z-50 flex items-end justify-center bg-ink-950/50 sm:items-center sm:p-4 ${cheia ? 'max-md:p-0' : ''} ${saindo ? 'fundo-sair pointer-events-none' : 'fundo-entrar'}`}
+      onMouseDown={onClose}
+    >
       <div
-        className={`flex max-h-[94dvh] w-full ${largura} flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl ${cheia ? 'max-md:h-dvh max-md:max-h-dvh max-md:rounded-none' : ''}`}
+        ref={painel}
+        role="dialog"
+        aria-modal="true"
+        aria-label={titulo}
+        onAnimationEnd={(e) => e.target === e.currentTarget && !saindo && setEntrou(true)}
+        className={`folha flex max-h-[94dvh] w-full ${largura} flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl ${cheia ? 'max-md:h-dvh max-md:max-h-dvh max-md:rounded-none' : ''} ${saindo ? 'janela-sair' : entrou ? '' : 'janela-entrar'}`}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3" style={cheia ? { paddingTop: 'max(0.75rem, env(safe-area-inset-top))' } : undefined}>
+        <div
+          className="relative flex items-center justify-between border-b border-slate-200 px-5 py-3 max-md:touch-none"
+          style={cheia ? { paddingTop: 'max(0.75rem, env(safe-area-inset-top))' } : undefined}
+          onTouchStart={tocar}
+          onTouchMove={mover}
+          onTouchEnd={soltar}
+          onTouchCancel={soltar}
+        >
+          {!cheia && <span aria-hidden className="absolute left-1/2 top-1.5 h-1 w-10 -translate-x-1/2 rounded-full bg-slate-300 md:hidden" />}
           <h2 className="text-lg font-bold tracking-tight">{titulo}</h2>
           <button onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100" aria-label="Fechar">
             ✕
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-          {children}
+          {aberto ? children : ultimo.current}
         </div>
       </div>
     </div>
   )
+}
+
+// Esqueleto (blocos cinza com brilho) enquanto os dados chegam
+export function Esqueleto({ className = '' }) {
+  return <span aria-hidden className={`esqueleto block rounded-lg ${className}`} />
+}
+
+// Anima a entrada de um elemento (ex.: trocar de aba) sem desmontar nada
+export function animarEntrada(el, de = 'baixo') {
+  if (!el?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const inicio = { baixo: 'translateY(10px)', direita: 'translateX(28px)', esquerda: 'translateX(-28px)' }[de]
+  el.animate([{ opacity: 0, transform: inicio }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' })
 }
 
 export const inputCls =
@@ -158,4 +234,35 @@ export class ProtegeErro extends Component {
       </div>
     )
   }
+}
+
+// Fundo das telas de entrada: manchas de luz em camadas que acompanham o mouse/dedo
+// em velocidades diferentes (parallax). Some com "reduzir movimento".
+export function FundoParallax() {
+  const ref = useRef(null)
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let quadro = 0
+    const mover = (x, y) => {
+      cancelAnimationFrame(quadro)
+      quadro = requestAnimationFrame(() => {
+        ref.current?.style.setProperty('--mx', ((x / window.innerWidth) * 2 - 1).toFixed(3))
+        ref.current?.style.setProperty('--my', ((y / window.innerHeight) * 2 - 1).toFixed(3))
+      })
+    }
+    const ponteiro = (e) => mover(e.clientX, e.clientY)
+    window.addEventListener('pointermove', ponteiro, { passive: true })
+    return () => {
+      cancelAnimationFrame(quadro)
+      window.removeEventListener('pointermove', ponteiro)
+    }
+  }, [])
+  const camada = (prof) => ({ transform: `translate3d(calc(var(--mx, 0) * ${prof}px), calc(var(--my, 0) * ${prof}px), 0)`, transition: 'transform .6s cubic-bezier(.16,1,.3,1)' })
+  return (
+    <div ref={ref} aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+      <div className="absolute -left-24 -top-24 h-80 w-80 rounded-full bg-turbo-600/25 blur-3xl" style={camada(40)} />
+      <div className="absolute -bottom-32 -right-20 h-96 w-96 rounded-full bg-sky-500/15 blur-3xl" style={camada(-28)} />
+      <div className="absolute left-1/2 top-1/3 h-56 w-56 rounded-full bg-indigo-500/10 blur-3xl" style={camada(16)} />
+    </div>
+  )
 }

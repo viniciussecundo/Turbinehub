@@ -82,16 +82,16 @@ export function Calendario({ conteudos, mapas, onOpen, onNovoData }) {
             <h4 className="font-semibold text-slate-800">{dia === hoje ? 'Hoje' : dataCurta(dia)} · {itensDia.length ? `${itensDia.length} post${itensDia.length > 1 ? 's' : ''}` : 'nenhum post'}</h4>
             <button onClick={() => onNovoData(dia)} className="rounded-lg px-3 py-2 text-sm font-medium text-sky-700 active:bg-sky-50">+ Novo neste dia</button>
           </div>
-          <div className="space-y-2">
-            {itensDia.map((c) => {
+          <div key={dia} className="space-y-2">
+            {itensDia.map((c, i) => {
               const st = STATUS.find((x) => x.id === c.status)
               const cli = mapas.clientes[c.cliente]
               return (
                 <button
                   key={c.id}
                   onClick={() => onOpen(c)}
-                  className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left active:bg-slate-50"
-                  style={{ boxShadow: `inset 4px 0 0 ${corPessoa(c)}` }}
+                  className="item-entrar flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left active:bg-slate-50"
+                  style={{ boxShadow: `inset 4px 0 0 ${corPessoa(c)}`, '--i': i }}
                 >
                   <span className="min-w-0 flex-1 pl-1">
                     <span className="flex items-center gap-1.5 text-xs text-slate-600">

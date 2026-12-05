@@ -9,7 +9,7 @@ import { Atividade } from './components/Atividade'
 import { Requisicoes } from './components/Requisicoes'
 import { Login } from './components/Login'
 import { SelecaoPerfil } from './components/Perfis'
-import { Avatar, Modal, ProtegeErro } from './components/ui'
+import { Avatar, Esqueleto, Modal, ProtegeErro, animarEntrada } from './components/ui'
 import { Clientes } from './components/Clientes'
 import { Financeiro } from './components/Financeiro'
 import { Equipe } from './components/Equipe'
@@ -86,6 +86,7 @@ export default function App() {
 
 function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], tags: [], atividades: [], comentarios: {}, eventos: [] })
+  const [carregado, setCarregado] = useState(false) // até a 1ª carga mostra o esqueleto
   const liberados = MODULOS.filter((m) => m.pronto && (!m.area || pode(sessao, m.area)))
   // a área aberta fica no endereço (#agenda...): recarregar volta para ela e o "voltar" do celular troca de área
   const [escolhido, setEscolhido] = useState(() => {
@@ -143,10 +144,13 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   // celular: o topo de Conteúdos some ao rolar para baixo e volta ao rolar para cima
   const [topoOculto, setTopoOculto] = useState(false)
   const ultimaRolagem = useRef(0)
+  const topoRef = useRef(null)
   const aoRolar = (e) => {
     if (!celular) return
     const el = e.currentTarget
     const y = el.scrollTop
+    // parallax: o resumo sobe mais devagar que a lista e vai sumindo
+    topoRef.current?.style.setProperty('--p', Math.min(y / 140, 1).toFixed(3))
     const dy = y - ultimaRolagem.current
     // lista curta: esconder o topo faria a tela "pular" sem parar
     if (y < 24 || el.scrollHeight - el.clientHeight < 240) setTopoOculto(false)
@@ -235,7 +239,8 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         } catch {}
         if (partes.length && !jaViu) {
           const txt = partes.length > 1 ? partes.slice(0, -1).join(', ') + ' e ' + partes.at(-1) : partes[0]
-          setAlertas((l) => [...l, { id: 'lembrete', tipo: 'lembrete', texto: `Você tem ${txt}.` }])
+          // vermelho só quando há algo atrasado; senão é só atenção (âmbar)
+          setAlertas((l) => [...l, { id: 'lembrete', tipo: 'lembrete', nivel: conta('atrasado') ? 'atrasado' : 'atencao', texto: `Você tem ${txt}.` }])
         }
       }
       vistos.current = new Set(atividades.map((a) => a.id))
@@ -243,6 +248,8 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
       if (perfil) onPerfilAtualizado(perfil)
     } catch (err) {
       if (err?.sessaoExpirada || err?.codigo === 'conta') onSessaoExpirada()
+    } finally {
+      setCarregado(true)
     }
   }, [onPerfilAtualizado, onSessaoExpirada])
 
@@ -282,9 +289,12 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     }
   }, [dados.conteudos, sessao.id])
 
+  // aviso rápido embaixo; um aviso novo reinicia o tempo (antes o cronômetro do anterior apagava o novo)
+  const avisoTimer = useRef(null)
   const notificar = (t) => {
     setAviso(t)
-    setTimeout(() => setAviso(''), 2500)
+    clearTimeout(avisoTimer.current)
+    avisoTimer.current = setTimeout(() => setAviso(''), 2800)
   }
 
   // requisições que eu ainda não aceitei (mais antigas primeiro)
@@ -293,13 +303,18 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     [dados.conteudos, sessao.id],
   )
 
+  // Resposta na hora: a tela muda primeiro; o registro no feed e a recarga vão em segundo plano
+  const emSegundoPlano = (...tarefas) => Promise.allSettled(tarefas).then(() => carregar())
+  const trocarLocal = (salvo) =>
+    salvo?.id && setDados((d) => ({ ...d, conteudos: d.conteudos.some((x) => x.id === salvo.id) ? d.conteudos.map((x) => (x.id === salvo.id ? { ...x, ...salvo } : x)) : [salvo, ...d.conteudos] }))
+
   async function aceitar(c) {
     try {
       const salvo = await api.aceitarDemanda(c.id)
-      const quem = participantes(c).filter((p) => p !== sessao.id)
-      await api.logAtividade({ acao: 'aceitou a demanda', descricao: c.titulo, conteudo: c.id, para: quem })
+      trocarLocal(salvo)
       notificar(`✅ Você aceitou “${c.titulo}”`)
-      await carregar()
+      const quem = participantes(c).filter((p) => p !== sessao.id)
+      emSegundoPlano(api.logAtividade({ acao: 'aceitou a demanda', descricao: c.titulo, conteudo: c.id, para: quem }))
       return salvo
     } catch (err) {
       notificar(err.message || 'Não deu para aceitar agora.')
@@ -316,26 +331,28 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
       const n = ids.map(nome).filter(Boolean)
       return n.length > 1 ? n.slice(0, -1).join(', ') + ' e ' + n.at(-1) : n[0] || ''
     }
+    trocarLocal(r?.conteudo || (r?.id ? r : null))
+    let registro
     if (proximos.length) {
-      await api.logAtividade({ acao: `entregou ${oque} e passou o bastão para ${lista(proximos)} em`, descricao: c.titulo, conteudo: c.id, para: [...new Set([...proximos, c.responsavel].filter((x) => x && x !== sessao.id))] })
       notificar(`📤 Entregue! Agora é a vez de ${lista(proximos)}`)
+      registro = api.logAtividade({ acao: `entregou ${oque} e passou o bastão para ${lista(proximos)} em`, descricao: c.titulo, conteudo: c.id, para: [...new Set([...proximos, c.responsavel].filter((x) => x && x !== sessao.id))] })
     } else if (r.pronto) {
-      await api.logAtividade({ acao: `entregou a última etapa — pronto para ${nome(c.responsavel) || 'quem posta'} aprovar e agendar:`, descricao: c.titulo, conteudo: c.id, para: [c.responsavel].filter((x) => x && x !== sessao.id) })
       notificar(`📤 Tudo entregue! Agora ${nome(c.responsavel) || 'quem posta'} aprova e agenda`)
+      registro = api.logAtividade({ acao: `entregou a última etapa — pronto para ${nome(c.responsavel) || 'quem posta'} aprovar e agendar:`, descricao: c.titulo, conteudo: c.id, para: [c.responsavel].filter((x) => x && x !== sessao.id) })
     } else {
-      await api.logAtividade({ acao: `entregou ${oque} em`, descricao: c.titulo, conteudo: c.id, para: [c.responsavel].filter((x) => x && x !== sessao.id) })
       notificar(r.aguardando?.length ? `📤 Entregue! Falta ${lista(r.aguardando)} terminar a parte que corre junto` : '📤 Entregue!')
+      registro = api.logAtividade({ acao: `entregou ${oque} em`, descricao: c.titulo, conteudo: c.id, para: [c.responsavel].filter((x) => x && x !== sessao.id) })
     }
-    carregar()
+    emSegundoPlano(registro)
     return r
   }
 
   async function devolver(c, etapa, motivo) {
     const salvo = await api.devolverEtapa(c.id, etapa.id || '', motivo, etapa.perfil)
     const quem = mapas.usuarios[etapa.perfil]?.nome?.split(' ')[0] || ''
-    await api.logAtividade({ acao: `pediu ajuste para ${quem} (“${motivo.slice(0, 80)}”) em`, descricao: c.titulo, conteudo: c.id, para: [etapa.perfil].filter((x) => x !== sessao.id) })
+    trocarLocal(salvo)
     notificar(`↩️ Devolvido para ${quem} ajustar`)
-    carregar()
+    emSegundoPlano(api.logAtividade({ acao: `pediu ajuste para ${quem} (“${motivo.slice(0, 80)}”) em`, descricao: c.titulo, conteudo: c.id, para: [etapa.perfil].filter((x) => x !== sessao.id) }))
     return salvo
   }
 
@@ -343,9 +360,9 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   async function aprovar(c, data) {
     const salvo = await api.saveConteudo({ status: 'agendado', data_publicacao: data || c.data_publicacao || '' }, c.id)
     const quando = salvo.data_publicacao ? ` para ${salvo.data_publicacao.slice(8, 10)}/${salvo.data_publicacao.slice(5, 7)}` : ''
-    await api.logAtividade({ acao: `aprovou e agendou${quando}:`, descricao: c.titulo, conteudo: c.id, para: participantes(c).filter((x) => x !== sessao.id) })
+    trocarLocal(salvo)
     notificar(`✅ Aprovado e agendado${quando}`)
-    carregar()
+    emSegundoPlano(api.logAtividade({ acao: `aprovou e agendou${quando}:`, descricao: c.titulo, conteudo: c.id, para: participantes(c).filter((x) => x !== sessao.id) }))
     return salvo
   }
 
@@ -360,14 +377,21 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   async function mover(c, novoStatus) {
     if (c.responsavel && c.responsavel !== sessao.id) return notificar('Só quem posta (social media) pode mover este card.')
     setDados((d) => ({ ...d, conteudos: d.conteudos.map((x) => (x.id === c.id ? { ...x, status: novoStatus } : x)) }))
-    await api.saveConteudo({ status: novoStatus }, c.id)
-    await api.logAtividade({
-      acao: novoStatus === 'postado' ? 'postou' : `moveu para ${statusNome(novoStatus)}`,
-      descricao: c.titulo,
-      conteudo: c.id,
-      para: participantes(c),
-    })
     notificar(novoStatus === 'postado' ? `✅ “${c.titulo}” marcado como postado` : `Movido para ${statusNome(novoStatus)}`)
+    try {
+      await api.saveConteudo({ status: novoStatus }, c.id)
+    } catch (err) {
+      notificar(err?.message || 'Não deu para mover agora.')
+      return carregar() // desfaz na tela
+    }
+    emSegundoPlano(
+      api.logAtividade({
+        acao: novoStatus === 'postado' ? 'postou' : `moveu para ${statusNome(novoStatus)}`,
+        descricao: c.titulo,
+        conteudo: c.id,
+        para: participantes(c),
+      }),
+    )
   }
 
   async function aoSalvar(salvo, antes) {
@@ -377,20 +401,27 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     const antes_ = new Set(participantes(antes))
     const novos = participantes(salvo).filter((id) => !antes_.has(id) && id !== sessao.id)
     const outros = participantes(salvo).filter((id) => !novos.includes(id))
+    trocarLocal(salvo)
+    notificar('Salvo')
+    const registros = []
     if (novos.length) {
       const nomes = novos.map((id) => mapas.usuarios[id]?.nome).filter(Boolean).join(', ')
-      await api.logAtividade({ acao: `marcou ${nomes} em`, descricao: salvo.titulo, conteudo: salvo.id, para: novos })
+      registros.push(api.logAtividade({ acao: `marcou ${nomes} em`, descricao: salvo.titulo, conteudo: salvo.id, para: novos }))
     }
-    if (acao !== 'criou' || !novos.length) await api.logAtividade({ acao, descricao: salvo.titulo, conteudo: salvo.id, para: outros })
-    notificar('Salvo')
-    carregar()
+    if (acao !== 'criou' || !novos.length) registros.push(api.logAtividade({ acao, descricao: salvo.titulo, conteudo: salvo.id, para: outros }))
+    emSegundoPlano(...registros)
   }
 
   async function excluir(c) {
-    await api.deleteConteudo(c.id)
-    await api.logAtividade({ acao: 'excluiu', descricao: c.titulo, conteudo: null, para: participantes(c) })
     setModal({ aberto: false, conteudo: null, padrao: {} })
-    carregar()
+    setDados((d) => ({ ...d, conteudos: d.conteudos.filter((x) => x.id !== c.id) }))
+    try {
+      await api.deleteConteudo(c.id)
+    } catch (err) {
+      notificar(err?.message || 'Não deu para excluir agora.')
+      return carregar()
+    }
+    emSegundoPlano(api.logAtividade({ acao: 'excluiu', descricao: c.titulo, conteudo: null, para: participantes(c) }))
   }
 
   // ☀️ Presença no Hub: 1ª vez no dia (vira às 6h) → confete + conta no ranking.
@@ -572,6 +603,10 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         </div>
       )}
 
+      {!carregado ? (
+        <EsqueletoTela />
+      ) : (
+      <div key={modulo} className="area-entrar flex min-h-0 flex-1 flex-col">
       {modulo === 'clientes' && (
         <Clientes
           clientes={dados.clientes}
@@ -637,7 +672,8 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
       <div className="flex min-h-0 flex-1">
         <main className="flex min-w-0 flex-1 flex-col">
           {/* Cabeçalho do módulo */}
-          <div className={`space-y-2.5 px-4 pb-3 pt-3 sm:px-6 md:space-y-3 md:pt-4 ${topoOculto ? 'max-md:hidden' : ''}`}>
+          <div className={celular ? `topo-recolhe ${topoOculto ? 'recolhido' : ''}` : ''} inert={celular && topoOculto}>
+          <div ref={topoRef} className={`space-y-2.5 px-4 pb-3 pt-3 sm:px-6 md:space-y-3 md:pt-4 ${celular ? 'parallax' : ''}`}>
             <div className="flex flex-wrap items-end justify-between gap-2 md:gap-3">
               <div>
                 <h2 className="hidden font-display text-2xl font-extrabold tracking-tight text-slate-900 md:block">Conteúdos</h2>
@@ -706,12 +742,15 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
               {controlesFiltro}
             </div>
           </div>
+          </div>
 
           <Requisicoes itens={requisicoes} eu={sessao.id} mapas={mapas} onAceitar={aceitar} onVer={abrir} />
           <div onScroll={aoRolar} className={`min-h-0 flex-1 overflow-y-auto ${visao === 'kanban' ? '' : 'max-md:pb-24'}`}>
+            <div key={visao} className="area-entrar h-full">
             {visao === 'kanban' && <Kanban conteudos={filtrados} mapas={mapas} compacto={compacto} eu={sessao.id} brilho={brilho} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
             {visao === 'calendario' && <Calendario conteudos={filtrados} mapas={mapas} onOpen={abrir} onNovoData={(data_publicacao) => novo({ data_publicacao })} />}
             {visao === 'lista' && <Lista conteudos={filtrados} mapas={mapas} onOpen={abrir} />}
+            </div>
           </div>
         </main>
 
@@ -766,6 +805,8 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         </aside>
       </div>
       )}
+      </div>
+      )}
 
       <ProtegeErro onFechar={() => setModal({ aberto: false, conteudo: null, padrao: {} })}>
       <ConteudoModal
@@ -818,12 +859,37 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
 
       {aviso && (
         <div
-          className="fixed bottom-4 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-full bg-ink-900 px-4 py-2 text-center text-sm text-white shadow-lg"
+          key={aviso}
+          className="aviso-entrar fixed bottom-4 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-full bg-ink-900 px-4 py-2 text-center text-sm text-white shadow-lg"
           style={celular ? { bottom: 'calc(5.5rem + env(safe-area-inset-bottom))' } : undefined}
         >
           {aviso}
         </div>
       )}
+    </div>
+  )
+}
+
+// Esqueleto da tela enquanto os dados chegam (em vez de tela vazia "piscando")
+function EsqueletoTela() {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 pt-4 sm:px-6" role="status" aria-label="Carregando">
+      <Esqueleto className="h-5 w-56" />
+      <Esqueleto className="h-4 w-40" />
+      <div className="mt-2 flex gap-3">
+        {[0, 1, 2, 3].map((col) => (
+          <div key={col} className={`w-full max-w-72 shrink-0 space-y-2 ${col ? 'max-md:hidden' : ''}`}>
+            <Esqueleto className="h-4 w-24" />
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="space-y-2 rounded-xl bg-white p-3 shadow-sm">
+                <Esqueleto className="h-3 w-20" />
+                <Esqueleto className="h-4 w-full" />
+                <Esqueleto className="h-4 w-2/3" />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

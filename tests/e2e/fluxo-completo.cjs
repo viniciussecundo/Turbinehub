@@ -14,7 +14,7 @@ function png() {
   const browser = await chromium.launch()
   const errs = []
   const abrir = async () => {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
     const p = await ctx.newPage()
     p.on('pageerror', (e) => errs.push(e.message))
     await p.request.post(B + '/api/auth/dev', { data: { email: 'agencia@teste.local' } })
@@ -29,7 +29,7 @@ function png() {
   }
 
   // tela de login mostra o erro do Google
-  const l = await (await browser.newContext()).newPage()
+  const l = await (await browser.newContext({ reducedMotion: 'reduce' })).newPage()
   await l.goto(B + '/?erro=acesso')
   await l.getByText('Este e-mail não tem acesso').waitFor()
   console.log('login: mensagem de e-mail sem acesso OK')
@@ -137,7 +137,7 @@ function png() {
   await a.getByRole('button', { name: /Lara/ }).click()
   await a.locator('form').getByRole('button', { name: 'Arte' }).click()
   await a.getByRole('button', { name: 'Salvar' }).click()
-  await a.getByText('Tags de Lara atualizadas').waitFor()
+  await a.getByText('Perfil de Lara atualizado').waitFor()
   const t0 = Date.now()
   await b.getByRole('button', { name: 'Clientes', exact: true }).waitFor({ timeout: 25000 })
   console.log(`Lara ganhou "Clientes" sozinha em ${Math.round((Date.now() - t0) / 1000)} s:`, await nav(b))

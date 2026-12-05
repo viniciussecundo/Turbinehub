@@ -4,7 +4,7 @@ const B = 'http://127.0.0.1:8788'
 ;(async () => {
   const b = await chromium.launch(); const errs = []
   const entrar = async (nome, cod) => {
-    const ctx = await b.newContext({ viewport: { width: 1280, height: 860 } }); const d = await ctx.newPage()
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce' }); const d = await ctx.newPage()
     d.on('pageerror', (e) => errs.push(e.message))
     await d.request.post(B + '/api/auth/dev', { data: { email: 'agencia@teste.local' } })
     await d.goto(B + '/')

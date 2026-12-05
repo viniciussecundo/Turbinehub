@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { CORES_CLIENTE, ehCEO, iniciais } from '../lib/constants'
-import { TagChip, focoAuto } from './ui'
+import { FundoParallax, TagChip, focoAuto } from './ui'
 
 const inputEscuro =
   'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2.5 text-white outline-none placeholder:text-slate-500 focus:border-turbo-600'
@@ -314,7 +314,8 @@ export function SelecaoPerfil({ conta, onEntrou, onSairConta }) {
   }, [])
 
   return (
-    <div className="tema-fixo flex min-h-full flex-col bg-ink-950 px-4 py-8">
+    <div className="tema-fixo relative isolate overflow-hidden flex min-h-full flex-col bg-ink-950 px-4 py-8">
+      <FundoParallax />
       <h1 className="text-center text-lg font-black tracking-tight text-white">
         TURBINE <span className="text-turbo-500">HUB</span>
       </h1>

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { CORES_CLIENTE, FORMATOS, STATUS, tempoAtras } from '../lib/constants'
-import { Avatar, Campo, Modal, inputCls, focoAuto } from './ui'
+import { Avatar, Campo, Modal, inputCls, focoAuto, animarEntrada } from './ui'
 import { ArquivoBox } from './ArquivoBox'
 import { CAMPOS_ARQUIVO, MAX_MB } from '../lib/arquivos'
 import { FluxoEtapas } from './FluxoEtapas'
@@ -40,6 +40,8 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
   const [novoCliente, setNovoCliente] = useState(null)
   const [confirmarExclusao, setConfirmarExclusao] = useState(false)
   const [aba, setAba] = useState('resumo') // só no celular: a ficha vira abas
+  const formRef = useRef(null)
+  const conversaRef = useRef(null)
 
   useEffect(() => {
     if (!aberto) return
@@ -150,9 +152,13 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
     ...(editando ? [['conversa', `Conversa${comentarios.length ? ` (${comentarios.length})` : ''}`]] : []),
   ]
   const irPara = (id) => {
+    const ordem = abas.map(([x]) => x)
+    const lado = ordem.indexOf(id) > ordem.indexOf(aba) ? 'direita' : 'esquerda'
     setAba(id)
     const rolagem = document.getElementById('ficha-topo')?.parentElement
-    if (rolagem) rolagem.scrollTop = 0
+    if (rolagem) rolagem.scrollTo({ top: 0, behavior: 'smooth' })
+    // a parte nova entra deslizando do lado da aba escolhida
+    requestAnimationFrame(() => animarEntrada(id === 'conversa' ? conversaRef.current : formRef.current, lado))
   }
 
   return (
@@ -171,7 +177,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
           </button>
         ))}
       </div>
-      <form onSubmit={salvar} className={`grid gap-4 p-5 sm:grid-cols-2 ${aba === 'conversa' ? 'max-md:hidden' : ''}`}>
+      <form ref={formRef} onSubmit={salvar} className={`grid gap-4 p-5 sm:grid-cols-2 ${aba === 'conversa' ? 'max-md:hidden' : ''}`}>
         <div className={so('resumo')}>
         <Campo label="Título *" className="sm:col-span-2">
           <input className={inputCls} value={form.titulo} onChange={set('titulo')} placeholder="Ex.: Ofertas de fim de semana" autoFocus={focoAuto && (!editando)} />
@@ -390,7 +396,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
       </form>
 
       {editando && (
-        <div className={`border-t border-slate-200 bg-slate-50 p-5 ${aba === 'conversa' ? 'max-md:min-h-full max-md:border-t-0' : 'max-md:hidden'}`}>
+        <div ref={conversaRef} className={`border-t border-slate-200 bg-slate-50 p-5 ${aba === 'conversa' ? 'max-md:min-h-full max-md:border-t-0' : 'max-md:hidden'}`}>
           <h3 className="mb-3 text-sm font-semibold">Comentários da equipe</h3>
           <div className="mb-3 space-y-3">
             {comentarios.map((cm) => (

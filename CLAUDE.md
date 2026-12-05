@@ -88,7 +88,7 @@ numa barrinha lateral, lembrado no navegador), **pop-ups ao vivo** (checagem a c
 |---|---|
 | `App.jsx` | Login → seleção de perfil → Hub; topo, navegação, filtros de Conteúdos, feed, alertas, modais |
 | `components/Shell.jsx` | `useCelular()`, `BarraInferior`, `Fab` (botão "+"), `ICONES` (SVG) |
-| `components/ui.jsx` | `Modal` (`cheia`: tela inteira no celular), `Avatar` (tamanhos `xs`/`sm`/`md`), `PilhaAvatares` (fotos empilhadas de quem está envolvido, com "+N" — usada no Card, Agenda, Lista e Calendário), `Modal`, `Campo`, `inputCls`, `TagChip`, `clicavel()` (acessível por teclado), `ProtegeErro` (erro numa janela mostra aviso + Fechar em vez de tela preta) |
+| `components/ui.jsx` | `Modal` (`cheia`: tela inteira no celular; abre/fecha animado e fecha arrastando no celular), `Esqueleto`, `animarEntrada(el, lado)`, `FundoParallax`, `Avatar` (tamanhos `xs`/`sm`/`md`), `PilhaAvatares` (fotos empilhadas de quem está envolvido, com "+N" — usada no Card, Agenda, Lista e Calendário), `Modal`, `Campo`, `inputCls`, `TagChip`, `clicavel()` (acessível por teclado), `ProtegeErro` (erro numa janela mostra aviso + Fechar em vez de tela preta) |
 | `components/ConteudoModal.jsx` + `ArquivoBox.jsx` | Ficha da demanda (pessoas/tarefas, 3 caixas de arquivo com prévia) |
 | `components/Kanban.jsx`, `Card.jsx`, `Calendario.jsx`, `Lista.jsx` | Visões de Conteúdos (no celular o Kanban mostra uma etapa por vez) |
 | `components/Agenda.jsx` | Minha agenda / Agenda da equipe, modal de evento/tarefa |
@@ -162,6 +162,10 @@ Ao criar migração: testar o **upgrade de um banco antigo** (ver seção 7) al�
   nos títulos (`h1/h2/h3` ou `.font-display`). Valores em R$ usam Inter (`tabular-nums`).
 - **Contraste**: os cinzas `slate-400/500` foram escurecidos no `@theme` para passar 4,5:1 (WCAG AA). Áreas de fundo
   escuro (`tema-fixo`) recebem cinzas claros automaticamente. Ao mexer em cor, rodar o axe (ver seção 7).
+- **Movimento** (bloco "Movimento" no `index.css`): curvas `--mola`/`--suave`; animações de entrada usam `backwards` (não `both`) para
+  não travar `transform` depois (o `:active` e o arrastar do Kanban dependem disso); o fundo da janela anima só a cor (animar a
+  opacidade do fundo deixava a janela transparente); `.scroll-x`/`.scroll-fina` ficam com rolagem imediata (o Kanban rola sozinho
+  ao arrastar). Testes que medem contraste com o axe precisam esperar a cascata terminar (~1,5 s), senão acusam falso erro.
 - **Pop-ups** (`Alertas.jsx`): pausam com o mouse/foco em cima, botão ✕ de 40 px no celular, "Toque" no celular e
   "Clique" no computador; fundo sólido no escuro (classe `aviso-solido`). Animações respeitam "reduzir movimento".
 - Datas: sempre `AAAA-MM-DD` (sem fuso). Use `hojeISO()`.
@@ -181,7 +185,9 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
   Ao criar funcionalidade de servidor, **acrescente verificações** aqui (inclusive as de permissão/privacidade).
 - `tests/e2e/*.cjs` (Playwright, 6 roteiros): `fluxo-completo.cjs` cria os dados (Bia CEO código 987654, Lara 2468,
   "Mercado Teste", "Encarte da semana"); os demais dependem dele. Screenshots vão para `$SAIDA` (ou pasta temporária).
-  Dicas que já custaram tempo: use `{ exact: true }` em nomes de botão ("Equipe" × "Toda a equipe"); vários
+  Os roteiros abrem o navegador com `reducedMotion: 'reduce'` (sem animação: clicar no meio de uma janela abrindo deixava o teste
+  instável). ⚠️ O `rodar-tudo.sh` não para quando o `fluxo-completo` falha nas rodadas silenciosas: se vários roteiros falharem em
+  "esperando o botão Lara", o culpado é o fluxo completo. Dicas que já custaram tempo: use `{ exact: true }` em nomes de botão ("Equipe" × "Toda a equipe"); vários
   `input[type=file]` no formulário de conteúdo (use `.nth(2)` para a arte final); "Salvar" pode existir em mais de um lugar.
 - O CI do GitHub (`.github/workflows/ci.yml`) roda build + integração em todo PR.
 - Mudança visual: tirar print no desktop (1280–1440 px) e no iPhone 13, em claro e escuro, e **olhar** antes de entregar.
@@ -229,7 +235,7 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
   modo noturno, **data de entrega por pessoa** (pedido da designer: entregar ≥ 2 dias úteis antes da publicação e nunca
   em fim de semana — a data de publicação continua separada), **Financeiro completo** (ideia vinda de um chat do ChatGPT:
   quadro de faturamento por dia, despesas fixas, sobra ÷ sócios, reserva de 3 meses, metas; contratos com data de renovação
-  ficam no Financeiro e aparecem na ficha do cliente — decisão: valores só para quem tem a tag do Financeiro), tabela de preços (planos + avulsos), pop-up leva à atividade + feed minimizável, **só o responsável arrasta o card** e tocar na atividade só faz o card **brilhar**, **aceitar requisição** (a demanda chega como pedido; a pessoa aceita e quem pediu vê quando ela aceitou — serve para saber se viu), **fluxo de produção com passagem de bastão** (pedido: "eu produzo e entrego para outra pessoa continuar"; "Responsável" virou **Quem posta (social media)** porque quem cria não é necessariamente quem posta — só ele mexe nas etapas do quadro; Agenda passou a mostrar as etapas de cada um, "Sua vez/Na fila", aprovação final e atrasados; etapas em paralelo; "✅ Aprovar e agendar"), **cor da pessoa** em todo o projeto (filete na cor de quem faz; bolinha na cor do cliente), **análise de UI/UX do celular + Fase 1** (largura, voltar, puxar para atualizar), **Fase 2** (topo que some, filtros em folha, ficha com abas, Lista em cartões, Calendário com bolinhas), **revisão visual geral** (kit de cores por papel, menos laranja, contraste WCAG AA em todas as telas, fontes Inter + Plus Jakarta Sans, pop-ups mais legíveis, KPIs do Financeiro em grade no celular, Agenda alinhada).
+  ficam no Financeiro e aparecem na ficha do cliente — decisão: valores só para quem tem a tag do Financeiro), tabela de preços (planos + avulsos), pop-up leva à atividade + feed minimizável, **só o responsável arrasta o card** e tocar na atividade só faz o card **brilhar**, **aceitar requisição** (a demanda chega como pedido; a pessoa aceita e quem pediu vê quando ela aceitou — serve para saber se viu), **fluxo de produção com passagem de bastão** (pedido: "eu produzo e entrego para outra pessoa continuar"; "Responsável" virou **Quem posta (social media)** porque quem cria não é necessariamente quem posta — só ele mexe nas etapas do quadro; Agenda passou a mostrar as etapas de cada um, "Sua vez/Na fila", aprovação final e atrasados; etapas em paralelo; "✅ Aprovar e agendar"), **cor da pessoa** em todo o projeto (filete na cor de quem faz; bolinha na cor do cliente), **análise de UI/UX do celular + Fase 1** (largura, voltar, puxar para atualizar), **Fase 2** (topo que some, filtros em folha, ficha com abas, Lista em cartões, Calendário com bolinhas), **Fase 3 + animações** (pedido: "animações fluidas, smooth scroll, janela abrindo de maneira suave, parallax": resposta na hora, esqueleto, deslizar etapas, avisos discretos), **revisão visual geral** (kit de cores por papel, menos laranja, contraste WCAG AA em todas as telas, fontes Inter + Plus Jakarta Sans, pop-ups mais legíveis, KPIs do Financeiro em grade no celular, Agenda alinhada).
 
 ## 11. Ideias pendentes / próximos passos possíveis
 
@@ -238,8 +244,12 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
   - Fase 2 ✅ feita: topo de Conteúdos some ao rolar (`aoRolar` no `App.jsx`); filtros numa folha que sobe de baixo (`controlesFiltro`,
     os mesmos do computador); ficha do post em tela cheia (`Modal cheia`) com abas Resumo · Fluxo · Arquivos · Conversa e barra
     Salvar presa embaixo (no computador continua tudo numa página só); Lista em cartões; Calendário com bolinhas + lista do dia.
-  - Fase 3: resposta na hora sem recarregar tudo (hoje cada ação chama `carregar()`), esqueletos de carregamento, deslizar entre
-    etapas do Kanban, avisos menos invasivos (faixa vermelha só para o essencial).
+  - Fase 3 ✅ feita (+ animações pedidas pelo usuário): ações respondem na hora (`trocarLocal()` + `emSegundoPlano()` no `App.jsx`:
+    a tela muda primeiro, o registro no feed e o `carregar()` vão depois); esqueleto na 1ª carga (`EsqueletoTela`); deslizar o dedo
+    troca de etapa no Kanban do celular; avisos: no celular um por vez, arrastar para o lado fecha, lembrete vermelho só com atraso
+    (senão âmbar, `nivel: 'atencao'`). Animações: janela com mola (folha sobe de baixo no celular; **arrastar o topo para baixo fecha**),
+    troca de área/visão desliza, abas da ficha deslizam do lado certo, listas entram em cascata (`.item-entrar` com `--i`),
+    topo de Conteúdos recolhe com parallax, fundo com parallax no login/perfis (`FundoParallax`), toque "afunda" botões/cards.
   - Fase 4: botões com 44 px (Calendário tem 28 de 34 menores), textos com no mínimo 12 px (37 usos de 10–11 px), vibração leve no Android.
 
 - Contratos já existem dentro do Financeiro. Falta: aviso de renovação na Agenda/pop-up e retirada por sócio (hoje é uma
