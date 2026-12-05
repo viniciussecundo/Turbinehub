@@ -21,7 +21,7 @@ import { useTema } from './lib/tema'
 import { MetaSemana, SequenciaLogin } from './components/Gamificacao'
 import { confete, sequenciaEntregas } from './lib/gamificacao'
 import { BarraInferior, Fab, ICONES, useCelular } from './components/Shell'
-import { PUXAR_LIMITE, usePuxarAtualizar, useVoltar } from './lib/gestos'
+import { PUXAR_LIMITE, usePuxarAtualizar, useVoltar, vibrar } from './lib/gestos'
 
 // "area" = precisa de uma tag que libere a área (CEO libera tudo)
 const MODULOS = [
@@ -312,6 +312,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     try {
       const salvo = await api.aceitarDemanda(c.id)
       trocarLocal(salvo)
+      vibrar('medio')
       notificar(`✅ Você aceitou “${c.titulo}”`)
       const quem = participantes(c).filter((p) => p !== sessao.id)
       emSegundoPlano(api.logAtividade({ acao: 'aceitou a demanda', descricao: c.titulo, conteudo: c.id, para: quem }))
@@ -332,6 +333,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
       return n.length > 1 ? n.slice(0, -1).join(', ') + ' e ' + n.at(-1) : n[0] || ''
     }
     trocarLocal(r?.conteudo || (r?.id ? r : null))
+    vibrar('firme') // entregou: "bastão passado"
     let registro
     if (proximos.length) {
       notificar(`📤 Entregue! Agora é a vez de ${lista(proximos)}`)
@@ -361,6 +363,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     const salvo = await api.saveConteudo({ status: 'agendado', data_publicacao: data || c.data_publicacao || '' }, c.id)
     const quando = salvo.data_publicacao ? ` para ${salvo.data_publicacao.slice(8, 10)}/${salvo.data_publicacao.slice(5, 7)}` : ''
     trocarLocal(salvo)
+    vibrar('firme')
     notificar(`✅ Aprovado e agendado${quando}`)
     emSegundoPlano(api.logAtividade({ acao: `aprovou e agendou${quando}:`, descricao: c.titulo, conteudo: c.id, para: participantes(c).filter((x) => x !== sessao.id) }))
     return salvo
@@ -377,6 +380,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   async function mover(c, novoStatus) {
     if (c.responsavel && c.responsavel !== sessao.id) return notificar('Só quem posta (social media) pode mover este card.')
     setDados((d) => ({ ...d, conteudos: d.conteudos.map((x) => (x.id === c.id ? { ...x, status: novoStatus } : x)) }))
+    vibrar(novoStatus === 'postado' ? 'firme' : 'leve')
     notificar(novoStatus === 'postado' ? `✅ “${c.titulo}” marcado como postado` : `Movido para ${statusNome(novoStatus)}`)
     try {
       await api.saveConteudo({ status: novoStatus }, c.id)
@@ -435,6 +439,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         const r = await api.registrarPresenca()
         if (!vivo || !r?.novo) return
         confete()
+        vibrar('firme')
         setAlertas((l) => [
           ...l,
           { id: `presenca-${r.dia}`, tipo: 'conquista', texto: r.seq > 1 ? `☀️ Bom dia! ${r.seq} dias seguidos no Hub.` : '☀️ Bom dia! Primeiro dia da sua sequência no Hub.' },
@@ -518,8 +523,8 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
       {/* Topo */}
       <header className="tema-fixo shrink-0 bg-ink-950 text-white" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         {/* Celular: barra compacta com o nome da área */}
-        <div className="flex h-14 items-center gap-3 px-4 md:hidden">
-          <button onClick={irInicio} className="rounded-md text-lg font-black tracking-tight" aria-label="Turbine Hub: voltar ao início" title="Início">
+        <div className="flex h-14 items-center gap-1 px-3 md:hidden">
+          <button onClick={irInicio} className="alvo-texto mr-1.5 rounded-md text-lg font-black tracking-tight" aria-label="Turbine Hub: voltar ao início" title="Início">
             T<span className="text-turbo-500">H</span>
           </button>
           <h1 className="flex-1 truncate text-lg font-extrabold tracking-tight">{MODULOS.find((m) => m.id === modulo)?.nome}</h1>
@@ -572,7 +577,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           </button>
         </div>
         {api.modo === 'demo' && (
-          <div className="flex items-center justify-between gap-2 bg-turbo-500 px-4 py-1 text-[11px] font-medium sm:px-6 sm:text-xs">
+          <div className="flex items-center justify-between gap-2 bg-turbo-500 px-4 py-1 text-xs font-medium sm:px-6">
             <span className="truncate">
               <span className="sm:hidden">Demonstração · código 1234</span>
               <span className="hidden sm:inline">Modo demonstração — os dados ficam só neste navegador. Código de todos os perfis: 1234</span>

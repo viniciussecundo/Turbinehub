@@ -37,7 +37,7 @@ function Atalho({ href, children, titulo }) {
       rel="noreferrer"
       title={titulo}
       onClick={(e) => e.stopPropagation()}
-      className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-slate-400 hover:text-slate-900"
+      className="inline-flex items-center rounded-lg border border-slate-200 px-2.5 py-1 text-xs max-md:min-h-11 max-md:px-3.5 font-medium text-slate-700 hover:border-slate-400 hover:text-slate-900"
     >
       {children}
     </a>
@@ -127,7 +127,7 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <h3 className="truncate font-semibold">{c.empresa}</h3>
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${corStatus[c.status || 'Ativo']}`}>{c.status || 'Ativo'}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${corStatus[c.status || 'Ativo']}`}>{c.status || 'Ativo'}</span>
                     </div>
                     <p className="truncate text-xs text-slate-500">{[c.segmento, c.cidade].filter(Boolean).join(' · ') || 'Sem segmento'}</p>
                     {c.servicos && <p className="mt-1 truncate text-xs text-slate-600">{c.servicos}</p>}
@@ -137,7 +137,7 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
                       .filter(({ ren }) => ren && ren.n <= 60)
                       .slice(0, 1)
                       .map(({ k, ren }) => (
-                        <span key={k.id} className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${ren.cls}`}>🔁 {ren.texto}</span>
+                        <span key={k.id} className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-xs font-medium ${ren.cls}`}>🔁 {ren.texto}</span>
                       ))}
                   </div>
                   {resp && <Avatar usuario={resp} />}
@@ -307,8 +307,8 @@ function ClienteModal({ aberto, cliente, usuarios, total, contratos, onIrFinance
                       {k.reajuste && ` · reajuste: ${k.reajuste}`}
                     </p>
                     <div className="mt-1 flex flex-wrap gap-1.5">
-                      {sit && k.situacao !== 'ativo' && <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${sit.cls}`}>{sit.nome}</span>}
-                      {ren && <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${ren.cls}`}>🔁 {ren.texto}</span>}
+                      {sit && k.situacao !== 'ativo' && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${sit.cls}`}>{sit.nome}</span>}
+                      {ren && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ren.cls}`}>🔁 {ren.texto}</span>}
                     </div>
                     {(k.itens || []).length > 0 && (
                       <ul className="mt-1 space-y-0.5 text-slate-600">

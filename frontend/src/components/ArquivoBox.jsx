@@ -97,7 +97,7 @@ export function ArquivoBox({ titulo, dica, icone, aceita, arquivo, atualUrl, rem
           <span className="text-3xl">⬆️</span>
           <span className="text-sm font-semibold text-slate-700">Enviar arquivo</span>
           <span className="text-xs text-slate-500">Toque para escolher ou arraste aqui</span>
-          <span className="text-[11px] text-slate-400">até {MAX_MB} MB</span>
+          <span className="text-xs text-slate-400">até {MAX_MB} MB</span>
           <input type="file" accept={aceita} className="hidden" onChange={(e) => escolher(e.target.files?.[0])} />
         </label>
       )}

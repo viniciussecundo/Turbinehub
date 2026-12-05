@@ -315,14 +315,14 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
                             abrirItem(i)
                           }}
                           title={`${i.titulo} · ${i.sub}`}
-                          className={`flex w-full items-center gap-1 truncate rounded-md px-1 py-0.5 text-left text-[10px] font-medium sm:text-xs ${i.tipo === 'planejar' ? 'border border-dashed border-amber-400 bg-amber-50 text-amber-800' : ''} ${i.tipo === 'entrega' && !i.vez ? 'opacity-60' : ''}`}
+                          className={`alvo-livre flex w-full items-center gap-1 truncate rounded-md px-1 py-0.5 text-left text-xs font-medium ${i.tipo === 'planejar' ? 'border border-dashed border-amber-400 bg-amber-50 text-amber-800' : ''} ${i.tipo === 'entrega' && !i.vez ? 'opacity-60' : ''}`}
                           style={i.tipo === 'planejar' ? undefined : { background: i.cor, color: corTexto(i.cor) }}
                         >
                           <span className="hidden sm:inline">{i.icone}</span>
                           <span className="truncate">{i.hora ? `${i.hora} ` : ''}{i.titulo}</span>
                         </button>
                       ))}
-                      {doDia.length > 3 && <p className="px-1 text-[10px] text-slate-500">+{doDia.length - 3}</p>}
+                      {doDia.length > 3 && <p className="px-1 text-xs text-slate-500">+{doDia.length - 3}</p>}
                     </div>
                   </div>
                 )

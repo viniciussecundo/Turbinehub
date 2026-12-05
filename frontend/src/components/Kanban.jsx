@@ -3,6 +3,7 @@ import { DndContext, DragOverlay, PointerSensor, TouchSensor, useDroppable, useS
 import { STATUS } from '../lib/constants'
 import { CardConteudo } from './Card'
 import { useCelular } from './Shell'
+import { vibrar } from '../lib/gestos'
 
 function Coluna({ status, children, total, onNovo }) {
   const { setNodeRef, isOver } = useDroppable({ id: status.id })
@@ -39,6 +40,7 @@ function KanbanCelular({ conteudos, props, onMover, eu, brilho }) {
     if (id === etapa) return
     setLado(STATUS.findIndex((s) => s.id === id) > STATUS.findIndex((s) => s.id === etapa) ? 'da-direita' : 'da-esquerda')
     setEtapaBruta(id)
+    vibrar('leve')
   }
   // o chip da etapa escolhida rola até ficar visível
   useEffect(() => {
@@ -133,7 +135,10 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = f
   return (
     <DndContext
       sensors={sensors}
-      onDragStart={(e) => setAtivo(conteudos.find((c) => c.id === e.active.id))}
+      onDragStart={(e) => {
+        vibrar('leve')
+        setAtivo(conteudos.find((c) => c.id === e.active.id))
+      }}
       onDragCancel={() => setAtivo(null)}
       onDragEnd={(e) => {
         setAtivo(null)

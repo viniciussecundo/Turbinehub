@@ -56,7 +56,7 @@ export function SequenciaLogin({ usuarios = [], sessao }) {
                   {u.nome.split(' ')[0]}
                   {u.id === sessao.id && <span className="text-slate-400"> (você)</span>}
                 </span>
-                {!hoje && s > 0 && <span className="text-[11px] text-amber-300" title="Ainda não entrou hoje">falta hoje</span>}
+                {!hoje && s > 0 && <span className="text-xs text-amber-300" title="Ainda não entrou hoje">falta hoje</span>}
                 <span className={`text-sm font-semibold tabular-nums ${s ? 'text-amber-200' : 'text-slate-500'}`}>
                   {s >= 7 ? '🔥' : '☀️'} {s}
                 </span>

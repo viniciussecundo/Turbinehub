@@ -216,3 +216,19 @@ button:not(:disabled):active { transform: scale(.97); }
 }
 /* o Kanban rola sozinho ao arrastar card: ali a rolagem tem que ser imediata */
 .scroll-x, .scroll-fina { scroll-behavior: auto; }
+
+/* ------------------------------------------------------------------ */
+/* Fase 4: alvos de toque com 44 px (Apple) em telas de toque.          */
+/* Só no toque: no computador o mouse é preciso e o visual não muda.    */
+/* .alvo-livre = exceção (× dentro de etiqueta, itens miúdos de grade). */
+/* ------------------------------------------------------------------ */
+@media (pointer: coarse) {
+  button:not(.alvo-livre), [role='button']:not(.alvo-livre), [role='tab'], select,
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']) {
+    min-height: 44px;
+  }
+  button:not(.alvo-livre), [role='tab'] { min-width: 44px; }
+  /* botões que são "texto clicável" no meio da frase ganham área de toque sem mudar o desenho */
+  button.alvo-texto { min-height: 0; min-width: 0; position: relative; }
+  button.alvo-texto::after { content: ''; position: absolute; inset: -12px -4px; }
+}

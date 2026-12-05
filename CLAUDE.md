@@ -140,6 +140,10 @@ Ao criar migração: testar o **upgrade de um banco antigo** (ver seção 7) al�
   e tudo "escorregava" para o lado (dez/2026). Use `flex-wrap`/`min-w-0`; o `index.css` tem `overflow-x: clip` como rede de segurança.
   Teste: `document.documentElement.scrollWidth === innerWidth` no iPhone 13.
 - A área aberta fica no endereço (`#conteudos`, `#agenda`…) e no histórico: use sempre `setModulo()` do `App.jsx`.
+- **Toque (Fase 4)**: no celular todo botão/campo tem no mínimo 44 px (regra global no `index.css`, só em telas de toque).
+  Exceções: `alvo-livre` (itens miúdos de grade, ex. chips do mês na Agenda) e `alvo-texto` (botão-texto no meio da frase: ganha
+  área de toque invisível sem mudar o desenho, ex. × da etiqueta, "ajustar"). Texto nunca abaixo de 12 px (`text-xs`).
+  Ações importantes vibram de leve no Android com `vibrar('leve'|'medio'|'firme')` (iPhone ignora).
 - `autoFocus` só com `focoAuto` (de `ui.jsx`): no celular o teclado subindo sozinho cobre metade da tela.
 - Mobile primeiro: testar em 390 px (iPhone). Ação principal da tela = `<Fab>` no celular (e botão normal no desktop).
   Campos com 16 px no celular (evita zoom do iPhone). Respeitar `env(safe-area-inset-*)`.
@@ -235,7 +239,7 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
   modo noturno, **data de entrega por pessoa** (pedido da designer: entregar ≥ 2 dias úteis antes da publicação e nunca
   em fim de semana — a data de publicação continua separada), **Financeiro completo** (ideia vinda de um chat do ChatGPT:
   quadro de faturamento por dia, despesas fixas, sobra ÷ sócios, reserva de 3 meses, metas; contratos com data de renovação
-  ficam no Financeiro e aparecem na ficha do cliente — decisão: valores só para quem tem a tag do Financeiro), tabela de preços (planos + avulsos), pop-up leva à atividade + feed minimizável, **só o responsável arrasta o card** e tocar na atividade só faz o card **brilhar**, **aceitar requisição** (a demanda chega como pedido; a pessoa aceita e quem pediu vê quando ela aceitou — serve para saber se viu), **fluxo de produção com passagem de bastão** (pedido: "eu produzo e entrego para outra pessoa continuar"; "Responsável" virou **Quem posta (social media)** porque quem cria não é necessariamente quem posta — só ele mexe nas etapas do quadro; Agenda passou a mostrar as etapas de cada um, "Sua vez/Na fila", aprovação final e atrasados; etapas em paralelo; "✅ Aprovar e agendar"), **cor da pessoa** em todo o projeto (filete na cor de quem faz; bolinha na cor do cliente), **análise de UI/UX do celular + Fase 1** (largura, voltar, puxar para atualizar), **Fase 2** (topo que some, filtros em folha, ficha com abas, Lista em cartões, Calendário com bolinhas), **Fase 3 + animações** (pedido: "animações fluidas, smooth scroll, janela abrindo de maneira suave, parallax": resposta na hora, esqueleto, deslizar etapas, avisos discretos), **revisão visual geral** (kit de cores por papel, menos laranja, contraste WCAG AA em todas as telas, fontes Inter + Plus Jakarta Sans, pop-ups mais legíveis, KPIs do Financeiro em grade no celular, Agenda alinhada).
+  ficam no Financeiro e aparecem na ficha do cliente — decisão: valores só para quem tem a tag do Financeiro), tabela de preços (planos + avulsos), pop-up leva à atividade + feed minimizável, **só o responsável arrasta o card** e tocar na atividade só faz o card **brilhar**, **aceitar requisição** (a demanda chega como pedido; a pessoa aceita e quem pediu vê quando ela aceitou — serve para saber se viu), **fluxo de produção com passagem de bastão** (pedido: "eu produzo e entrego para outra pessoa continuar"; "Responsável" virou **Quem posta (social media)** porque quem cria não é necessariamente quem posta — só ele mexe nas etapas do quadro; Agenda passou a mostrar as etapas de cada um, "Sua vez/Na fila", aprovação final e atrasados; etapas em paralelo; "✅ Aprovar e agendar"), **cor da pessoa** em todo o projeto (filete na cor de quem faz; bolinha na cor do cliente), **análise de UI/UX do celular + Fase 1** (largura, voltar, puxar para atualizar), **Fase 2** (topo que some, filtros em folha, ficha com abas, Lista em cartões, Calendário com bolinhas), **Fase 4** (44 px, 12 px, vibração), **Fase 3 + animações** (pedido: "animações fluidas, smooth scroll, janela abrindo de maneira suave, parallax": resposta na hora, esqueleto, deslizar etapas, avisos discretos), **revisão visual geral** (kit de cores por papel, menos laranja, contraste WCAG AA em todas as telas, fontes Inter + Plus Jakarta Sans, pop-ups mais legíveis, KPIs do Financeiro em grade no celular, Agenda alinhada).
 
 ## 11. Ideias pendentes / próximos passos possíveis
 
@@ -250,7 +254,10 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
     (senão âmbar, `nivel: 'atencao'`). Animações: janela com mola (folha sobe de baixo no celular; **arrastar o topo para baixo fecha**),
     troca de área/visão desliza, abas da ficha deslizam do lado certo, listas entram em cascata (`.item-entrar` com `--i`),
     topo de Conteúdos recolhe com parallax, fundo com parallax no login/perfis (`FundoParallax`), toque "afunda" botões/cards.
-  - Fase 4: botões com 44 px (Calendário tem 28 de 34 menores), textos com no mínimo 12 px (37 usos de 10–11 px), vibração leve no Android.
+  - Fase 4 ✅ feita: alvos de toque com 44 px (regra global `@media (pointer: coarse)` no `index.css`; auditoria no iPhone: 0 botões
+    pequenos em todas as áreas), textos com no mínimo 12 px (só as iniciais do avatar e o 👑 ficaram menores), vibração leve no
+    Android (`vibrar()` em `lib/gestos.js`: trocar etapa, arrastar card, mover, aceitar, entregar, aprovar, fechar arrastando,
+    puxar para atualizar, conquista). O plano do celular está completo.
 
 - Contratos já existem dentro do Financeiro. Falta: aviso de renovação na Agenda/pop-up e retirada por sócio (hoje é uma
   despesa "Pró-labore" com o nome na descrição). Lembrar o usuário: MEI não permite sócios (conversar com o contador).

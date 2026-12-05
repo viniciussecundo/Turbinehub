@@ -65,7 +65,7 @@ export function VisaoGeral({ r, mes, mapas, onAbrirContrato, onIrPara, onConfig 
       <Bloco
         className="lg:col-span-2 lg:row-span-2"
         titulo={`Recebimentos de ${nomeMes(mes)}`}
-        acao={r.projecao && r.calendario.length > 0 && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">previsão pelos contratos</span>}
+        acao={r.projecao && r.calendario.length > 0 && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">previsão pelos contratos</span>}
       >
         {r.calendario.length === 0 && <p className="py-6 text-center text-sm text-slate-500">Nada previsto para este mês.</p>}
         <div className="space-y-3">
@@ -84,7 +84,7 @@ export function VisaoGeral({ r, mes, mapas, onAbrirContrato, onIrPara, onConfig 
                     <p className="truncate text-sm font-medium">{nome(i.cliente)}</p>
                     <p className="truncate text-xs text-slate-500">{i.servico || 'Mensalidade'}</p>
                   </div>
-                  <span className={`hidden rounded-full px-2 py-0.5 text-[11px] font-medium sm:inline ${ROTULO[i.status].cls}`}>{ROTULO[i.status].nome}</span>
+                  <span className={`hidden rounded-full px-2 py-0.5 text-xs font-medium sm:inline ${ROTULO[i.status].cls}`}>{ROTULO[i.status].nome}</span>
                   <span className="text-sm font-semibold tabular-nums">{brl(i.valor)}</span>
                 </div>
               ))}
@@ -112,7 +112,7 @@ export function VisaoGeral({ r, mes, mapas, onAbrirContrato, onIrPara, onConfig 
       </Bloco>
 
       {/* Caixa e reserva */}
-      <Bloco titulo="Caixa e reserva" acao={<button onClick={onConfig} className="text-xs text-sky-700 underline">ajustar</button>}>
+      <Bloco titulo="Caixa e reserva" acao={<button onClick={onConfig} className="alvo-texto text-xs text-sky-700 underline">ajustar</button>}>
         <p className="text-xs text-slate-500">Caixa da empresa hoje</p>
         <p className={`text-xl font-bold tabular-nums ${r.caixa < 0 ? 'text-red-600' : ''}`}>{brl(r.caixa)}</p>
         {r.metaReserva > 0 ? (
@@ -199,7 +199,7 @@ export function VisaoGeral({ r, mes, mapas, onAbrirContrato, onIrPara, onConfig 
                   {dataCurta(k.renovacao)} · {k.servico || 'Contrato'}
                 </p>
               </div>
-              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${k.ren.cls}`}>{k.ren.texto}</span>
+              <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${k.ren.cls}`}>{k.ren.texto}</span>
             </div>
           ))}
         </div>
@@ -214,11 +214,11 @@ export function VisaoGeral({ r, mes, mapas, onAbrirContrato, onIrPara, onConfig 
                 <div className="w-1/2 max-w-4 rounded-t bg-emerald-500" style={{ height: `${(h.recebido / maxHist) * 100}%` }} title={`Recebido: ${brl(h.recebido)}`} />
                 <div className="w-1/2 max-w-4 rounded-t bg-slate-400" style={{ height: `${((h.despesas + h.retiradas) / maxHist) * 100}%` }} title={`Saídas: ${brl(h.despesas + h.retiradas)}`} />
               </div>
-              <span className={`text-[10px] ${h.mes === mes ? 'font-bold text-slate-700' : 'text-slate-500'}`}>{nomeMes(h.mes).slice(0, 3)}</span>
+              <span className={`text-xs ${h.mes === mes ? 'font-bold text-slate-700' : 'text-slate-500'}`}>{nomeMes(h.mes).slice(0, 3)}</span>
             </div>
           ))}
         </div>
-        <div className="mt-2 flex gap-4 text-[11px] text-slate-500">
+        <div className="mt-2 flex gap-4 text-xs text-slate-500">
           <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-emerald-500" /> Recebido</span>
           <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-slate-400" /> Saídas</span>
         </div>
@@ -253,7 +253,7 @@ export function QuadroPrint({ aberto, onClose, r, mapas }) {
       <div className="tema-fixo p-3 sm:p-4">
         <div className="overflow-hidden rounded-2xl bg-ink-900 text-white shadow-lg" data-quadro>
           <div className="px-5 pb-4 pt-5 text-center">
-            <p className="text-[11px] font-semibold tracking-[0.25em] text-turbo-400">TURBINE TECH</p>
+            <p className="text-xs font-semibold tracking-[0.25em] text-turbo-400">TURBINE TECH</p>
             <p className="mt-1 text-xs uppercase tracking-wider text-slate-300">Faturamento mensal</p>
             <p className="mt-2 text-3xl font-extrabold tabular-nums">{brl(r.recorrente)}</p>
             <p className="mt-1 text-xs text-slate-400">{r.ativos.length} contratos ativos</p>
@@ -280,11 +280,11 @@ export function QuadroPrint({ aberto, onClose, r, mapas }) {
           </div>
           <div className="grid grid-cols-2 gap-px bg-white/10 text-center">
             <div className="bg-ink-900 px-3 py-3">
-              <p className="text-[11px] uppercase tracking-wider text-slate-400">Total mensal</p>
+              <p className="text-xs uppercase tracking-wider text-slate-400">Total mensal</p>
               <p className="text-lg font-extrabold tabular-nums text-turbo-400">{brl(r.recorrente)}</p>
             </div>
             <div className="bg-ink-900 px-3 py-3">
-              <p className="text-[11px] uppercase tracking-wider text-slate-400">Projeção anual</p>
+              <p className="text-xs uppercase tracking-wider text-slate-400">Projeção anual</p>
               <p className="text-lg font-extrabold tabular-nums">{brl(r.anual)}</p>
             </div>
           </div>

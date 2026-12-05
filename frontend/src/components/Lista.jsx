@@ -81,7 +81,7 @@ export function Lista({ conteudos, mapas, onOpen }) {
                   <td className="whitespace-nowrap px-4 py-2.5 text-slate-600" style={{ boxShadow: `inset 4px 0 0 ${(mapas.usuarios[quemFaz(c)] || mapas.usuarios[c.responsavel])?.cor || '#94a3b8'}` }}>
                     {dataCurta(c.data_publicacao) || '—'}
                     {urgencia(c) && (
-                      <span className={`ml-2 rounded px-1.5 py-0.5 text-[11px] font-semibold ${ESTILO_URGENCIA[urgencia(c).nivel].selo}`}>
+                      <span className={`ml-2 rounded px-1.5 py-0.5 text-xs font-semibold ${ESTILO_URGENCIA[urgencia(c).nivel].selo}`}>
                         {urgencia(c).rotulo.replace(/^[^\p{L}\d]+/u, '')}
                       </span>
                     )}

@@ -17,7 +17,7 @@ function Areas({ lista, vazio = 'Nenhuma área' }) {
   return (
     <span className="flex flex-wrap gap-1">
       {lista.map((a) => (
-        <span key={a} className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">{AREAS[a]?.nome || a}</span>
+        <span key={a} className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">{AREAS[a]?.nome || a}</span>
       ))}
     </span>
   )

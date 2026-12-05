@@ -212,7 +212,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
                 {nome}
                 {contagem[id] !== undefined && <span className="font-normal">({contagem[id]})</span>}
                 {id === 'contratos' && r?.alertasRenovacao > 0 && (
-                  <span className="rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white" title="Renovações próximas ou vencidas">{r.alertasRenovacao}</span>
+                  <span className="rounded-full bg-red-500 px-1.5 text-xs font-bold text-white" title="Renovações próximas ou vencidas">{r.alertasRenovacao}</span>
                 )}
               </button>
             ))}
@@ -268,7 +268,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
                         </p>
                       </div>
                       <span className="ml-auto text-sm font-semibold tabular-nums sm:ml-0">{brl(c.valor)}</span>
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${s.cls}`}>{s.nome}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${s.cls}`}>{s.nome}</span>
                       <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
                         {c.comprovante && (
                           <button onClick={() => abrirArquivo('cobrancas', c)} className="rounded-lg px-2 py-1 text-sm hover:bg-slate-200" title="Ver comprovante" aria-label="Ver comprovante">📎</button>
@@ -378,9 +378,9 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
                             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                               <span>todo dia {k.dia}</span>
                               {k.inicio && <span>· desde {dataCurta(k.inicio)}</span>}
-                              {k.situacao !== 'ativo' && <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${sit.cls}`}>{sit.nome}</span>}
+                              {k.situacao !== 'ativo' && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${sit.cls}`}>{sit.nome}</span>}
                               {ren && k.situacao !== 'encerrado' && (
-                                <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${ren.cls}`} title={`Renovação: ${dataCurta(k.renovacao)}`}>
+                                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ren.cls}`} title={`Renovação: ${dataCurta(k.renovacao)}`}>
                                   🔁 {ren.texto}
                                 </span>
                               )}
@@ -417,7 +417,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="truncate text-sm font-semibold">{sv.nome}</p>
-                          <p className="text-[11px] text-slate-500">{sv.tipo === 'plano' ? 'Plano mensal' : 'Avulso / adicional'}{sv.situacao !== 'ativo' && ' · pausado'}</p>
+                          <p className="text-xs text-slate-500">{sv.tipo === 'plano' ? 'Plano mensal' : 'Avulso / adicional'}{sv.situacao !== 'ativo' && ' · pausado'}</p>
                         </div>
                         <span className="shrink-0 text-sm font-bold tabular-nums text-slate-900">{sv.valor ? brl(sv.valor) : 'definir'}</span>
                       </div>
@@ -767,7 +767,7 @@ function FinModal({ modal, clientes, servicos, mes, onClose, onSalvo, onErro }) 
             </Campo>
             <Campo label="Data de renovação">
               <input className={inputCls} type="date" value={f.renovacao} onChange={set('renovacao')} />
-              {ren && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${ren.cls}`}>{ren.texto}</span>}
+              {ren && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-medium ${ren.cls}`}>{ren.texto}</span>}
             </Campo>
             <Campo label="Reajuste combinado" className="sm:col-span-2">
               <input className={inputCls} value={f.reajuste} onChange={set('reajuste')} placeholder="Ex.: IPCA a cada 12 meses, +10% na renovação…" />

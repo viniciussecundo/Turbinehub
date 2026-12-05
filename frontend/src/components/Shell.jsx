@@ -92,7 +92,7 @@ export function BarraInferior({ modulos, ativo, onTrocar }) {
               key={m.id}
               onClick={() => onTrocar(m.id)}
               aria-current={on ? 'page' : undefined}
-              className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 text-[11px] font-medium transition ${on ? 'text-turbo-600' : 'text-slate-500 active:text-slate-800'}`}
+              className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 text-xs font-medium transition ${on ? 'text-turbo-600' : 'text-slate-500 active:text-slate-800'}`}
             >
               <span className={`flex h-7 w-12 items-center justify-center rounded-full transition ${on ? 'bg-turbo-100' : ''}`}>{ICONES[m.id]}</span>
               {m.curto || m.nome}
