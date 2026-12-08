@@ -291,6 +291,27 @@ await sBia.ok(`/api/objetivos/${ob1.id}`, { metodo: 'DELETE' })
 const e4 = await sBia.ok('/api/estrategia')
 ok(!e4.movimentos.some((m) => m.id === mv.id) && !e4.objetivos.some((o) => o.id === ob1.id), 'movimento e objetivo excluídos')
 await sBia.ok('/api/estrategia', { metodo: 'PUT', corpo: { pct_socios: 40, pct_reserva: 30, pct_reinvest: 30, pct_impostos: 0 } })
+// --- Importar lançamentos (planilha / Mobills)
+ok((await sEva.status('/api/fin-importar', { metodo: 'POST', corpo: { recibos: [{ descricao: 'x', valor: 1, data: '2026-12-01' }] } })) === 403, 'importar: sem a tag do Financeiro, recusado')
+ok((await sBia.status('/api/fin-importar', { metodo: 'POST', corpo: {} })) === 400, 'importar vazio é recusado')
+ok((await sBia.status('/api/fin-importar', { metodo: 'POST', corpo: { cobrancas: [{ cliente: 'naoexiste', valor: 10, vencimento: '2026-11-15' }] } })) === 400, 'importar recebimento de cliente inexistente é recusado')
+ok((await sBia.status('/api/fin-importar', { metodo: 'POST', corpo: { recibos: [{ descricao: 'x', valor: 1, data: '2026-12-01', categoria: 'Inventada' }] } })) === 400, 'importar com categoria inválida é recusado')
+const lote = {
+  cobrancas: [{ cliente: cli.id, descricao: 'Mercado padrao Sepetiba', valor: 997, vencimento: '2026-11-16' }],
+  recibos: [
+    { descricao: 'Uber Yury', valor: 40, data: '2026-11-20', categoria: 'Transporte' },
+    { descricao: 'TARIFA BANCARIA PJ', valor: 34.5, data: '2026-11-16', categoria: 'Tarifas bancárias' },
+  ],
+}
+const imp1 = await sAna.ok('/api/fin-importar', { metodo: 'POST', corpo: lote })
+ok(imp1.cobrancas === 1 && imp1.recibos === 2 && imp1.repetidos === 0, 'importa recebimentos e despesas (quem tem a tag do Financeiro)')
+const cobImp = (await sBia.ok('/api/fin/cobrancas')).find((x) => x.descricao === 'Mercado padrao Sepetiba')
+ok(cobImp.status === 'pago' && cobImp.pago_em === '2026-11-16' && cobImp.obs === 'Importado', 'recebimento importado entra como pago na data')
+ok((await sBia.ok('/api/fin/recibos')).some((x) => x.categoria === 'Transporte'), 'categorias novas (Transporte, Tarifas bancárias…) aceitas')
+const imp2 = await sBia.ok('/api/fin-importar', { metodo: 'POST', corpo: lote })
+ok(imp2.cobrancas === 0 && imp2.recibos === 0 && imp2.repetidos === 3, 'importar a mesma planilha de novo não duplica')
+for (const x of await sBia.ok('/api/fin/cobrancas')) if (x.obs === 'Importado') await sBia.ok(`/api/fin/cobrancas/${x.id}`, { metodo: 'DELETE' })
+for (const x of await sBia.ok('/api/fin/recibos')) if (x.obs === 'Importado') await sBia.ok(`/api/fin/recibos/${x.id}`, { metodo: 'DELETE' })
 const bkj = (await sBia.req('/api/backup')).dados
 ok(bkj.contratos.length === 3 && bkj.fixas.length === 1 && bkj.fin_config.length >= 1 && Array.isArray(bkj.movimentos_pote) && Array.isArray(bkj.objetivos), 'backup inclui contratos, despesas fixas, metas, potes e objetivos')
 for (const x of await sBia.ok('/api/fin/cobrancas')) if (x.contrato) await sBia.ok(`/api/fin/cobrancas/${x.id}`, { metodo: 'DELETE' })
@@ -329,7 +350,7 @@ await sBia.ok(`/api/conteudos/${post.id}`, { metodo: 'PATCH', corpo: { legenda: 
 ok((await sAna.ok('/api/versao')).versao > v1, 'versão muda a cada alteração (as telas se atualizam)')
 ok((await sAna.status('/api/backup')) === 403, 'backup só para CEO')
 const bk = await sBia.req('/api/backup')
-ok(bk.status === 200 && bk.dados.clientes.length === 1 && bk.dados.perfis.length > 0 && Array.isArray(bk.dados.eventos), 'CEO baixa o backup completo (com a agenda)')
+ok(bk.status === 200 && bk.dados.clientes.length === 1 && bk.dados.perfis.length > 0 && Array.isArray(bk.dados.eventos) && Array.isArray(bk.dados.anexos), 'CEO baixa o backup completo (com a agenda e a lista de arquivos extras)')
 
 // --- Demanda com várias pessoas e arquivos (bruto, resultado, arte em vídeo)
 const dem = new FormData()
@@ -375,7 +396,23 @@ const exe2 = new FormData()
 exe2.append('bruto', new Blob(['MZ'], { type: 'application/x-msdownload' }), 'v.exe')
 ok((await sAna.status(`/api/conteudos/${d1.id}`, { metodo: 'PATCH', form: exe2 })) === 400, 'material bruto não aceita executável')
 ok((await sAna.ok('/api/tudo')).conteudos.find((x) => x.id === d1.id).envolvidos.length === 2, 'lista de conteúdos traz quem participa')
+// --- Várias mídias por caixa (arquivos extras sobem um por vez)
+const anexo = (campo, blob, nome) => { const f = new FormData(); f.append('campo', campo); f.append('arquivo', blob, nome); return f }
+const ax1 = await sAna.ok(`/api/conteudos/${d1.id}/anexos`, { metodo: 'POST', form: anexo('resultado', new Blob([new Uint8Array(4000).fill(3)], { type: 'video/mp4' }), 'versao2.mp4') })
+const ax2 = await sEva.ok(`/api/conteudos/${d1.id}/anexos`, { metodo: 'POST', form: anexo('resultado', new Blob([new Uint8Array(50)], { type: 'image/jpeg' }), 'capa.jpg') })
+ok(ax1.id && ax1.campo === 'resultado' && ax1.nome === 'versao2.mp4' && !('chave' in ax1) && ax2.autor === eva.id, 'sobe vários arquivos na mesma caixa (cada um no seu envio, sem expor o caminho interno)')
+ok((await sAna.status(`/api/conteudos/${d1.id}/anexos`, { metodo: 'POST', form: anexo('senha', new Blob(['x'], { type: 'image/png' }), 'a.png') })) === 400, 'caixa de arquivo inválida é recusada')
+ok((await sAna.status(`/api/conteudos/${d1.id}/anexos`, { metodo: 'POST', form: anexo('resultado', new Blob(['MZ'], { type: 'application/x-msdownload' }), 'v.exe') })) === 400, 'arquivo extra também não aceita executável')
+ok((await sAna.status(`/api/conteudos/naoexiste/anexos`, { metodo: 'POST', form: anexo('resultado', new Blob(['x'], { type: 'image/png' }), 'a.png') })) === 404, 'arquivo extra só em demanda que existe')
+const lAx = (await sAna.ok('/api/tudo')).conteudos.find((x) => x.id === d1.id).anexos
+ok(lAx.length === 2 && lAx.every((a) => !('chave' in a)), 'a lista de conteúdos traz os arquivos extras de cada demanda')
+const pAx = await fetch(BASE + `/api/conteudos/${d1.id}/anexos/${ax1.id}`, { headers: { cookie: Object.entries(sAna.cookies).map(([k, v]) => `${k}=${v}`).join('; '), range: 'bytes=0-9' } })
+ok(pAx.status === 206 && pAx.headers.get('content-range') === 'bytes 0-9/4000', 'arquivo extra abre (vídeo em partes, para o iPhone)')
+ok((await anon.status(`/api/conteudos/${d1.id}/anexos/${ax1.id}`)) === 401, 'arquivo extra não abre sem login')
+ok((await sAna.status(`/api/conteudos/outro/anexos/${ax1.id}`)) === 404, 'arquivo extra só abre pela própria demanda')
+ok((await sAna.status(`/api/conteudos/${d1.id}/anexos/${ax2.id}`, { metodo: 'DELETE' })) === 204 && (await sAna.status(`/api/conteudos/${d1.id}/anexos/${ax2.id}`)) === 404, 'tirar um arquivo extra apaga de verdade')
 await sAna.ok(`/api/conteudos/${d1.id}`, { metodo: 'DELETE' })
+ok((await sAna.status(`/api/conteudos/${d1.id}/anexos/${ax1.id}`)) === 404, 'excluir a demanda leva junto os arquivos extras')
 
 // --- Fluxo de produção: etapas em ordem, entregar passa o bastão, pedir ajuste devolve
 const fp = await sAna.ok('/api/conteudos', {

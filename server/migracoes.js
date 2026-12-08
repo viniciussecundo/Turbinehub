@@ -304,4 +304,23 @@ export const MIGRACOES = [
       )`,
     ],
   },
+  {
+    id: '0011_anexos',
+    sql: [
+      // Arquivos extras de cada caixa da demanda (bruto, resultado, arte): várias mídias por caixa.
+      // O arquivo principal continua em conteudos.bruto/resultado/arte (a arte principal aparece no card).
+      `CREATE TABLE IF NOT EXISTS anexos (
+        id TEXT PRIMARY KEY,
+        conteudo TEXT NOT NULL,
+        campo TEXT NOT NULL,
+        chave TEXT NOT NULL,
+        nome TEXT NOT NULL DEFAULT '',
+        tipo TEXT NOT NULL DEFAULT '',
+        tamanho INTEGER NOT NULL DEFAULT 0,
+        autor TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL DEFAULT ''
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_anexos_conteudo ON anexos (conteudo, created)`,
+    ],
+  },
 ]

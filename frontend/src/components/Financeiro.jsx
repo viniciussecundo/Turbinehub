@@ -6,6 +6,7 @@ import { Campo, Modal, clicavel, inputCls, focoAuto } from './ui'
 import { Fab } from './Shell'
 import { Kpi, QuadroPrint, VisaoGeral } from './FinVisao'
 import { Estrategia } from './FinEstrategia'
+import { ImportarModal } from './FinImportar'
 
 const ABAS = [
   ['visao', 'Visão geral'],
@@ -32,6 +33,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar, ceo =
   const [quadro, setQuadro] = useState(false)
   const [config, setConfig] = useState(false)
   const [gerando, setGerando] = useState(false)
+  const [importar, setImportar] = useState(false)
   const [est, setEst] = useState(null) // estratégia de distribuição (só CEOs)
 
   const tratar = useCallback(
@@ -173,6 +175,9 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar, ceo =
               title="Lança as cobranças dos contratos ativos e as despesas fixas deste mês (não duplica)"
             >
               {gerando ? 'Gerando…' : '⚡ Gerar mês'}
+            </button>
+            <button onClick={() => setImportar(true)} disabled={carregando} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50 max-md:px-2.5 max-md:text-xs" title="Trazer recebimentos e despesas de uma planilha (ex.: Mobills)">
+              📥 Importar
             </button>
             <button onClick={() => setQuadro(true)} disabled={carregando} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50 max-md:px-2.5 max-md:text-xs">
               📸 Quadro
@@ -510,6 +515,18 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar, ceo =
           carregar()
         }}
       />
+      {dados && (
+        <ImportarModal
+          aberto={importar}
+          onClose={() => setImportar(false)}
+          clientes={clientes}
+          dados={dados}
+          onImportado={(msg) => {
+            notificar(msg)
+            carregar()
+          }}
+        />
+      )}
       {r && <QuadroPrint aberto={quadro} onClose={() => setQuadro(false)} r={r} mapas={mapas} />}
       {dados && (
         <ConfigModal
