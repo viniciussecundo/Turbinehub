@@ -1095,6 +1095,46 @@ app.put('/fin-config', async (c) => {
   return c.json(d)
 })
 
+// Estratégia de distribuição da sobra (só CEOs). Fica na mesma tabela fin_config, com chaves próprias
+// que o GET /fin-config não devolve.
+const SPEC_ESTRATEGIA = {
+  pct_socios: { tipo: 'numero', inteiro: true, de: 0, ate: 100, nome: 'Sócios (%)' },
+  pct_reserva: { tipo: 'numero', inteiro: true, de: 0, ate: 100, nome: 'Reserva (%)' },
+  pct_reinvest: { tipo: 'numero', inteiro: true, de: 0, ate: 100, nome: 'Reinvestimento (%)' },
+  dia_retirada: { tipo: 'numero', inteiro: true, de: 1, ate: 31, nome: 'Dia da retirada' },
+  reserva_guardada: { tipo: 'numero', nome: 'Quanto já está na reserva' },
+  apos_meta: { tipo: 'opcao', opcoes: ['socios', 'reinvest', 'reserva'], nome: 'Depois da meta da reserva' },
+  revisado_em: { tipo: 'data', nome: 'Última revisão' },
+}
+const PADRAO_ESTRATEGIA = { pct_socios: 40, pct_reserva: 30, pct_reinvest: 30, dia_retirada: 10, reserva_guardada: 0, apos_meta: 'socios', revisado_em: '' }
+const exigirEstrategia = (c) => {
+  exigir(c, 'financeiro')
+  if (!c.get('perfil').ceo) throw erro(403, 'Somente CEOs veem a estratégia de distribuição.')
+}
+async function lerEstrategia(db) {
+  const chaves = Object.keys(SPEC_ESTRATEGIA)
+  const { results } = await db.prepare(`SELECT * FROM fin_config WHERE chave IN (${chaves.map(() => '?').join(',')})`).bind(...chaves).all()
+  const out = { ...PADRAO_ESTRATEGIA }
+  for (const r of results) out[r.chave] = SPEC_ESTRATEGIA[r.chave].tipo === 'numero' ? Number(r.valor) || 0 : r.valor
+  return out
+}
+app.get('/estrategia', async (c) => {
+  exigirEstrategia(c)
+  return c.json(await lerEstrategia(c.env.DB))
+})
+app.put('/estrategia', async (c) => {
+  exigirEstrategia(c)
+  const db = c.env.DB
+  const d = limpar(SPEC_ESTRATEGIA, await lerCorpo(c))
+  const final = { ...(await lerEstrategia(db)), ...d }
+  if (final.pct_socios + final.pct_reserva + final.pct_reinvest !== 100) throw erro(400, 'As porcentagens de sócios, reserva e reinvestimento precisam somar 100%.')
+  const ops = Object.entries(d).map(([k, v]) =>
+    db.prepare('INSERT INTO fin_config (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor').bind(k, String(v)),
+  )
+  if (ops.length) await db.batch(ops)
+  return c.json(final)
+})
+
 app.get('/fin/:col/:id/arquivo', async (c) => {
   const f = fin(c)
   const r = await c.env.DB.prepare(`SELECT ${f.arquivo} AS k FROM ${f.nome} WHERE id = ?`).bind(c.req.param('id')).first()

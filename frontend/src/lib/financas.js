@@ -129,3 +129,43 @@ export function calcular({ mes, cobrancas, recibos, contratos, fixas, config, cl
     alertasRenovacao: renovacoes.filter((k) => k.ren.nivel === 'vencida' || k.ren.nivel === 'perto').length,
   }
 }
+
+// ---- Estratégia de distribuição da sobra (aba 🎯 Estratégia, só CEOs)
+// Teto do MEI: R$ 81 mil por ano = R$ 6.750 por mês, em média. Acima disso o DAS fixo vira uma porcentagem
+// do faturamento (Simples Nacional). Os 6% são estimativa — quem confirma é o contador.
+export const TETO_MEI = 6750
+export const ALIQUOTA_SIMPLES = 6
+export const CATEGORIA_IMPOSTO = 'Impostos'
+
+// Divide a sobra conforme as porcentagens. Com a reserva cheia, a parte dela vai para o destino escolhido.
+export function dividir(sobra, est, socios, reservaCheia = false) {
+  const s = Math.max(0, sobra)
+  let soc = (s * (est.pct_socios || 0)) / 100
+  let res = (s * (est.pct_reserva || 0)) / 100
+  let rei = (s * (est.pct_reinvest || 0)) / 100
+  const desviou = reservaCheia && res > 0 && est.apos_meta !== 'reserva'
+  if (desviou) {
+    if (est.apos_meta === 'reinvest') rei += res
+    else soc += res
+    res = 0
+  }
+  return { sobra, soc, porSocio: soc / (socios || 1), res, rei, desviou }
+}
+
+// Próximos 12 meses: entra 1 cliente novo a cada `cada` meses (0 = nenhum), com valor `ticket`.
+// `custo` = despesas fixas sem impostos; `impostoFixo` = DAS (despesas fixas da categoria Impostos).
+export function projetar({ faturamento, custo, impostoFixo, ticket, cada, est, socios, reserva = 0, mesesReserva = 3 }) {
+  const meses = []
+  let guardado = reserva
+  for (let m = 1; m <= 12; m++) {
+    const f = faturamento + (cada > 0 ? Math.floor(m / cada) * ticket : 0)
+    const mei = f <= TETO_MEI
+    const imposto = mei ? impostoFixo : (f * ALIQUOTA_SIMPLES) / 100
+    const despesas = custo + imposto
+    const meta = mesesReserva * despesas
+    const d = dividir(f - despesas, est, socios, meta > 0 && guardado >= meta)
+    guardado += d.res
+    meses.push({ m, f, mei, imposto, despesas, ...d, guardado })
+  }
+  return meses
+}
