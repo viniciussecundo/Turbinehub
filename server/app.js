@@ -1101,38 +1101,186 @@ const SPEC_ESTRATEGIA = {
   pct_socios: { tipo: 'numero', inteiro: true, de: 0, ate: 100, nome: 'Sócios (%)' },
   pct_reserva: { tipo: 'numero', inteiro: true, de: 0, ate: 100, nome: 'Reserva (%)' },
   pct_reinvest: { tipo: 'numero', inteiro: true, de: 0, ate: 100, nome: 'Reinvestimento (%)' },
+  pct_impostos: { tipo: 'numero', inteiro: true, de: 0, ate: 100, nome: 'Impostos (%)' },
   dia_retirada: { tipo: 'numero', inteiro: true, de: 1, ate: 31, nome: 'Dia da retirada' },
-  reserva_guardada: { tipo: 'numero', nome: 'Quanto já está na reserva' },
+  // Saldo da reserva antes de começar a usar os potes (os movimentos somam em cima dele)
+  reserva_guardada: { tipo: 'numero', nome: 'Saldo inicial da reserva' },
   apos_meta: { tipo: 'opcao', opcoes: ['socios', 'reinvest', 'reserva'], nome: 'Depois da meta da reserva' },
   revisado_em: { tipo: 'data', nome: 'Última revisão' },
 }
-const PADRAO_ESTRATEGIA = { pct_socios: 40, pct_reserva: 30, pct_reinvest: 30, dia_retirada: 10, reserva_guardada: 0, apos_meta: 'socios', revisado_em: '' }
+const PADRAO_ESTRATEGIA = { pct_socios: 40, pct_reserva: 30, pct_reinvest: 30, pct_impostos: 0, dia_retirada: 10, reserva_guardada: 0, apos_meta: 'socios', revisado_em: '' }
+const POTES = ['reserva', 'reinvest', 'impostos']
 const exigirEstrategia = (c) => {
   exigir(c, 'financeiro')
   if (!c.get('perfil').ceo) throw erro(403, 'Somente CEOs veem a estratégia de distribuição.')
 }
 async function lerEstrategia(db) {
-  const chaves = Object.keys(SPEC_ESTRATEGIA)
+  const chaves = [...Object.keys(SPEC_ESTRATEGIA), 'limites']
   const { results } = await db.prepare(`SELECT * FROM fin_config WHERE chave IN (${chaves.map(() => '?').join(',')})`).bind(...chaves).all()
-  const out = { ...PADRAO_ESTRATEGIA }
-  for (const r of results) out[r.chave] = SPEC_ESTRATEGIA[r.chave].tipo === 'numero' ? Number(r.valor) || 0 : r.valor
+  const out = { ...PADRAO_ESTRATEGIA, limites: {} }
+  for (const r of results) {
+    if (r.chave === 'limites') out.limites = json(r.valor, {})
+    else out[r.chave] = SPEC_ESTRATEGIA[r.chave].tipo === 'numero' ? Number(r.valor) || 0 : r.valor
+  }
+  return out
+}
+// Limite de gasto por categoria: { categoria: valor }. Categoria fora da lista ou valor inválido = recusado.
+function limparLimites(l) {
+  if (l === undefined) return undefined
+  if (!l || typeof l !== 'object' || Array.isArray(l)) throw erro(400, 'Limites inválidos.')
+  const out = {}
+  for (const [cat, v] of Object.entries(l)) {
+    if (!CATEGORIAS.includes(cat) || cat === 'Pró-labore') throw erro(400, `Categoria inválida nos limites: ${cat}`)
+    if (v === '' || v === null) continue
+    const n = Number(String(v).replace(',', '.'))
+    if (!Number.isFinite(n) || n < 0) throw erro(400, `Limite inválido em "${cat}".`)
+    if (n > 0) out[cat] = Math.round(n * 100) / 100
+  }
   return out
 }
 app.get('/estrategia', async (c) => {
   exigirEstrategia(c)
-  return c.json(await lerEstrategia(c.env.DB))
+  const db = c.env.DB
+  const [est, mov, obj] = await Promise.all([
+    lerEstrategia(db),
+    db.prepare('SELECT * FROM movimentos_pote ORDER BY data DESC, created DESC').all(),
+    db.prepare('SELECT * FROM objetivos ORDER BY (feito_em <> \'\'), ordem, created').all(),
+  ])
+  return c.json({ ...est, movimentos: mov.results, objetivos: obj.results })
 })
 app.put('/estrategia', async (c) => {
   exigirEstrategia(c)
   const db = c.env.DB
-  const d = limpar(SPEC_ESTRATEGIA, await lerCorpo(c))
+  const corpo = await lerCorpo(c)
+  const d = limpar(SPEC_ESTRATEGIA, corpo)
+  const limites = limparLimites(corpo.limites)
   const final = { ...(await lerEstrategia(db)), ...d }
-  if (final.pct_socios + final.pct_reserva + final.pct_reinvest !== 100) throw erro(400, 'As porcentagens de sócios, reserva e reinvestimento precisam somar 100%.')
-  const ops = Object.entries(d).map(([k, v]) =>
-    db.prepare('INSERT INTO fin_config (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor').bind(k, String(v)),
-  )
-  if (ops.length) await db.batch(ops)
+  if (limites) final.limites = limites
+  if (final.pct_socios + final.pct_reserva + final.pct_reinvest + final.pct_impostos !== 100) {
+    throw erro(400, 'As porcentagens (sócios, reserva, reinvestimento e impostos) precisam somar 100%.')
+  }
+  const grava = (k, v) => db.prepare('INSERT INTO fin_config (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor').bind(k, v)
+  const ops = Object.entries(d).map(([k, v]) => grava(k, String(v)))
+  if (limites) ops.push(grava('limites', JSON.stringify(limites)))
+  if (ops.length) await db.batch([...ops, bumpVersao(db)])
   return c.json(final)
+})
+
+// Movimentos dos potes: entrada/saída manual (ex.: "comprei a câmera", "ajuste do saldo")
+const SPEC_MOVIMENTO = {
+  pote: { tipo: 'opcao', opcoes: POTES, obrigatorio: true, nome: 'Pote' },
+  sentido: { tipo: 'opcao', opcoes: ['entrada', 'saida'], obrigatorio: true, nome: 'Entrada ou saída' },
+  valor: { tipo: 'numero', obrigatorio: true, nome: 'Valor' },
+  descricao: { tipo: 'texto', max: 120, nome: 'Descrição' },
+  data: { tipo: 'data', obrigatorio: true, nome: 'Data' },
+}
+app.post('/potes/movimentos', async (c) => {
+  exigirEstrategia(c)
+  const db = c.env.DB
+  const d = limpar(SPEC_MOVIMENTO, await lerCorpo(c), { criando: true })
+  if (!(d.valor > 0)) throw erro(400, 'Informe um valor maior que zero.')
+  const m = { id: novoId(), descricao: '', ...d, mes: '', autor: c.get('perfil').id, created: agora() }
+  await db.batch([
+    db.prepare('INSERT INTO movimentos_pote (id, pote, sentido, valor, descricao, data, mes, autor, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(m.id, m.pote, m.sentido, m.valor, m.descricao, m.data, m.mes, m.autor, m.created),
+    bumpVersao(db),
+  ])
+  return c.json(m)
+})
+app.delete('/potes/movimentos/:id', async (c) => {
+  exigirEstrategia(c)
+  const db = c.env.DB
+  await db.batch([db.prepare('DELETE FROM movimentos_pote WHERE id = ?').bind(c.req.param('id')), bumpVersao(db)])
+  return c.json({ ok: true })
+})
+// "Guardar nos potes" a divisão de um mês. Guardar de novo o mesmo mês substitui (não duplica).
+// Mandar tudo zero desfaz.
+app.post('/potes/guardar-mes', async (c) => {
+  exigirEstrategia(c)
+  const db = c.env.DB
+  const b = await lerCorpo(c)
+  const mes = String(b.mes || '')
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw erro(400, 'Mês inválido.')
+  const ops = [db.prepare("DELETE FROM movimentos_pote WHERE mes = ?").bind(mes)]
+  const t = agora()
+  const criados = []
+  for (const pote of POTES) {
+    const v = Math.round(Number(b[pote] || 0) * 100) / 100
+    if (!Number.isFinite(v) || v < 0) throw erro(400, `Valor inválido no pote ${pote}.`)
+    if (!v) continue
+    const m = { id: novoId(), pote, sentido: 'entrada', valor: v, descricao: `Divisão de ${mes}`, data: `${mes}-01`, mes, autor: c.get('perfil').id, created: t }
+    criados.push(m)
+    ops.push(
+      db.prepare('INSERT INTO movimentos_pote (id, pote, sentido, valor, descricao, data, mes, autor, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(m.id, m.pote, m.sentido, m.valor, m.descricao, m.data, m.mes, m.autor, m.created),
+    )
+  }
+  await db.batch([...ops, bumpVersao(db)])
+  return c.json({ movimentos: criados })
+})
+
+// Objetivos do reinvestimento
+const SPEC_OBJETIVO = {
+  nome: { tipo: 'texto', max: 80, obrigatorio: true, nome: 'Nome do objetivo' },
+  valor: { tipo: 'numero', obrigatorio: true, nome: 'Valor' },
+  prazo: { tipo: 'data', nome: 'Prazo' },
+  ordem: { tipo: 'numero', inteiro: true, de: 0, ate: 999, nome: 'Ordem' },
+}
+app.post('/objetivos', async (c) => {
+  exigirEstrategia(c)
+  const db = c.env.DB
+  const d = limpar(SPEC_OBJETIVO, await lerCorpo(c), { criando: true })
+  if (!(d.valor > 0)) throw erro(400, 'Informe o valor do objetivo.')
+  const ultimo = await db.prepare('SELECT MAX(ordem) AS m FROM objetivos').first()
+  const t = agora()
+  const o = { id: novoId(), prazo: '', ordem: (ultimo?.m ?? -1) + 1, ...d, feito_em: '', created: t, updated: t }
+  await db.batch([
+    db.prepare('INSERT INTO objetivos (id, nome, valor, prazo, ordem, feito_em, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(o.id, o.nome, o.valor, o.prazo, o.ordem, o.feito_em, o.created, o.updated),
+    bumpVersao(db),
+  ])
+  return c.json(o)
+})
+app.patch('/objetivos/:id', async (c) => {
+  exigirEstrategia(c)
+  const db = c.env.DB
+  const atual = await db.prepare('SELECT * FROM objetivos WHERE id = ?').bind(c.req.param('id')).first()
+  if (!atual) throw erro(404, 'Objetivo não encontrado.')
+  const o = { ...atual, ...limpar(SPEC_OBJETIVO, await lerCorpo(c)), updated: agora() }
+  if (!(o.valor > 0) || !o.nome) throw erro(400, 'Informe nome e valor do objetivo.')
+  await db.batch([
+    db.prepare('UPDATE objetivos SET nome = ?, valor = ?, prazo = ?, ordem = ?, updated = ? WHERE id = ?').bind(o.nome, o.valor, o.prazo, o.ordem, o.updated, o.id),
+    bumpVersao(db),
+  ])
+  return c.json(o)
+})
+app.delete('/objetivos/:id', async (c) => {
+  exigirEstrategia(c)
+  const db = c.env.DB
+  await db.batch([db.prepare('DELETE FROM objetivos WHERE id = ?').bind(c.req.param('id')), bumpVersao(db)])
+  return c.json({ ok: true })
+})
+// "✅ Comprei": marca o objetivo como feito e tira o valor do pote de reinvestimento
+app.post('/objetivos/:id/concluir', async (c) => {
+  exigirEstrategia(c)
+  const db = c.env.DB
+  const o = await db.prepare('SELECT * FROM objetivos WHERE id = ?').bind(c.req.param('id')).first()
+  if (!o) throw erro(404, 'Objetivo não encontrado.')
+  if (o.feito_em) throw erro(400, 'Esse objetivo já foi concluído.')
+  const b = await lerCorpo(c)
+  const valor = b.valor === undefined ? o.valor : Math.round(Number(String(b.valor).replace(',', '.')) * 100) / 100
+  if (!Number.isFinite(valor) || valor < 0) throw erro(400, 'Valor inválido.')
+  const t = agora()
+  const hoje = /^\d{4}-\d{2}-\d{2}$/.test(String(b.data || '')) ? b.data : t.slice(0, 10) // data do navegador (Brasília)
+  const ops = [db.prepare('UPDATE objetivos SET feito_em = ?, updated = ? WHERE id = ?').bind(hoje, t, o.id), bumpVersao(db)]
+  if (valor > 0) {
+    ops.push(
+      db.prepare('INSERT INTO movimentos_pote (id, pote, sentido, valor, descricao, data, mes, autor, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(novoId(), 'reinvest', 'saida', valor, `Objetivo: ${o.nome}`.slice(0, 120), hoje, '', c.get('perfil').id, t),
+    )
+  }
+  await db.batch(ops)
+  return c.json({ ...o, feito_em: hoje })
 })
 
 app.get('/fin/:col/:id/arquivo', async (c) => {
@@ -1148,7 +1296,7 @@ app.get('/backup', async (c) => {
   exigirCEO(c)
   const db = c.env.DB
   const out = { gerado_em: agora(), versao_app: 1 }
-  for (const t of ['perfis', 'tags', 'clientes', 'conteudos', 'comentarios', 'atividades', 'eventos', 'cobrancas', 'recibos', 'contratos', 'fixas', 'fin_config', 'servicos']) {
+  for (const t of ['perfis', 'tags', 'clientes', 'conteudos', 'comentarios', 'atividades', 'eventos', 'cobrancas', 'recibos', 'contratos', 'fixas', 'fin_config', 'servicos', 'movimentos_pote', 'objetivos']) {
     out[t] = (await db.prepare(`SELECT * FROM ${t}`).all()).results
   }
   const dia = agora().slice(0, 10)

@@ -2,7 +2,7 @@
 
 Este arquivo é a "memória" do projeto. Ele é carregado automaticamente pelo Claude Code em toda sessão.
 **Mantenha-o atualizado**: ao terminar uma entrega que muda arquitetura, regras, telas ou o jeito de publicar,
-atualize as seções correspondentes (principalmente "Estado atual" e "Histórico") no mesmo PR.
+atualize as seções correspondentes (principalmente **2. O que é**, **5. Migrações**, **10. Histórico** e **11. Pendentes**) no mesmo PR.
 
 ---
 
@@ -19,6 +19,15 @@ atualize as seções correspondentes (principalmente "Estado atual" e "Históric
   botões, pedindo print do resultado. Nada de "siga o guia" genérico.
 - **Nunca** peça para ele colar senhas/chaves no chat. Segredos vão direto no painel do Cloudflare.
 - Ele não gostou de avatares gerados em pixel art (descartados). Fotos de perfil: ele mesmo envia e sobe pelo app.
+- **"Não mexa ainda" = só análise.** Quando ele pede para analisar/ter uma ideia, responder com proposta + perguntas e **não
+  tocar no código** (nem commit) até ele dizer "pode fazer"/"faça". Ele já reclamou ("Não mexa em código ainda").
+- **Basear as ideias em apps que já existem** (pedido dele): antes de propor uma tela, citar referências do mercado e dizer
+  de qual app veio cada ideia (ex.: finanças → Mobills, Organizze, YNAB, Profit First, Conta Azul; tarefas → Notion, Trello).
+- **Layout simples e fácil de interpretar** — nada que exija análise complexa. Frases prontas ("cada sócio tira R$ X"),
+  barras de progresso, cores com papel fixo; números complicados ficam escondidos ou explicados em uma linha.
+- Ele às vezes manda **arquivos** (ex.: `.md` com política financeira, conversas do ChatGPT) como base de ideias: ler tudo,
+  usar os números dele nos exemplos e apontar riscos (ex.: MEI não permite sócios → contador).
+- Para mostrar uma ideia antes de programar, dá para publicar uma **página/simulador avulso** (Artifact), fora do app.
 
 ## 2. O que é o Turbine Hub
 
@@ -31,7 +40,7 @@ App interno da agência (tipo Notion "com a cara deles"). **No ar em**
 |---|---|---|
 | Conteúdos | `conteudos` | Kanban (Ideia → Criação → Revisão interna → Agendado → Postado; **só "Quem posta" (social media) arrasta** o card, usa "Mover para" no celular ou muda a etapa pela ficha — servidor recusa os outros; sem "Quem posta" qualquer um move), **Calendário** (etiqueta na **cor da pessoa que faz** — `quemFaz()`: a 1ª etapa é de quem distribui, ex. Maria "comunicar", e a cor é de quem ela escolheu em seguida (1ª pessoa diferente dela); só uma pessoa → ela; sem etapas → Quem posta; faixa à esquerda = cor do cliente). **A cor da pessoa vale no projeto todo**: filete à esquerda do card do Kanban, da linha da Lista e dos itens de conteúdo da Agenda (posts e aprovação = `quemFaz()`/Quem posta; etapas = a pessoa da etapa), sempre com uma **bolinha na cor do cliente** ao lado do nome do estabelecimento, Lista (coluna "Com quem"); **🔁 Fluxo de produção**: etapas **em ordem**, cada uma com pessoa + tarefa + **data de entrega** (a mesma pessoa pode ter várias etapas; **"Ao mesmo tempo que a anterior"** faz etapas correrem juntas — o bastão só segue quando todas terminam; modelos por formato, ex. Reels: Roteiro → Captação → Edição → Legenda; "📅 Distribuir prazos" = última etapa 2 dias úteis antes da publicação, cada anterior 1 dia útil antes). Quem termina clica **📤 Entregar e passar para…** (recado opcional) e o bastão vai para a próxima; **↩️ Pedir ajuste** devolve a etapa com o motivo. Depois da última etapa, **Quem posta analisa e clica ✅ Aprovar e agendar** (pode ajustar a data de publicação) ou pede ajuste na etapa; depois posta. Resumo do fluxo pedido pelo usuário: social media planeja e dita prazos/sobe o bruto → cai para 1 ou mais pessoas → cada uma **aceita**, faz e sobe o editado → volta para a social media **aprovar** → agenda/posta. O fluxo muda o quadro sozinho (1ª entrega → Criação; tudo entregue → Revisão interna; ajuste → volta para Criação). Card mostra **▶ Nome(s) · entregues/total** (na vez) ou **🔍 Aprovar**. A **data da frente do card** é o prazo que importa agora (`prazoDaVez()` em `lib/fluxo.js`): 📦 entrega da etapa na vez → 🔍 data para aprovar (1 dia útil antes) → 📅 publicação (sem fluxo, ou já agendado/postado); o selo de urgência do card segue essa data. **Qualquer pessoa pode começar**: quem cria um post sem etapas e escolhe outra pessoa em "Quem posta" entra sozinha como etapa "Criação" (com a opção "✅ Já terminei — mandar direto para X aprovar"). **📥 Requisições para você** no topo (aceitar a demanda; mostra "▶ Já é a sua vez" ou "⏳ Na fila"), arquivos **bruto / resultado / arte final** com prévia, links Drive/Canva/post, comentários com **@nome**, filtro de **período**, modo **compacto**, selos de **urgência**, **📅 Na agenda** (compromissos vinculados + "Marcar na agenda") |
 | Clientes | `clientes` | Ficha (contato, WhatsApp, Instagram, serviços, responsável, pasta do Drive, observações); quem também tem `financeiro` vê os **contratos** do cliente na ficha e o selo de renovação no card |
-| Financeiro | `financeiro` | Abas **Visão geral** (recebimentos do mês por dia/empresa, resultado do mês, caixa e reserva, faturamento recorrente × meta, sobra prevista ÷ sócios, peso de cada cliente, renovações em 60 dias, últimos 6 meses), **Recebimentos** (cobranças aberto/pago/atrasado, comprovante), **Despesas** (recibos; categoria "Pró-labore" = retirada dos sócios) e **Contratos** (contrato de cada cliente: serviço, valor, dia do pagamento, início, **renovação**, reajuste, situação, PDF, detalhes + **despesas fixas**). **⚡ Gerar mês** lança as cobranças dos contratos ativos e as despesas fixas (sem duplicar). **📸 Quadro** = faturamento por dia para print. **⚙ Metas**: caixa inicial, meses de reserva, meta mensal, nº de sócios. Aba **🎯 Estratégia (só CEOs, servidor recusa os outros)**: para onde vai a sobra do mês (Planejado = contratos − despesas fixas; Realizado = recebido − despesas lançadas, com retiradas × combinado), divisão em % (padrão 40% sócios / 30% reserva / 30% reinvestimento, precisa somar 100%), reserva guardada × meta, avisos (dia da retirada, revisão das % a cada 3 meses, teto do MEI R$ 6.750/mês), **E se…?** (mudar faturamento, gasto novo e % na hora; só as % são salvas) e **Próximos 12 meses** (ritmo de clientes novos × valor médio; acima do teto do MEI usa ~6% de imposto no lugar do DAS). Layout pedido: simples, fácil de interpretar. Nenhum valor vem pré-cadastrado (os dados mudam; a equipe lança pelo app) |
+| Financeiro | `financeiro` | Abas **Visão geral** (recebimentos do mês por dia/empresa, resultado do mês, caixa e reserva, faturamento recorrente × meta, sobra prevista ÷ sócios, peso de cada cliente, renovações em 60 dias, últimos 6 meses), **Recebimentos** (cobranças aberto/pago/atrasado, comprovante), **Despesas** (recibos; categoria "Pró-labore" = retirada dos sócios) e **Contratos** (contrato de cada cliente: serviço, valor, dia do pagamento, início, **renovação**, reajuste, situação, PDF, detalhes + **despesas fixas** + **tabela de preços** com planos e avulsos). **⚡ Gerar mês** lança as cobranças dos contratos ativos e as despesas fixas (sem duplicar). **📸 Quadro** = faturamento por dia para print. **⚙ Metas**: caixa inicial, meses de reserva, meta mensal, nº de sócios. Nenhum valor vem pré-cadastrado (os dados mudam; a equipe lança pelo app). **🎯 Estratégia — só CEOs** (o servidor recusa os outros, mesmo com a tag do Financeiro), baseada na política de distribuição do usuário e em apps do mercado: **Para onde vai o dinheiro do mês** (Planejado = contratos − despesas fixas; Realizado = recebido − despesas lançadas, retiradas × combinado e botão **📥 Guardar nos potes**), divisão em % (padrão **40% sócios / 30% reserva / 30% reinvestimento / 0% impostos**, precisa somar 100%; com a reserva cheia a parte dela vai para o destino escolhido), **Potes da empresa** (Reserva com meta = meses de despesas, Reinvestimento, Impostos; saldo = saldo inicial + entradas − saídas, botões − Tirar / + Pôr, lista de movimentos — ideia do YNAB/Profit First), **Limite de gastos** por categoria no mês (barra verde → âmbar em 80% → vermelha ao estourar, aviso no topo, sugestão pela média de 3 meses — Mobills/Organizze), **Objetivos do reinvestimento** (o saldo do pote enche os objetivos na ordem, "faltam N meses", prazo, ↑ prioridade, **✅ Comprei** tira do pote — Objetivos do Mobills/Nubank), avisos (dia da retirada, revisão das % a cada 3 meses, teto do MEI R$ 6.750/mês), **E se…?** (faturamento, gasto novo e % mudam na hora; só as % são salvas) e **Próximos 12 meses** (ritmo de clientes novos × valor médio; acima do teto do MEI usa ~6% de imposto no lugar do DAS — estimativa, confirmar com o contador) |
 | Agenda | `agenda` | **📅 Minha agenda** (particular: **minhas etapas do fluxo** — ▶ "Sua vez" com botão 📤 para entregar direto, ⏳ "Na fila · depois de Fulano"; 🔍 "Aprovar e agendar" para quem posta; tarefas próprias/recebidas, eventos da equipe; bloco **⚠️ Atrasados** no topo) e **👥 Agenda da equipe** (etapas de todo mundo com avatar, reuniões, eventos, capturas de mídia); filtro "Produção (entregas)"; datas do varejo com "💡 Planejar"; vínculo opcional com conteúdo |
 | Equipe | (sempre visível) | Tags estilo Discord, membros, CEO (3 vagas), foto do perfil, botão de backup (CEO). **O selo 👑 CEO só aparece para quem é CEO** (pedido do usuário: visual igualitário); na tela "Quem está usando?" ninguém tem selo de CEO. As permissões continuam iguais por trás |
 
@@ -60,6 +69,9 @@ numa barrinha lateral, lembrado no navegador), **pop-ups ao vivo** (checagem a c
 5. Agenda particular: evento `escopo='pessoal'` só sai do servidor para o **dono** e para **quem enviou** (`autor`).
    Para os outros retorna 404 (ler/editar/excluir).
 6. Arquivos (artes, brutos, comprovantes, fotos) só abrem com sessão válida e área liberada.
+7. Financeiro: valores (contratos, cobranças, despesas) só com a tag `financeiro`. A **🎯 Estratégia** (porcentagens, potes,
+   limites, objetivos) exige `financeiro` **e** ser CEO (`exigirEstrategia()`); o `GET /fin-config` não devolve essas chaves.
+8. Backup (`GET /api/backup`) e gestão de tags/equipe: só CEO (`exigirCEO()`).
 
 ## 4. Arquitetura
 
@@ -79,6 +91,11 @@ numa barrinha lateral, lembrado no navegador), **pop-ups ao vivo** (checagem a c
 - **Variáveis/segredos** (painel Cloudflare → Workers & Pages → turbinehub → Settings → Variables and Secrets):
   `SESSION_SECRET` (secret, 40+ caracteres; trocar desloga todos), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (secret),
   `TURBINE_EMAILS`. **Nunca** configurar `DEV_LOGIN` em produção. `keep_vars: true` preserva as do painel no deploy.
+- **Rotas da API** (todas em `server/app.js`, prefixo `/api`): `auth/*` (Google, `auth/dev` só local), `perfis/*` (entrar,
+  criar, código, foto, CEO), `tags`, `tudo` (carga inicial) e `versao` (ao vivo), `clientes`, `conteudos` (+ `aceitar`,
+  `entregar`, `devolver`, comentários, arquivos), `eventos` (agenda), `atividades`, `presenca` (sequência de dias),
+  `fin/:col` (cobrancas, recibos, contratos, fixas, servicos) + `fin-gerar` + `fin-config`, **`estrategia`**,
+  **`potes/movimentos`**, **`potes/guardar-mes`**, **`objetivos`** (+ `/:id/concluir`), `conta` (conta Google logada), `backup`, `saude`.
 - Login Google: redirect URI `https://turbinehub.agencia-turbinetech.workers.dev/api/auth/callback`
   (Google Cloud → Clientes OAuth; app em modo teste com o e-mail da agência como usuário de teste).
 
@@ -86,7 +103,9 @@ numa barrinha lateral, lembrado no navegador), **pop-ups ao vivo** (checagem a c
 
 | Arquivo | Papel |
 |---|---|
-| `App.jsx` | Login → seleção de perfil → Hub; topo, navegação, filtros de Conteúdos, feed, alertas, modais |
+| `App.jsx` | Login → seleção de perfil → Hub; topo, navegação (`MODULOS`, `setModulo()`), filtros de Conteúdos, feed, alertas, modais; `trocarLocal()`/`emSegundoPlano()` (resposta na hora), `EsqueletoTela` |
+| `components/Login.jsx` | Tela de entrar com a conta Google da agência |
+| `components/Clientes.jsx` | Cards e ficha do cliente (contatos, atalhos WhatsApp/Instagram/Drive; contratos para quem tem Financeiro) |
 | `components/Shell.jsx` | `useCelular()`, `BarraInferior`, `Fab` (botão "+"), `ICONES` (SVG) |
 | `components/ui.jsx` | `Modal` (`cheia`: tela inteira no celular; abre/fecha animado e fecha arrastando no celular), `Esqueleto`, `animarEntrada(el, lado)`, `FundoParallax`, `Avatar` (tamanhos `xs`/`sm`/`md`), `PilhaAvatares` (fotos empilhadas de quem está envolvido, com "+N" — usada no Card, Agenda, Lista e Calendário), `Modal`, `Campo`, `inputCls`, `TagChip`, `clicavel()` (acessível por teclado), `ProtegeErro` (erro numa janela mostra aviso + Fechar em vez de tela preta) |
 | `components/ConteudoModal.jsx` + `ArquivoBox.jsx` | Ficha da demanda (pessoas/tarefas, 3 caixas de arquivo com prévia) |
@@ -100,8 +119,8 @@ numa barrinha lateral, lembrado no navegador), **pop-ups ao vivo** (checagem a c
 | `lib/prazo.js` | `participantes()`, `ehMinha()`, `aguardandoMeuAceite()`, `haQuanto()`, `dataHora()`, `urgencia()` (da publicação), `urgenciaData()`, `urgenciaPara(c, eu)` (usa a **minha data de entrega** se houver), `minhaEntrega()`, `diasUteisAntes()` (pula sábado/domingo), `fimDeSemana()` — **fonte única** dessas regras |
 | `lib/periodo.js` | Filtro de período |
 | `lib/gamificacao.js` + `components/Gamificacao.jsx` | `diaHub()`, `seqLogin()`, `rankingLogin()`, `sequenciaEntregas()`, `progressoSemana()`, `META_SEMANAL`, `confete()`; `SequenciaLogin` (chip + ranking), `MetaSemana`, `SeloEntregas` |
-| `lib/financas.js` | `calcular()` (todos os números do Financeiro), `renovacao()` (selo de renovação), `dataNoMes()`, `dividir()`/`projetar()`/`TETO_MEI` (estratégia) — **fonte única** das contas |
-| `components/FinEstrategia.jsx` | Aba 🎯 Estratégia (só CEOs): divisão da sobra, reserva, avisos, E se…?, 12 meses, modal ⚙ Regras. API `GET/PUT /api/estrategia` (chaves próprias na tabela `fin_config`, fora do `GET /fin-config`) |
+| `lib/financas.js` | `calcular()` (todos os números do Financeiro), `renovacao()` (selo de renovação), `dataNoMes()`; estratégia: `dividir()`, `projetar()`, `saldos()` (potes), `encherObjetivos()`, `gastosPorCategoria()` (limites), `mediaCategoria()`, `POTES`, `TETO_MEI`, `ALIQUOTA_SIMPLES` — **fonte única** das contas |
+| `components/FinEstrategia.jsx` | Aba 🎯 Estratégia (só CEOs): blocos Para onde vai · Potes · Limite de gastos · Objetivos · E se…? · 12 meses e os modais (Regras, Tirar/Pôr, Limites, Objetivo, Comprei). Recebe `acao(fn, msg)` do `Financeiro.jsx` (chama a API, recarrega a estratégia e avisa) |
 | `components/Financeiro.jsx` + `FinVisao.jsx` | Abas do Financeiro, formulários (cobrança, despesa, contrato, fixa, metas); Visão geral e Quadro para print |
 | `lib/varejo.js` | Datas do varejo (Páscoa/Carnaval/Mães/Pais/Black Friday calculadas) |
 | `lib/arquivos.js` | Tipo/nome/tamanho de arquivo, `MAX_MB` |
@@ -125,6 +144,11 @@ Em `server/migracoes.js`, aplicadas **sozinhas** no primeiro acesso (tabela `_mi
 | `0007_contratos_fixas` | tabelas contratos, fixas, fin_config (chave/valor); cobrancas.contrato e recibos.fixa (de onde veio o lançamento gerado) |
 | `0008_servicos` | tabela servicos (tabela de preços: planos e avulsos) e contratos.itens |
 | `0009_sequencia_login` | perfis.login_dia (dia do Hub, vira às 6h), login_seq, login_recorde — sequência de dias entrando no Hub |
+| `0010_potes_objetivos` | tabelas **movimentos_pote** (pote `reserva`/`reinvest`/`impostos`, sentido `entrada`/`saida`, valor, descrição, data, `mes` = guardado pelo "📥 Guardar nos potes", autor) e **objetivos** (nome, valor, prazo, ordem, `feito_em`) |
+
+Chaves da tabela `fin_config` (chave/valor): Metas = `caixa_inicial`, `caixa_desde`, `meses_reserva`, `meta_mensal`, `socios`;
+Estratégia (só CEO) = `pct_socios`, `pct_reserva`, `pct_reinvest`, `pct_impostos`, `dia_retirada`, `reserva_guardada` (saldo
+inicial da reserva), `apos_meta`, `revisado_em`, `limites` (JSON `{categoria: valor}`). Chave nova não precisa de migração.
 
 ⚠️ **Dados antigos dentro do JSON** (ex.: etapas sem `id`, sem `tarefa`) existem em produção: o front nunca pode supor que um campo novo existe. Já derrubou a tela ("tela preta" ao abrir card antigo, dez/2026). Teste abrindo registros no formato antigo.
 
@@ -198,13 +222,19 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
 - Mudança visual: tirar print no desktop (1280–1440 px) e no iPhone 13, em claro e escuro, e **olhar** antes de entregar.
 - Acessibilidade: rodar o **axe-core** (`npm i axe-core` numa pasta temporária, injetar `axe.min.js` na página com o
   Playwright e `axe.run(document, { runOnly: ['wcag2a','wcag2aa'] })`) em todas as áreas, claro e escuro — meta: zero violações.
-- Migração nova: simular upgrade aplicando as migrações antigas com `npx wrangler d1 execute turbinehub --local --file ...`,
-  depois subir o `npm run dev` e conferir com `--command "SELECT ..."` (ver histórico de PRs para exemplos).
+- Migração nova — simular o upgrade do banco de produção: `git worktree add <pasta>/main origin/main`, subir a versão antiga com
+  `npx wrangler dev --port 8790 --persist-to <pasta>/estado` (acessar `/api/saude` para migrar), parar, subir a versão nova com o
+  mesmo `--persist-to` e conferir com `npx wrangler d1 execute turbinehub --local --persist-to <pasta>/estado --command "SELECT id FROM _migracoes"`.
+  (A pasta antiga precisa de `node_modules` — um link para o da raiz serve — e de um `frontend/dist`.)
+- Print de tela inteira: as áreas rolam dentro de um contêiner (`overflow-y-auto`), então o `fullPage` do Playwright corta.
+  Antes do print, troque `overflow-y` desses contêineres para `visible` e a altura para `auto` via `page.evaluate`.
+- O servidor local do `rodar-tudo.sh` roda na porta **8788** (`npm run dev`).
 
 ## 8. Como publicar (fluxo de trabalho)
 
-1. Trabalhar na branch indicada pela sessão (até agora `claude/quirky-einstein-m650rl`), sempre a partir da `main`
-   atualizada (`git fetch origin main && git merge --ff-only origin/main`).
+1. Trabalhar na branch indicada pela sessão (já foram `claude/quirky-einstein-m650rl` e `claude/trusting-hopper-ijnqks`),
+   sempre a partir da `main` atualizada (`git fetch origin main && git merge --ff-only origin/main`). Depois que o PR da
+   branch é mergeado, a mesma branch recomeça da `main` nova e um **PR novo** é aberto.
 2. Commit em português, detalhado; abrir PR para `main` com resumo + testes feitos.
 3. **Quem faz o merge é o usuário** (o Claude não tem permissão de merge). Se o PR anterior ainda não foi mergeado,
    os commits novos entram nele — atualize título/descrição do PR aberto em vez de tentar abrir outro.
@@ -241,6 +271,14 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
   em fim de semana — a data de publicação continua separada), **Financeiro completo** (ideia vinda de um chat do ChatGPT:
   quadro de faturamento por dia, despesas fixas, sobra ÷ sócios, reserva de 3 meses, metas; contratos com data de renovação
   ficam no Financeiro e aparecem na ficha do cliente — decisão: valores só para quem tem a tag do Financeiro), tabela de preços (planos + avulsos), **🎯 Estratégia de distribuição** (a partir do arquivo de política financeira do usuário: % sócios/reserva/reinvestimento, simulador e projeção de 12 meses; só CEOs; dez/2026), pop-up leva à atividade + feed minimizável, **só o responsável arrasta o card** e tocar na atividade só faz o card **brilhar**, **aceitar requisição** (a demanda chega como pedido; a pessoa aceita e quem pediu vê quando ela aceitou — serve para saber se viu), **fluxo de produção com passagem de bastão** (pedido: "eu produzo e entrego para outra pessoa continuar"; "Responsável" virou **Quem posta (social media)** porque quem cria não é necessariamente quem posta — só ele mexe nas etapas do quadro; Agenda passou a mostrar as etapas de cada um, "Sua vez/Na fila", aprovação final e atrasados; etapas em paralelo; "✅ Aprovar e agendar"), **cor da pessoa** em todo o projeto (filete na cor de quem faz; bolinha na cor do cliente), **análise de UI/UX do celular + Fase 1** (largura, voltar, puxar para atualizar), **Fase 2** (topo que some, filtros em folha, ficha com abas, Lista em cartões, Calendário com bolinhas), **Fase 4** (44 px, 12 px, vibração), **Fase 3 + animações** (pedido: "animações fluidas, smooth scroll, janela abrindo de maneira suave, parallax": resposta na hora, esqueleto, deslizar etapas, avisos discretos), **revisão visual geral** (kit de cores por papel, menos laranja, contraste WCAG AA em todas as telas, fontes Inter + Plus Jakarta Sans, pop-ups mais legíveis, KPIs do Financeiro em grade no celular, Agenda alinhada).
+- PRs recentes: #22 gamificação · #24 fotos empilhadas · #25/#26 cor da pessoa · #28 Fase 1 · #29 Fase 2 · #30 Fase 3 +
+  animações · #31 Fase 4 · #32 🎯 Estratégia (divisão da sobra, E se…?, 12 meses) · #33 potes, limites por categoria,
+  objetivos do reinvestimento e pote de impostos (ideias de Mobills/Organizze/YNAB/Profit First, a pedido do usuário:
+  "você tem que se basear em apps que já existem").
+- Financeiro × estratégia (dez/2026): o usuário mandou a política da agência (faturamento R$ 4.200, despesas R$ 810:
+  funcionária 500, ChatGPT 100, Claude Code 120, DAS 90; sobra ÷ 13,33% por sócio, 30% reserva, 30% reinvestimento; pagar
+  despesas antes, manter reserva, dia fixo de retirada, revisar % a cada 3 meses). Decisões dele: base = previsto para
+  planejar e realizado para acompanhar; simulador **e** estratégia salva; **só CEOs** veem.
 
 ## 11. Ideias pendentes / próximos passos possíveis
 
@@ -260,7 +298,10 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
     Android (`vibrar()` em `lib/gestos.js`: trocar etapa, arrastar card, mover, aceitar, entregar, aprovar, fechar arrastando,
     puxar para atualizar, conquista). O plano do celular está completo.
 
-- Contratos já existem dentro do Financeiro. Falta: aviso de renovação na Agenda/pop-up e retirada por sócio (hoje é uma
-  despesa "Pró-labore" com o nome na descrição). Lembrar o usuário: MEI não permite sócios (conversar com o contador).
+- **Financeiro — ideias de apps ainda não feitas**: radar de assinaturas (custo por ano de cada ferramenta e aviso de aumento —
+  Rocket Money/Copilot); gráfico "Para onde foi o dinheiro" por categoria (pizza do Organizze); aviso de limite estourado
+  também na hora de lançar a despesa e em pop-up; retirada por sócio (hoje é uma despesa "Pró-labore" com o nome na descrição);
+  aviso de renovação de contrato na Agenda/pop-up. Lembrar o usuário: **MEI não permite sócios** e o teto é R$ 81 mil/ano
+  (conversar com o contador antes de formalizar retiradas e antes de passar do teto).
 - Fotos reais da equipe no perfil (o usuário vai enviar; ele mesmo sobe pelo app em Equipe → seu nome → Escolher foto).
 - Domínio próprio (hoje é `*.workers.dev`).

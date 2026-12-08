@@ -242,12 +242,15 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar, ceo =
           <Estrategia
             r={r}
             est={est}
-            onSalvar={async (dados, msg) => {
+            mes={mes}
+            recibos={dados.recibos}
+            acao={async (fn, msg) => {
               try {
-                setEst(await api.saveEstrategia(dados))
-                notificar(msg)
+                await fn(api)
+                setEst(await api.getEstrategia())
+                if (msg) notificar(msg)
               } catch (err) {
-                tratar(err)
+                if (err?.sessaoExpirada) onSessaoExpirada()
                 throw err
               }
             }}
