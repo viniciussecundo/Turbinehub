@@ -140,6 +140,15 @@ export const cfStore = {
     return c?.[campo] ? `/api/conteudos/${c.id}/arquivo/${campo}?v=${encodeURIComponent(c[campo].split('/').pop())}` : ''
   },
   deleteConteudo: (id) => req(`/conteudos/${id}`, { metodo: 'DELETE' }),
+  // arquivos extras de cada caixa (sobem um por vez)
+  addAnexo(id, campo, arquivo) {
+    const fd = new FormData()
+    fd.append('campo', campo)
+    fd.append('arquivo', arquivo)
+    return req(`/conteudos/${id}/anexos`, { metodo: 'POST', corpo: fd })
+  },
+  deleteAnexo: (id, aid) => req(`/conteudos/${id}/anexos/${aid}`, { metodo: 'DELETE' }),
+  anexoUrl: (c, a) => `/api/conteudos/${c.id}/anexos/${a.id}`,
   arteUrl(c) {
     return this.arquivoUrl(c, 'arte')
   },
@@ -172,6 +181,7 @@ export const cfStore = {
   },
   // gera as cobranças (contratos ativos) e despesas (fixas ativas) do mês, sem duplicar
   gerarMes: (mes) => req('/fin-gerar', { metodo: 'POST', corpo: { mes } }),
+  importarFin: (dados) => req('/fin-importar', { metodo: 'POST', corpo: dados }),
   getFinConfig: () => req('/fin-config'),
   saveFinConfig: (dados) => req('/fin-config', { metodo: 'PUT', corpo: dados }),
   getEstrategia: () => req('/estrategia'),

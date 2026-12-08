@@ -425,7 +425,7 @@ app.get('/tudo', async (c) => {
   const db = c.env.DB
   const perms = c.get('permissoes')
   const pode = (a) => perms.includes(a)
-  const [perfis, tags, clientes, conteudos, atividades, comentarios, eventos] = await Promise.all([
+  const [perfis, tags, clientes, conteudos, atividades, comentarios, eventos, anexos] = await Promise.all([
     db.prepare('SELECT * FROM perfis ORDER BY created').all(),
     listarTags(db),
     pode('clientes')
@@ -440,7 +440,10 @@ app.get('/tudo', async (c) => {
     pode('agenda')
       ? db.prepare("SELECT * FROM eventos WHERE escopo = 'equipe' OR dono = ?1 OR autor = ?1 ORDER BY data, hora").bind(c.get('perfil').id).all()
       : { results: [] },
+    pode('conteudos') ? db.prepare('SELECT id, conteudo, campo, nome, tipo, tamanho, autor, created FROM anexos ORDER BY created').all() : { results: [] },
   ])
+  const porConteudo = {}
+  for (const a of anexos.results) (porConteudo[a.conteudo] ||= []).push(a)
   const versao = await db.prepare("SELECT valor FROM meta WHERE chave = 'versao'").first()
   return c.json({
     versao: versao?.valor || 0,
@@ -448,7 +451,7 @@ app.get('/tudo', async (c) => {
     usuarios: perfis.results.map(publico),
     tags,
     clientes: clientes.results,
-    conteudos: conteudos.results.map((x) => ({ ...x, envolvidos: json(x.envolvidos) })),
+    conteudos: conteudos.results.map((x) => ({ ...x, envolvidos: json(x.envolvidos), anexos: porConteudo[x.id] || [] })),
     atividades: atividades.results.map((a) => ({ ...a, para: json(a.para) })),
     comentarios: Object.fromEntries(comentarios.results.map((r) => [r.conteudo, r.n])),
     eventos: eventos.results,
@@ -719,12 +722,15 @@ app.delete('/conteudos/:id', async (c) => {
   const db = c.env.DB
   const atual = await db.prepare('SELECT * FROM conteudos WHERE id = ?').bind(c.req.param('id')).first()
   if (!atual) throw erro(404, 'Conteúdo não encontrado.')
+  const extras = await db.prepare('SELECT chave FROM anexos WHERE conteudo = ?').bind(atual.id).all()
   await db.batch([
     db.prepare('DELETE FROM conteudos WHERE id = ?').bind(atual.id),
     db.prepare('DELETE FROM comentarios WHERE conteudo = ?').bind(atual.id),
+    db.prepare('DELETE FROM anexos WHERE conteudo = ?').bind(atual.id),
     bumpVersao(db),
   ])
   for (const campo of Object.keys(ARQ_CONTEUDO)) if (atual[campo]) await c.env.ARQUIVOS?.delete(atual[campo])
+  for (const a of extras.results) await c.env.ARQUIVOS?.delete(a.chave)
   return c.body(null, 204)
 })
 
@@ -740,6 +746,59 @@ app.get('/conteudos/:id/arquivo/:campo', async (c) => {
   if (!ARQ_CONTEUDO[campo]) throw erro(404, 'Não encontrado.')
   const r = await c.env.DB.prepare(`SELECT ${campo} AS k FROM conteudos WHERE id = ?`).bind(c.req.param('id')).first()
   return servirArquivo(c.env.ARQUIVOS, r?.k, c.req.header('range'))
+})
+
+// Arquivos extras de uma caixa (várias mídias por caixa). Sobe UM arquivo por envio:
+// assim cada arquivo pode ter até 95 MB sem estourar o limite de 100 MB por envio do Cloudflare.
+const MAX_ANEXOS = 40
+app.post('/conteudos/:id/anexos', async (c) => {
+  exigir(c, 'conteudos')
+  const db = c.env.DB
+  const atual = await lerConteudo(c)
+  const body = await lerCorpo(c)
+  const campo = String(body.campo || '')
+  const cfg = ARQ_CONTEUDO[campo]
+  if (!cfg) throw erro(400, 'Caixa de arquivo inválida.')
+  if (!(body.arquivo instanceof File) || !body.arquivo.size) throw erro(400, 'Escolha um arquivo.')
+  const n = await db.prepare('SELECT COUNT(*) AS n FROM anexos WHERE conteudo = ?').bind(atual.id).first()
+  if ((n?.n || 0) >= MAX_ANEXOS) throw erro(400, `No máximo ${MAX_ANEXOS} arquivos extras por demanda. Use a pasta do Drive.`)
+  const chave = await salvarArquivo(c.env.ARQUIVOS, cfg.pasta, atual.id, body.arquivo, { tipos: cfg.tipos, maxMB: MAX_MIDIA_MB })
+  const reg = {
+    id: novoId(),
+    conteudo: atual.id,
+    campo,
+    chave,
+    nome: String(body.arquivo.name || 'arquivo').slice(-120),
+    tipo: body.arquivo.type,
+    tamanho: body.arquivo.size,
+    autor: c.get('perfil').id,
+    created: agora(),
+  }
+  await db.batch([
+    db.prepare('INSERT INTO anexos (id, conteudo, campo, chave, nome, tipo, tamanho, autor, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(
+      reg.id, reg.conteudo, reg.campo, reg.chave, reg.nome, reg.tipo, reg.tamanho, reg.autor, reg.created,
+    ),
+    db.prepare('UPDATE conteudos SET updated = ? WHERE id = ?').bind(reg.created, atual.id),
+    bumpVersao(db),
+  ])
+  const { chave: _k, ...publicoAnexo } = reg
+  return c.json(publicoAnexo)
+})
+
+app.get('/conteudos/:id/anexos/:aid', async (c) => {
+  exigir(c, 'conteudos')
+  const r = await c.env.DB.prepare('SELECT chave FROM anexos WHERE id = ? AND conteudo = ?').bind(c.req.param('aid'), c.req.param('id')).first()
+  return servirArquivo(c.env.ARQUIVOS, r?.chave, c.req.header('range'))
+})
+
+app.delete('/conteudos/:id/anexos/:aid', async (c) => {
+  exigir(c, 'conteudos')
+  const db = c.env.DB
+  const r = await db.prepare('SELECT * FROM anexos WHERE id = ? AND conteudo = ?').bind(c.req.param('aid'), c.req.param('id')).first()
+  if (!r) throw erro(404, 'Arquivo não encontrado.')
+  await db.batch([db.prepare('DELETE FROM anexos WHERE id = ?').bind(r.id), bumpVersao(db)])
+  await c.env.ARQUIVOS?.delete(r.chave)
+  return c.body(null, 204)
 })
 
 app.get('/conteudos/:id/comentarios', async (c) => {
@@ -856,7 +915,11 @@ app.delete('/eventos/:id', async (c) => {
 // Financeiro — só quem tem tag que libera "financeiro" (CEOs sempre)
 // ---------------------------------------------------------------------------
 const FORMAS = ['Pix', 'Boleto', 'Transferência', 'Cartão', 'Dinheiro']
-const CATEGORIAS = ['Ferramentas e assinaturas', 'Impostos', 'Pró-labore', 'Equipe / freelas', 'Equipamentos', 'Anúncios (verba própria)', 'Outros']
+// Igual a CATEGORIAS_DESPESA do front. Só acrescente no fim (registros antigos guardam o nome).
+const CATEGORIAS = [
+  'Ferramentas e assinaturas', 'Impostos', 'Pró-labore', 'Equipe / freelas', 'Equipamentos', 'Anúncios (verba própria)', 'Outros',
+  'Transporte', 'Alimentação e eventos', 'Telefone e internet', 'Tarifas bancárias', 'Cursos',
+]
 const SITUACOES = ['ativo', 'pausado', 'encerrado']
 const FIN = {
   cobrancas: {
@@ -1020,6 +1083,69 @@ app.delete('/fin/:col/:id', async (c) => {
   await c.env.DB.prepare(`DELETE FROM ${f.nome} WHERE id = ?`).bind(atual.id).run()
   if (atual[f.arquivo]) await c.env.ARQUIVOS?.delete(atual[f.arquivo])
   return c.body(null, 204)
+})
+
+// Importar lançamentos de uma planilha (ex.: relatório do Mobills): recebimentos já pagos e despesas.
+// Não duplica: pula o que já existe com a mesma data, valor e descrição (e, nas cobranças, o mesmo cliente).
+app.post('/fin-importar', async (c) => {
+  exigir(c, 'financeiro')
+  const db = c.env.DB
+  const b = await lerCorpo(c)
+  const cobs = Array.isArray(b.cobrancas) ? b.cobrancas : []
+  const recs = Array.isArray(b.recibos) ? b.recibos : []
+  if (!cobs.length && !recs.length) throw erro(400, 'Nada para importar.')
+  if (cobs.length + recs.length > 1000) throw erro(400, 'Importe no máximo 1000 lançamentos por vez.')
+  const clientes = new Set((await db.prepare('SELECT id FROM clientes').all()).results.map((x) => x.id))
+  const chave = (...p) => p.map((x) => String(x ?? '').trim().toLowerCase()).join('|')
+  const jaCob = new Set((await db.prepare('SELECT cliente, vencimento, valor, descricao FROM cobrancas').all()).results.map((x) => chave(x.cliente, x.vencimento, x.valor, x.descricao)))
+  const jaRec = new Set((await db.prepare('SELECT data, valor, descricao FROM recibos').all()).results.map((x) => chave(x.data, x.valor, x.descricao)))
+  const t = agora()
+  const ops = []
+  let repetidos = 0
+  let nCob = 0
+  let nRec = 0
+  cobs.forEach((x, i) => {
+    let d
+    try {
+      d = limpar(FIN.cobrancas.spec, { status: 'pago', forma: 'Pix', ...x }, { criando: true })
+    } catch (e) {
+      throw erro(400, `Recebimento ${i + 1}: ${e.message}`)
+    }
+    if (!clientes.has(d.cliente)) throw erro(400, `Recebimento ${i + 1}: cliente não encontrado.`)
+    const k = chave(d.cliente, d.vencimento, d.valor, d.descricao)
+    if (jaCob.has(k)) return repetidos++
+    jaCob.add(k)
+    if (d.status === 'pago' && !d.pago_em) d.pago_em = d.vencimento
+    ops.push(
+      db.prepare(
+        `INSERT INTO cobrancas (id, cliente, descricao, valor, vencimento, status, pago_em, forma, comprovante, obs, contrato, created, updated)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, '', ?, ?)`,
+      ).bind(novoId(), d.cliente, d.descricao || '', d.valor, d.vencimento, d.status, d.pago_em || '', d.forma || 'Pix', d.obs || 'Importado', t, t),
+    )
+    nCob++
+  })
+  recs.forEach((x, i) => {
+    let d
+    try {
+      d = limpar(FIN.recibos.spec, { categoria: 'Outros', ...x }, { criando: true })
+    } catch (e) {
+      throw erro(400, `Despesa ${i + 1}: ${e.message}`)
+    }
+    const k = chave(d.data, d.valor, d.descricao)
+    if (jaRec.has(k)) return repetidos++
+    jaRec.add(k)
+    ops.push(
+      db.prepare(
+        `INSERT INTO recibos (id, descricao, categoria, valor, data, arquivo, obs, fixa, created, updated)
+         VALUES (?, ?, ?, ?, ?, '', ?, '', ?, ?)`,
+      ).bind(novoId(), d.descricao, d.categoria, d.valor, d.data, d.obs || 'Importado', t, t),
+    )
+    nRec++
+  })
+  // D1 aceita lotes grandes, mas em pedaços fica mais seguro
+  for (let i = 0; i < ops.length; i += 90) await db.batch(ops.slice(i, i + 90))
+  if (ops.length) await db.batch([bumpVersao(db)])
+  return c.json({ cobrancas: nCob, recibos: nRec, repetidos })
 })
 
 // Gera os lançamentos do mês: uma cobrança por contrato ativo e uma despesa por despesa fixa ativa.
@@ -1296,7 +1422,7 @@ app.get('/backup', async (c) => {
   exigirCEO(c)
   const db = c.env.DB
   const out = { gerado_em: agora(), versao_app: 1 }
-  for (const t of ['perfis', 'tags', 'clientes', 'conteudos', 'comentarios', 'atividades', 'eventos', 'cobrancas', 'recibos', 'contratos', 'fixas', 'fin_config', 'servicos', 'movimentos_pote', 'objetivos']) {
+  for (const t of ['perfis', 'tags', 'clientes', 'conteudos', 'comentarios', 'atividades', 'eventos', 'cobrancas', 'recibos', 'contratos', 'fixas', 'fin_config', 'servicos', 'movimentos_pote', 'objetivos', 'anexos']) {
     out[t] = (await db.prepare(`SELECT * FROM ${t}`).all()).results
   }
   const dia = agora().slice(0, 10)

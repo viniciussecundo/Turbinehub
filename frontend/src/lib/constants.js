@@ -31,6 +31,11 @@ export const CATEGORIAS_DESPESA = [
   'Equipamentos',
   'Anúncios (verba própria)',
   'Outros',
+  'Transporte',
+  'Alimentação e eventos',
+  'Telefone e internet',
+  'Tarifas bancárias',
+  'Cursos',
 ]
 
 // Situação de contratos e despesas fixas (igual ao servidor)

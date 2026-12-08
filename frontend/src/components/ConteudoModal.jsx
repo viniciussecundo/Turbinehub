@@ -26,6 +26,7 @@ const vazio = (padrao) => ({
 
 const semArquivos = { arte: null, bruto: null, resultado: null }
 const semRemocao = { arte: false, bruto: false, resultado: false }
+const semExtras = { arte: [], bruto: [], resultado: [] }
 
 export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, conteudos = [], eventos = [], sessao, mapas, onClose, onSalvo, onExcluir, onAceitar, onEntregar, onDevolver, onAprovar, onAgendar }) {
   const editando = Boolean(conteudo?.id)
@@ -33,6 +34,10 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
   const [form, setForm] = useState(vazio())
   const [arquivos, setArquivos] = useState(semArquivos)
   const [remover, setRemover] = useState(semRemocao)
+  const [extras, setExtras] = useState(semExtras) // arquivos novos a mais em cada caixa (sobem um por vez)
+  const [tirarAnexos, setTirarAnexos] = useState([]) // ids de arquivos extras já enviados que serão tirados
+  const [progresso, setProgresso] = useState('')
+  const [idSalvo, setIdSalvo] = useState(null) // se o post salvou mas um arquivo falhou, o próximo "Salvar" edita (não duplica)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
   const [comentarios, setComentarios] = useState([])
@@ -48,6 +53,10 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
     setForm(conteudo ? vazio(conteudo) : vazio(padrao))
     setArquivos(semArquivos)
     setRemover(semRemocao)
+    setExtras(semExtras)
+    setTirarAnexos([])
+    setProgresso('')
+    setIdSalvo(null)
     setErro('')
     setNovoComentario('')
     setNovoCliente(null)
@@ -89,14 +98,39 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
       // qualquer pessoa pode começar: quem cria sem montar etapas entra como "Criação" e quem posta aprova no fim
       const criacaoSozinho = !editando && !dados.envolvidos.length && form.responsavel && form.responsavel !== sessao.id
       if (criacaoSozinho) dados.envolvidos = [{ id: Math.random().toString(36).slice(2, 12), perfil: sessao.id, tarefa: 'Criação', feito: false, entrega: '' }]
-      const salvo = await api.saveConteudo(dados, conteudo?.id)
-      await onSalvo(salvo, conteudo)
+      const idAtual = conteudo?.id || idSalvo
+      for (const k of CAMPOS_ARQUIVO) for (const f of extras[k]) if (f.size > MAX_MB * 1024 * 1024) throw new Error(`O arquivo "${f.name}" passa de ${MAX_MB} MB. Use o link do Drive.`)
+      const salvo = await api.saveConteudo(dados, idAtual)
+      setIdSalvo(salvo.id)
+      // arquivos extras: tira os marcados e sobe os novos, um por vez (cada um até o limite)
+      const fila = CAMPOS_ARQUIVO.flatMap((k) => extras[k].map((f) => [k, f]))
+      let anexos = (conteudo?.anexos || []).filter((a) => !tirarAnexos.includes(a.id))
+      for (const aid of tirarAnexos) await api.deleteAnexo(salvo.id, aid).catch(() => {})
+      setTirarAnexos([])
+      for (let i = 0; i < fila.length; i++) {
+        const [k, f] = fila[i]
+        setProgresso(`Enviando ${i + 1} de ${fila.length}…`)
+        try {
+          anexos = [...anexos, await api.addAnexo(salvo.id, k, f)]
+        } catch (err) {
+          // o que já subiu sai da fila; o resto fica para tentar de novo
+          const subiram = fila.slice(0, i)
+          setExtras((ex) => Object.fromEntries(CAMPOS_ARQUIVO.map((c) => [c, ex[c].filter((x) => !subiram.some(([, s]) => s === x))])))
+          setArquivos(semArquivos)
+          setRemover(semRemocao)
+          await onSalvo({ ...salvo, anexos }, conteudo)
+          throw new Error(`O post foi salvo, mas “${f.name}” não subiu (${err?.message || 'erro'}). Toque em Salvar para tentar de novo os que faltam.`)
+        }
+      }
+      setProgresso('')
+      await onSalvo({ ...salvo, anexos }, conteudo)
       if (criacaoSozinho && jaPronto && onEntregar && salvo.envolvidos?.[0]) await onEntregar(salvo, salvo.envolvidos[0], '')
       onClose()
     } catch (err) {
       setErro(err?.message || 'Não foi possível salvar.')
     } finally {
       setSalvando(false)
+      setProgresso('')
     }
   }
 
@@ -130,10 +164,20 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
     arquivo: arquivos[campo],
     atualUrl: urlDe(campo),
     removido: remover[campo],
-    onEscolher: (f) => {
-      setArquivos((a) => ({ ...a, [campo]: f }))
-      setRemover((r) => ({ ...r, [campo]: false }))
+    // vários de uma vez: o 1º vira o principal (se a caixa está vazia) e os outros entram como extras; trocar = só o principal
+    onEscolher: (fs, trocar = false) => {
+      const vazia = !arquivos[campo] && (!conteudo?.[campo] || remover[campo])
+      const [primeiro, ...resto] = fs
+      if (trocar || vazia) {
+        setArquivos((a) => ({ ...a, [campo]: primeiro }))
+        setRemover((r) => ({ ...r, [campo]: false }))
+        if (!trocar && resto.length) setExtras((ex) => ({ ...ex, [campo]: [...ex[campo], ...resto] }))
+      } else setExtras((ex) => ({ ...ex, [campo]: [...ex[campo], ...fs] }))
     },
+    extras: (conteudo?.anexos || []).filter((a) => a.campo === campo && !tirarAnexos.includes(a.id)).map((a) => ({ ...a, url: api.anexoUrl(conteudo, a) })),
+    novos: extras[campo],
+    onTirarExtra: (aid) => setTirarAnexos((t) => [...t, aid]),
+    onTirarNovo: (i) => setExtras((ex) => ({ ...ex, [campo]: ex[campo].filter((_, k) => k !== i) })),
     onRemover: () => {
       setArquivos((a) => ({ ...a, [campo]: null }))
       setRemover((r) => ({ ...r, [campo]: Boolean(conteudo?.[campo]) }))
@@ -340,7 +384,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
             />
             <ArquivoBox titulo="Arte final" dica="O que vai ser postado (aparece no card)" icone="🖼️" aceita="image/*,video/*" {...caixa('arte')} />
           </div>
-          <p className="mt-2 text-xs text-slate-500">Arquivos até {MAX_MB} MB. Vídeos maiores: suba no Drive e cole o link.</p>
+          <p className="mt-2 text-xs text-slate-500">Pode mandar vários arquivos em cada caixa (até {MAX_MB} MB cada; eles sobem um por vez). Vídeos maiores: suba no Drive e cole o link.</p>
         </div>
 
         <Campo label="Pasta do Google Drive (geral)">
@@ -389,7 +433,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
           <div className="flex gap-2">
             <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-100">Cancelar</button>
             <button disabled={salvando} className="rounded-lg bg-turbo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-700 disabled:opacity-60">
-              {salvando ? 'Salvando…' : 'Salvar'}
+              {salvando ? progresso || 'Salvando…' : 'Salvar'}
             </button>
           </div>
         </div>

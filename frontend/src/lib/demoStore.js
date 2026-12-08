@@ -465,6 +465,27 @@ export const demoStore = {
     persist()
     return o
   },
+  async importarFin({ cobrancas = [], recibos = [] }) {
+    exigirArea('financeiro')
+    const k = (...p) => p.map((x) => String(x ?? '').trim().toLowerCase()).join('|')
+    const jaCob = new Set((db.cobrancas || []).map((x) => k(x.cliente, x.vencimento, x.valor, x.descricao)))
+    const jaRec = new Set((db.recibos || []).map((x) => k(x.data, x.valor, x.descricao)))
+    let repetidos = 0
+    let nCob = 0
+    let nRec = 0
+    for (const x of cobrancas) {
+      if (jaCob.has(k(x.cliente, x.vencimento, x.valor, x.descricao))) { repetidos++; continue }
+      ;(db.cobrancas ||= []).push({ id: uid(), status: 'pago', forma: 'Pix', pago_em: x.vencimento, comprovante: '', obs: 'Importado', contrato: '', ...x })
+      nCob++
+    }
+    for (const x of recibos) {
+      if (jaRec.has(k(x.data, x.valor, x.descricao))) { repetidos++; continue }
+      ;(db.recibos ||= []).push({ id: uid(), categoria: 'Outros', arquivo: '', obs: 'Importado', fixa: '', ...x })
+      nRec++
+    }
+    persist()
+    return { cobrancas: nCob, recibos: nRec, repetidos }
+  },
   async saveFin(col, data, id) {
     exigirArea('financeiro')
     const campoArq = col === 'cobrancas' ? 'comprovante' : 'arquivo'
@@ -585,6 +606,23 @@ export const demoStore = {
   },
   arquivoUrl(conteudo, campo) {
     return conteudo?.[campo] || ''
+  },
+  async addAnexo(id, campo, arquivo) {
+    const c = db.conteudos.find((x) => x.id === id)
+    if (!c) throw new Error('Conteúdo não encontrado.')
+    const a = { id: uid(), conteudo: id, campo, nome: arquivo.name, tipo: arquivo.type, tamanho: arquivo.size, autor: me(), created: agora(), src: await paraDataURL(arquivo) }
+    c.anexos = [...(c.anexos || []), a]
+    persist()
+    const { src, ...resto } = a
+    return { ...resto, src }
+  },
+  async deleteAnexo(id, aid) {
+    const c = db.conteudos.find((x) => x.id === id)
+    if (c) c.anexos = (c.anexos || []).filter((a) => a.id !== aid)
+    persist()
+  },
+  anexoUrl(_c, a) {
+    return a?.src || ''
   },
   async listComentarios(conteudoId) {
     return db.comentarios.filter((c) => c.conteudo === conteudoId).sort((a, b) => a.created.localeCompare(b.created))
