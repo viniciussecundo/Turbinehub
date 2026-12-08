@@ -176,6 +176,12 @@ export const cfStore = {
   saveFinConfig: (dados) => req('/fin-config', { metodo: 'PUT', corpo: dados }),
   getEstrategia: () => req('/estrategia'),
   saveEstrategia: (dados) => req('/estrategia', { metodo: 'PUT', corpo: dados }),
+  addMovimento: (dados) => req('/potes/movimentos', { metodo: 'POST', corpo: dados }),
+  delMovimento: (id) => req(`/potes/movimentos/${id}`, { metodo: 'DELETE' }),
+  guardarMes: (dados) => req('/potes/guardar-mes', { metodo: 'POST', corpo: dados }),
+  saveObjetivo: (dados, id) => (id ? req(`/objetivos/${id}`, { metodo: 'PATCH', corpo: dados }) : req('/objetivos', { metodo: 'POST', corpo: dados })),
+  delObjetivo: (id) => req(`/objetivos/${id}`, { metodo: 'DELETE' }),
+  concluirObjetivo: (id, dados) => req(`/objetivos/${id}/concluir`, { metodo: 'POST', corpo: dados }),
 
   // ---- Backup (só CEO)
   async baixarBackup() {

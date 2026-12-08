@@ -397,14 +397,73 @@ export const demoStore = {
   async getEstrategia() {
     exigirArea('financeiro')
     if (!ceo(atual())) throw new Error('Somente CEOs veem a estratégia de distribuição.')
-    return { pct_socios: 40, pct_reserva: 30, pct_reinvest: 30, dia_retirada: 10, reserva_guardada: 0, apos_meta: 'socios', revisado_em: '', ...(db.estrategia || {}) }
+    return {
+      pct_socios: 40, pct_reserva: 30, pct_reinvest: 30, pct_impostos: 0, dia_retirada: 10, reserva_guardada: 0, apos_meta: 'socios', revisado_em: '', limites: {},
+      ...(db.estrategia || {}),
+      movimentos: [...(db.movimentos || [])].sort((a, b) => b.data.localeCompare(a.data)),
+      objetivos: [...(db.objetivos || [])].sort((a, b) => Boolean(a.feito_em) - Boolean(b.feito_em) || a.ordem - b.ordem),
+    }
   },
   async saveEstrategia(dados) {
-    const final = { ...(await this.getEstrategia()), ...dados }
-    if (final.pct_socios + final.pct_reserva + final.pct_reinvest !== 100) throw new Error('As porcentagens de sócios, reserva e reinvestimento precisam somar 100%.')
+    const { movimentos, objetivos, ...atualEst } = await this.getEstrategia()
+    const final = { ...atualEst, ...dados }
+    if (final.pct_socios + final.pct_reserva + final.pct_reinvest + (final.pct_impostos || 0) !== 100) {
+      throw new Error('As porcentagens (sócios, reserva, reinvestimento e impostos) precisam somar 100%.')
+    }
     db.estrategia = final
     persist()
-    return final
+    return { ...final, movimentos, objetivos }
+  },
+  async addMovimento(dados) {
+    await this.getEstrategia()
+    if (!(Number(dados.valor) > 0)) throw new Error('Informe um valor maior que zero.')
+    const m = { id: uid(), descricao: '', mes: '', ...dados, valor: Number(dados.valor), autor: atual().id }
+    ;(db.movimentos ||= []).push(m)
+    persist()
+    return m
+  },
+  async delMovimento(id) {
+    await this.getEstrategia()
+    db.movimentos = (db.movimentos || []).filter((m) => m.id !== id)
+    persist()
+  },
+  async guardarMes({ mes, ...v }) {
+    await this.getEstrategia()
+    db.movimentos = (db.movimentos || []).filter((m) => m.mes !== mes)
+    for (const pote of ['reserva', 'reinvest', 'impostos']) {
+      const valor = Math.round(Number(v[pote] || 0) * 100) / 100
+      if (valor > 0) db.movimentos.push({ id: uid(), pote, sentido: 'entrada', valor, descricao: `Divisão de ${mes}`, data: `${mes}-01`, mes, autor: atual().id })
+    }
+    persist()
+  },
+  async saveObjetivo(dados, id) {
+    await this.getEstrategia()
+    db.objetivos ||= []
+    if (id) {
+      const o = db.objetivos.find((x) => x.id === id)
+      Object.assign(o, dados)
+      persist()
+      return o
+    }
+    const o = { id: uid(), prazo: '', feito_em: '', ordem: db.objetivos.length, ...dados, valor: Number(dados.valor) }
+    db.objetivos.push(o)
+    persist()
+    return o
+  },
+  async delObjetivo(id) {
+    await this.getEstrategia()
+    db.objetivos = (db.objetivos || []).filter((o) => o.id !== id)
+    persist()
+  },
+  async concluirObjetivo(id, dados = {}) {
+    await this.getEstrategia()
+    const o = (db.objetivos || []).find((x) => x.id === id)
+    const hoje = dados.data || new Date().toISOString().slice(0, 10)
+    o.feito_em = hoje
+    const valor = dados.valor === undefined ? o.valor : Number(dados.valor)
+    if (valor > 0) (db.movimentos ||= []).push({ id: uid(), pote: 'reinvest', sentido: 'saida', valor, descricao: `Objetivo: ${o.nome}`, data: hoje, mes: '', autor: atual().id })
+    persist()
+    return o
   },
   async saveFin(col, data, id) {
     exigirArea('financeiro')

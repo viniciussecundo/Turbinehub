@@ -143,13 +143,14 @@ export function dividir(sobra, est, socios, reservaCheia = false) {
   let soc = (s * (est.pct_socios || 0)) / 100
   let res = (s * (est.pct_reserva || 0)) / 100
   let rei = (s * (est.pct_reinvest || 0)) / 100
+  const imp = (s * (est.pct_impostos || 0)) / 100
   const desviou = reservaCheia && res > 0 && est.apos_meta !== 'reserva'
   if (desviou) {
     if (est.apos_meta === 'reinvest') rei += res
     else soc += res
     res = 0
   }
-  return { sobra, soc, porSocio: soc / (socios || 1), res, rei, desviou }
+  return { sobra, soc, porSocio: soc / (socios || 1), res, rei, imp, desviou }
 }
 
 // Próximos 12 meses: entra 1 cliente novo a cada `cada` meses (0 = nenhum), com valor `ticket`.
@@ -168,4 +169,55 @@ export function projetar({ faturamento, custo, impostoFixo, ticket, cada, est, s
     meses.push({ m, f, mei, imposto, despesas, ...d, guardado })
   }
   return meses
+}
+
+export const POTES = [
+  { id: 'reserva', nome: 'Reserva', cor: 'bg-sky-600' },
+  { id: 'reinvest', nome: 'Reinvestimento', cor: 'bg-emerald-600' },
+  { id: 'impostos', nome: 'Impostos', cor: 'bg-violet-600' },
+]
+
+// Saldo de cada pote = entradas − saídas (a reserva começa no "saldo inicial" das Regras)
+export function saldos(movimentos = [], est = {}) {
+  const out = { reserva: Number(est.reserva_guardada) || 0, reinvest: 0, impostos: 0 }
+  for (const m of movimentos) if (m.pote in out) out[m.pote] += (m.sentido === 'saida' ? -1 : 1) * (Number(m.valor) || 0)
+  return out
+}
+
+// O saldo do reinvestimento enche os objetivos na ordem; `porMes` = quanto entra por mês (para "faltam N meses")
+export function encherObjetivos(objetivos = [], saldo = 0, porMes = 0) {
+  let resta = Math.max(0, saldo)
+  let acumulado = 0
+  return objetivos
+    .filter((o) => !o.feito_em)
+    .map((o) => {
+      const guardado = Math.min(resta, Number(o.valor) || 0)
+      resta -= guardado
+      acumulado += (Number(o.valor) || 0) - guardado
+      const meses = acumulado <= 0 ? 0 : porMes > 0 ? Math.ceil(acumulado / porMes) : null
+      return { ...o, guardado, falta: (Number(o.valor) || 0) - guardado, meses }
+    })
+}
+
+// Gasto do mês por categoria × limite. nivel: ok | atencao (≥ 80%) | estourou (> 100%) | livre (sem limite)
+export function gastosPorCategoria(recibosMes = [], limites = {}, categorias = []) {
+  const gasto = {}
+  for (const r of recibosMes) if (r.categoria !== RETIRADA) gasto[r.categoria || 'Outros'] = (gasto[r.categoria || 'Outros'] || 0) + (Number(r.valor) || 0)
+  return categorias
+    .filter((c) => c !== RETIRADA && (limites[c] > 0 || gasto[c] > 0))
+    .map((c) => {
+      const limite = Number(limites[c]) || 0
+      const g = gasto[c] || 0
+      const pct = limite ? (g / limite) * 100 : 0
+      const nivel = !limite ? 'livre' : pct > 100 ? 'estourou' : pct >= 80 ? 'atencao' : 'ok'
+      return { categoria: c, gasto: g, limite, pct, nivel }
+    })
+    .sort((a, b) => (b.limite ? b.pct : -1) - (a.limite ? a.pct : -1))
+}
+
+// Média de gasto por categoria nos 3 meses anteriores (sugestão de limite)
+export function mediaCategoria(recibos = [], mes, categoria) {
+  const meses = [1, 2, 3].map((i) => somaMes(mes, -i))
+  const total = recibos.filter((r) => r.categoria === categoria && meses.some((m) => r.data.startsWith(m))).reduce((t, r) => t + (Number(r.valor) || 0), 0)
+  return total / 3
 }

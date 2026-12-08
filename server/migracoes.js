@@ -274,4 +274,34 @@ export const MIGRACOES = [
       `ALTER TABLE perfis ADD COLUMN login_recorde INTEGER NOT NULL DEFAULT 0`,
     ],
   },
+  {
+    id: '0010_potes_objetivos',
+    sql: [
+      // Potes da estratégia (Reserva, Reinvestimento, Impostos): cada entrada/saída é um movimento.
+      // mes = mês guardado pelo botão "Guardar nos potes" (evita guardar duas vezes o mesmo mês).
+      `CREATE TABLE IF NOT EXISTS movimentos_pote (
+        id TEXT PRIMARY KEY,
+        pote TEXT NOT NULL,
+        sentido TEXT NOT NULL DEFAULT 'entrada',
+        valor REAL NOT NULL DEFAULT 0,
+        descricao TEXT NOT NULL DEFAULT '',
+        data TEXT NOT NULL DEFAULT '',
+        mes TEXT NOT NULL DEFAULT '',
+        autor TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL DEFAULT ''
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_mov_pote ON movimentos_pote (pote, data)`,
+      // Objetivos do reinvestimento (o saldo do pote enche os objetivos na ordem)
+      `CREATE TABLE IF NOT EXISTS objetivos (
+        id TEXT PRIMARY KEY,
+        nome TEXT NOT NULL DEFAULT '',
+        valor REAL NOT NULL DEFAULT 0,
+        prazo TEXT NOT NULL DEFAULT '',
+        ordem INTEGER NOT NULL DEFAULT 0,
+        feito_em TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL DEFAULT '',
+        updated TEXT NOT NULL DEFAULT ''
+      )`,
+    ],
+  },
 ]
