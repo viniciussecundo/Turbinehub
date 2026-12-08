@@ -394,6 +394,18 @@ export const demoStore = {
     persist()
     return db.finConfig
   },
+  async getEstrategia() {
+    exigirArea('financeiro')
+    if (!ceo(atual())) throw new Error('Somente CEOs veem a estratégia de distribuição.')
+    return { pct_socios: 40, pct_reserva: 30, pct_reinvest: 30, dia_retirada: 10, reserva_guardada: 0, apos_meta: 'socios', revisado_em: '', ...(db.estrategia || {}) }
+  },
+  async saveEstrategia(dados) {
+    const final = { ...(await this.getEstrategia()), ...dados }
+    if (final.pct_socios + final.pct_reserva + final.pct_reinvest !== 100) throw new Error('As porcentagens de sócios, reserva e reinvestimento precisam somar 100%.')
+    db.estrategia = final
+    persist()
+    return final
+  },
   async saveFin(col, data, id) {
     exigirArea('financeiro')
     const campoArq = col === 'cobrancas' ? 'comprovante' : 'arquivo'

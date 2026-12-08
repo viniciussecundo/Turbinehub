@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './lib/api'
-import { hojeISO, pode, statusNome } from './lib/constants'
+import { ehCEO, hojeISO, pode, statusNome } from './lib/constants'
 import { Kanban } from './components/Kanban'
 import { Calendario } from './components/Calendario'
 import { Lista } from './components/Lista'
@@ -632,7 +632,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
       )}
 
       {modulo === 'financeiro' && (
-        <Financeiro clientes={dados.clientes} mapas={mapas} notificar={notificar} onSessaoExpirada={onTrocarPerfil} />
+        <Financeiro clientes={dados.clientes} mapas={mapas} notificar={notificar} onSessaoExpirada={onTrocarPerfil} ceo={ehCEO(sessao)} />
       )}
 
       {modulo === 'agenda' && (

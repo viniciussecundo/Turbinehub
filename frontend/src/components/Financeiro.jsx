@@ -5,6 +5,7 @@ import { calcular, renovacao, soma } from '../lib/financas'
 import { Campo, Modal, clicavel, inputCls, focoAuto } from './ui'
 import { Fab } from './Shell'
 import { Kpi, QuadroPrint, VisaoGeral } from './FinVisao'
+import { Estrategia } from './FinEstrategia'
 
 const ABAS = [
   ['visao', 'Visão geral'],
@@ -22,7 +23,7 @@ const situacao = (c) => {
   return { nome: 'Em aberto', cls: 'bg-amber-100 text-amber-700' }
 }
 
-export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
+export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar, ceo = false }) {
   const [mes, setMes] = useState(mesISO())
   const [aba, setAba] = useState('visao')
   const [dados, setDados] = useState(null) // { cobrancas, recibos, contratos, fixas, config }
@@ -31,6 +32,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
   const [quadro, setQuadro] = useState(false)
   const [config, setConfig] = useState(false)
   const [gerando, setGerando] = useState(false)
+  const [est, setEst] = useState(null) // estratégia de distribuição (só CEOs)
 
   const tratar = useCallback(
     (err) => {
@@ -51,11 +53,12 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
         api.getFinConfig(),
       ])
       setDados({ cobrancas, recibos, contratos, fixas, servicos, config })
+      if (ceo) setEst(await api.getEstrategia())
       setErro('')
     } catch (err) {
       tratar(err)
     }
-  }, [tratar])
+  }, [tratar, ceo])
 
   useEffect(() => {
     carregar()
@@ -202,7 +205,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
 
         <div className="scroll-x -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <div className="flex w-max rounded-lg bg-white p-0.5 shadow-sm sm:w-fit">
-            {ABAS.map(([id, nome]) => (
+            {(ceo ? [...ABAS, ['estrategia', '🎯 Estratégia']] : ABAS).map(([id, nome]) => (
               <button
                 key={id}
                 onClick={() => setAba(id)}
@@ -232,6 +235,22 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar }) {
             onIrPara={setAba}
             onConfig={() => setConfig(true)}
             onAbrirContrato={(k) => setModal({ col: 'contratos', registro: k })}
+          />
+        )}
+
+        {!carregando && aba === 'estrategia' && ceo && est && r && (
+          <Estrategia
+            r={r}
+            est={est}
+            onSalvar={async (dados, msg) => {
+              try {
+                setEst(await api.saveEstrategia(dados))
+                notificar(msg)
+              } catch (err) {
+                tratar(err)
+                throw err
+              }
+            }}
           />
         )}
 

@@ -174,6 +174,8 @@ export const cfStore = {
   gerarMes: (mes) => req('/fin-gerar', { metodo: 'POST', corpo: { mes } }),
   getFinConfig: () => req('/fin-config'),
   saveFinConfig: (dados) => req('/fin-config', { metodo: 'PUT', corpo: dados }),
+  getEstrategia: () => req('/estrategia'),
+  saveEstrategia: (dados) => req('/estrategia', { metodo: 'PUT', corpo: dados }),
 
   // ---- Backup (só CEO)
   async baixarBackup() {
