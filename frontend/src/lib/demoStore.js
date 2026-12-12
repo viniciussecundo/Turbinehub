@@ -624,6 +624,45 @@ export const demoStore = {
   anexoUrl(_c, a) {
     return a?.src || ''
   },
+  // 🚀 Tráfego (mesmas regras do servidor, sem a checagem de tags)
+  async mandarTrafego(id, { perfil, canais = [], verba = '', recado = '' }) {
+    const c = db.conteudos.find((x) => x.id === id)
+    if (!c) throw new Error('Conteúdo não encontrado.')
+    if (!['agendado', 'postado'].includes(c.status)) throw new Error('Mande para o tráfego depois de aprovar e agendar o post.')
+    if (c.trafego && !['aguardando', 'ajuste'].includes(c.trafego.status)) throw new Error('O tráfego já aprovou este post.')
+    const lista = canais.filter((x) => ['Meta Ads', 'Google Ads', 'Impulsionar'].includes(x))
+    if (!perfil) throw new Error('Escolha quem cuida do tráfego.')
+    if (!lista.length) throw new Error('Escolha pelo menos uma opção: Meta Ads, Google Ads ou Impulsionar.')
+    const v = verba === '' || verba == null ? '' : Number(String(verba).replace(',', '.'))
+    c.trafego = { status: 'aguardando', perfil, canais: lista, verba: v, recado: String(recado).trim(), pedido_por: me(), pedido_em: agora(), ajuste: '', aprovado_em: '', no_ar_em: '', encerrado_em: '', link: '', inicio: '', fim: '' }
+    c.updated = agora()
+    persist()
+    return c
+  },
+  async tirarTrafego(id) {
+    const c = db.conteudos.find((x) => x.id === id)
+    if (c?.trafego?.status === 'no_ar') throw new Error('O anúncio está no ar: peça para encerrar antes de tirar.')
+    if (c) c.trafego = null
+    persist()
+    return c
+  },
+  async acaoTrafego(id, acao, dados = {}) {
+    const c = db.conteudos.find((x) => x.id === id)
+    const t = c?.trafego
+    const passos = { aprovar: ['aguardando'], ajuste: ['aguardando', 'aprovado'], no_ar: ['aprovado'], encerrar: ['aprovado', 'no_ar'] }
+    if (!t) throw new Error('Este post não foi mandado para o tráfego.')
+    if (!passos[acao]?.includes(t.status)) throw new Error('Esta ação não vale para a etapa atual do tráfego.')
+    if (acao === 'aprovar') Object.assign(t, { status: 'aprovado', aprovado_em: agora(), ajuste: '' })
+    if (acao === 'ajuste') {
+      if (!String(dados.motivo || '').trim()) throw new Error('Escreva o que precisa ajustar.')
+      Object.assign(t, { status: 'ajuste', ajuste: String(dados.motivo).trim(), aprovado_em: '' })
+    }
+    if (acao === 'no_ar') Object.assign(t, { status: 'no_ar', no_ar_em: agora(), link: dados.link || '', inicio: dados.inicio || '', fim: dados.fim || '' })
+    if (acao === 'encerrar') Object.assign(t, { status: 'encerrado', encerrado_em: agora() })
+    c.updated = agora()
+    persist()
+    return c
+  },
   async listComentarios(conteudoId) {
     return db.comentarios.filter((c) => c.conteudo === conteudoId).sort((a, b) => a.created.localeCompare(b.created))
   },

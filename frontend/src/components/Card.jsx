@@ -6,6 +6,7 @@ import { participantes } from '../lib/prazo'
 import { tipoArquivo } from '../lib/arquivos'
 import { ESTILO_URGENCIA, urgencia, urgenciaData } from '../lib/prazo'
 import { estadoFluxo, prazoDaVez, quemFaz } from '../lib/fluxo'
+import { etapaTrafego, trafegoDe } from '../lib/trafego'
 
 // travado = quem não é o responsável pelo post não arrasta (evita mover sem querer)
 // brilho = card destacado a partir do feed de atividade
@@ -120,6 +121,14 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
               const n = (c.envolvidos || []).filter((e) => !e.aceito && !e.feito).length
               return n > 0 && c.status !== 'postado' ? (
                 <span className="rounded bg-amber-100 px-1 font-medium text-amber-700" title="Pessoas que ainda não aceitaram a demanda">⏳ {n}</span>
+              ) : null
+            })()}
+            {(() => {
+              const e = etapaTrafego(trafegoDe(c)?.status)
+              return e ? (
+                <span className={`rounded px-1 font-medium ${e.classe}`} title={`Tráfego: ${e.selo}`}>
+                  {e.icone}{compacto ? '' : ` ${e.id === 'aguardando' ? 'Tráfego' : e.nome}`}
+                </span>
               ) : null
             })()}
             {(c.bruto || c.link_bruto) && <span title="Tem material bruto">🎞️</span>}

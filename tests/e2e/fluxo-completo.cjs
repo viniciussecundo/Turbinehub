@@ -136,6 +136,8 @@ function png() {
   await a.getByRole('button', { name: 'Equipe', exact: true }).click()
   await a.getByRole('button', { name: /Lara/ }).click()
   await a.locator('form').getByRole('button', { name: 'Arte' }).click()
+  // a Lara também é a social media: só quem tem essa tag (ou CEO) é "Quem posta", agenda e posta
+  await a.locator('form').getByRole('button', { name: 'Social media' }).click()
   await a.getByRole('button', { name: 'Salvar' }).click()
   await a.getByText('Perfil de Lara atualizado').waitFor()
   const t0 = Date.now()

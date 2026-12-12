@@ -283,7 +283,7 @@ export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, 
               ) : (
                 <p className="mt-0.5 text-slate-500">⏳ Começa quando todas as etapas forem entregues.</p>
               )}
-              {pronto && form.responsavel === eu && conteudo?.id && !['agendado', 'postado'].includes(form.status) && onAprovar && (
+              {pronto && (form.responsavel === eu || sessao.ceo) && conteudo?.id && !['agendado', 'postado'].includes(form.status) && onAprovar && (
                 aprovando === null ? (
                   <div className="mt-1.5 flex flex-wrap gap-2">
                     <button type="button" onClick={() => setAprovando(form.data_publicacao || '')} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800">
