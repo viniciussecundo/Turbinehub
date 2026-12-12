@@ -1,3 +1,4 @@
+import { trafegoDe } from './trafego'
 // Fluxo de produção de um conteúdo: etapas em ordem, cada uma com uma pessoa.
 // Quem termina "entrega" e o bastão passa para a próxima etapa. Depois da última,
 // o responsável pelo post revisa e agenda. Fonte única dessas regras no front.
@@ -64,7 +65,12 @@ export const situacaoEtapa = (c, i) => {
 export const minhaVez = (c, eu) => indicesNaVez(c).some((i) => etapas(c)[i].perfil === eu)
 
 // quem posta precisa aprovar e agendar (tudo entregue e ainda não foi agendado/postado)
-export const precisaRevisar = (c) => estadoFluxo(c).pronto && !['agendado', 'postado'].includes(c?.status)
+export const precisaRevisar = (c) => {
+  const t = trafegoDe(c)
+  // peça pedida pelo tráfego: quem aprova é o tráfego, e só enquanto está em produção
+  if (t?.anuncio) return estadoFluxo(c).pronto && t.status === 'producao'
+  return estadoFluxo(c).pronto && !['agendado', 'postado'].includes(c?.status)
+}
 
 // data sugerida para a revisão: 1 dia útil antes da publicação
 export const prazoRevisao = (c) => (c?.data_publicacao ? diasUteisAntes(c.data_publicacao, 1) : '')

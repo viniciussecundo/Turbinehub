@@ -30,7 +30,7 @@ const semArquivos = { arte: null, bruto: null, resultado: null }
 const semRemocao = { arte: false, bruto: false, resultado: false }
 const semExtras = { arte: [], bruto: [], resultado: [] }
 
-export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, conteudos = [], eventos = [], sessao, mapas, onClose, onSalvo, onExcluir, onAceitar, onEntregar, onDevolver, onAprovar, onAgendar, onTrafego }) {
+export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, conteudos = [], eventos = [], sessao, mapas, onClose, onSalvo, onExcluir, onAceitar, onEntregar, onDevolver, onAprovar, onAgendar, onTrafego, campanhas = [] }) {
   const editando = Boolean(conteudo?.id)
   const [jaPronto, setJaPronto] = useState(false)
   const [form, setForm] = useState(vazio())
@@ -334,10 +334,11 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
           onDevolver={onDevolver}
           onAprovar={onAprovar}
           onAceitar={onAceitar}
+          onAprovarPeca={onTrafego ? (c) => onTrafego.acao(c, 'aprovar') : undefined}
         />
 
         {editando && onTrafego && (
-          <TrafegoBloco conteudo={conteudo} sessao={sessao} usuarios={usuarios} mapas={mapas} onMandar={onTrafego.mandar} onTirar={onTrafego.tirar} onAcao={onTrafego.acao} />
+          <TrafegoBloco conteudo={conteudo} sessao={sessao} usuarios={usuarios} mapas={mapas} campanhas={campanhas} onMandar={onTrafego.mandar} onTirar={onTrafego.tirar} onAcao={onTrafego.acao} />
         )}
 
         {/* O que está marcado na agenda para este conteúdo (gravação, reunião…) */}

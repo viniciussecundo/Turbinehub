@@ -153,6 +153,9 @@ export const cfStore = {
   mandarTrafego: (id, dados) => req(`/conteudos/${id}/trafego`, { metodo: 'POST', corpo: dados }),
   tirarTrafego: (id) => req(`/conteudos/${id}/trafego`, { metodo: 'DELETE' }),
   acaoTrafego: (id, acao, dados = {}) => req(`/conteudos/${id}/trafego/${acao}`, { metodo: 'POST', corpo: dados }),
+  pedirPeca: (dados) => req('/anuncios', { metodo: 'POST', corpo: dados }),
+  saveCampanha: (dados, id) => req(id ? `/campanhas/${id}` : '/campanhas', { metodo: id ? 'PATCH' : 'POST', corpo: dados }),
+  deleteCampanha: (id) => req(`/campanhas/${id}`, { metodo: 'DELETE' }),
   arteUrl(c) {
     return this.arquivoUrl(c, 'arte')
   },

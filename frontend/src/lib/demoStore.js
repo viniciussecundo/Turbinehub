@@ -301,6 +301,7 @@ export const demoStore = {
       conteudos: tem('conteudos') ? db.conteudos : [],
       atividades: tem('conteudos') ? await this.listAtividades(100) : [],
       comentarios: tem('conteudos') ? comentarios : {},
+      campanhas: tem('conteudos') ? [...(db.campanhas || [])].sort((a, b) => b.created.localeCompare(a.created)) : [],
       eventos: tem('agenda') ? [...(db.eventos || [])].filter((e) => e.escopo !== 'pessoal' || e.dono === me() || e.autor === me()).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora)) : [],
     }
   },
@@ -641,6 +642,7 @@ export const demoStore = {
   },
   async tirarTrafego(id) {
     const c = db.conteudos.find((x) => x.id === id)
+    if (c?.trafego?.anuncio) throw new Error('Esta peça foi pedida pelo tráfego: para desistir, exclua a demanda.')
     if (c?.trafego?.status === 'no_ar') throw new Error('O anúncio está no ar: peça para encerrar antes de tirar.')
     if (c) c.trafego = null
     persist()
@@ -649,9 +651,12 @@ export const demoStore = {
   async acaoTrafego(id, acao, dados = {}) {
     const c = db.conteudos.find((x) => x.id === id)
     const t = c?.trafego
-    const passos = { aprovar: ['aguardando'], ajuste: ['aguardando', 'aprovado'], no_ar: ['aprovado'], encerrar: ['aprovado', 'no_ar'] }
+    const passos = { aprovar: ['aguardando', 'producao'], ajuste: ['aguardando', 'aprovado'], no_ar: ['aprovado'], encerrar: ['aprovado', 'no_ar'], campanha: ['producao', 'aguardando', 'ajuste', 'aprovado', 'no_ar', 'encerrado'] }
     if (!t) throw new Error('Este post não foi mandado para o tráfego.')
     if (!passos[acao]?.includes(t.status)) throw new Error('Esta ação não vale para a etapa atual do tráfego.')
+    if (t.anuncio && acao === 'ajuste') throw new Error('Peça o ajuste na etapa do fluxo de produção.')
+    if (acao === 'aprovar' && t.status === 'producao' && !(c.envolvidos || []).every((e) => e.feito)) throw new Error('A peça ainda está em produção: aprove depois que todas as etapas forem entregues.')
+    if (acao === 'campanha') t.campanha = dados.campanha || ''
     if (acao === 'aprovar') Object.assign(t, { status: 'aprovado', aprovado_em: agora(), ajuste: '' })
     if (acao === 'ajuste') {
       if (!String(dados.motivo || '').trim()) throw new Error('Escreva o que precisa ajustar.')
@@ -662,6 +667,44 @@ export const demoStore = {
     c.updated = agora()
     persist()
     return c
+  },
+  async pedirPeca({ titulo, cliente, formato = 'Feed', prazo, briefing = '', link_drive = '', objetivo = '', perfil, canais = [], campanha = '', tarefa = '' }) {
+    if (!String(titulo || '').trim() || !cliente || !prazo) throw new Error('Preencha o título, o cliente e o prazo.')
+    if (!perfil) throw new Error('Escolha quem vai fazer a peça.')
+    const lista = canais.filter((x) => ['Meta Ads', 'Google Ads', 'Impulsionar'].includes(x))
+    if (!lista.length) throw new Error('Escolha pelo menos uma opção: Meta Ads, Google Ads ou Impulsionar.')
+    const t = agora()
+    const c = {
+      id: uid(), titulo: String(titulo).trim(), cliente, formato, status: 'ideia', responsavel: me(), data_publicacao: prazo, legenda: briefing, link_drive,
+      arte: '', bruto: '', resultado: '', anexos: [], created: t, updated: t,
+      envolvidos: [{ id: uid(), perfil, tarefa: String(tarefa).trim() || 'Peça para anúncio', feito: false, entrega: prazo, aceito: perfil === me() ? t : '', entregue: '', nota: '', ajuste: '', paralelo: false }],
+      trafego: { status: 'producao', anuncio: true, perfil: me(), canais: lista, verba: '', recado: '', objetivo, campanha, pedido_por: me(), pedido_em: t, ajuste: '', aprovado_em: '', no_ar_em: '', encerrado_em: '', link: '', inicio: '', fim: '' },
+    }
+    db.conteudos.push(c)
+    persist()
+    return c
+  },
+  async saveCampanha(dados, id) {
+    db.campanhas ||= []
+    if (!id && !String(dados.nome || '').trim()) throw new Error('Preencha o campo "Nome da campanha".')
+    if (dados.inicio && dados.fim && dados.fim < dados.inicio) throw new Error('O fim da campanha vem antes do início.')
+    const verba = dados.verba === undefined ? undefined : dados.verba === '' || dados.verba === null ? null : Number(String(dados.verba).replace(',', '.'))
+    const limpo = { ...dados, ...(verba === undefined ? {} : { verba }) }
+    if (id) {
+      const k = db.campanhas.find((x) => x.id === id)
+      Object.assign(k, limpo, { updated: agora() })
+      persist()
+      return k
+    }
+    const k = { status: 'planejando', canais: [], verba: null, cliente: '', objetivo: '', inicio: '', fim: '', notas: '', ...limpo, id: uid(), autor: me(), created: agora(), updated: agora() }
+    db.campanhas.push(k)
+    persist()
+    return k
+  },
+  async deleteCampanha(id) {
+    db.campanhas = (db.campanhas || []).filter((x) => x.id !== id)
+    for (const c of db.conteudos) if (c.trafego?.campanha === id) c.trafego.campanha = ''
+    persist()
   },
   async listComentarios(conteudoId) {
     return db.comentarios.filter((c) => c.conteudo === conteudoId).sort((a, b) => a.created.localeCompare(b.created))

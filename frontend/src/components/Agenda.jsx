@@ -137,7 +137,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
         if (precisaRevisar(c) && (quem === 'equipe' || c.responsavel === eu)) {
           out.push({
             chave: 'rv' + c.id, tipo: 'revisao', data: prazoRevisao(c) || hoje, ref: c, atrasavel: true,
-            titulo: `Aprovar e agendar: ${c.titulo}`, cor: mapas.usuarios[c.responsavel]?.cor || '#4f46e5', corCliente: cli?.cor, icone: '🔍',
+            titulo: `${trafegoDe(c)?.anuncio ? 'Aprovar peça do anúncio' : 'Aprovar e agendar'}: ${c.titulo}`, cor: mapas.usuarios[c.responsavel]?.cor || '#4f46e5', corCliente: cli?.cor, icone: '🔍',
             sub: ['Tudo entregue', cli?.empresa, pub].filter(Boolean).join(' · '), pessoa: mapas.usuarios[c.responsavel],
             pessoas: participantes(c).map((p) => mapas.usuarios[p]),
           })

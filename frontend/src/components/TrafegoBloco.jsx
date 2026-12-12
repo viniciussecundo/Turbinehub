@@ -9,7 +9,7 @@ import { focoAuto, inputCls } from './ui'
 const primeiro = (u) => u?.nome?.split(' ')[0] || ''
 const botao = 'rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-60'
 
-export function TrafegoBloco({ conteudo, sessao, usuarios, mapas, onMandar, onTirar, onAcao }) {
+export function TrafegoBloco({ conteudo, sessao, usuarios, mapas, campanhas = [], onMandar, onTirar, onAcao }) {
   const [c, setC] = useState(conteudo)
   useEffect(() => setC(conteudo), [conteudo])
   const [modo, setModo] = useState(null) // 'pedido' | 'ajuste' | 'no_ar'
@@ -20,7 +20,9 @@ export function TrafegoBloco({ conteudo, sessao, usuarios, mapas, onMandar, onTi
 
   const t = trafegoDe(c)
   const etapa = t && etapaTrafego(t.status)
-  const manda = podeMandarTrafego(c, sessao)
+  const peca = Boolean(t?.anuncio) // 🎨 pedida pelo tráfego: não tem "mandar/tirar" nem ajuste por aqui (é pelo fluxo)
+  const manda = podeMandarTrafego(c, sessao) && !peca
+  const campanha = t && campanhas.find((k) => k.id === t.campanha)
   const cuida = cuidaDoTrafego(c, sessao)
   const opcoesPessoa = usuarios.filter(ehTrafego)
   const pessoa = t && mapas.usuarios[t.perfil]
@@ -60,7 +62,9 @@ export function TrafegoBloco({ conteudo, sessao, usuarios, mapas, onMandar, onTi
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-slate-800">🚀 Tráfego</p>
-          <p className="text-xs text-slate-600">Opcional. A social media decide se o post vira anúncio; quem cuida do tráfego aprova e coloca no ar.</p>
+          <p className="text-xs text-slate-600">
+            {peca ? 'Peça pedida pelo tráfego para anúncio: quando for entregue e aprovada, vai direto para o tráfego.' : 'Opcional. A social media decide se o post vira anúncio; quem cuida do tráfego aprova e coloca no ar.'}
+          </p>
         </div>
         {etapa && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${etapa.classe}`}>{etapa.icone} {etapa.selo}</span>}
       </div>
@@ -90,6 +94,23 @@ export function TrafegoBloco({ conteudo, sessao, usuarios, mapas, onMandar, onTi
             ))}
             {t.verba !== '' && t.verba != null && <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs text-slate-700">Verba {brl(t.verba)}</span>}
           </p>
+          {t.objetivo && <p className="text-xs text-slate-700">Objetivo: <b>{t.objetivo}</b></p>}
+          {ehTrafego(sessao) ? (
+            <label className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-700">
+              🎯 Campanha
+              <select
+                className="min-w-0 max-w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+                value={t.campanha || ''}
+                disabled={enviando}
+                onChange={(e) => rodar(() => onAcao(c, 'campanha', { campanha: e.target.value }))}
+              >
+                <option value="">Sem campanha</option>
+                {campanhas.filter((k) => k.status !== 'encerrada' || k.id === t.campanha).map((k) => <option key={k.id} value={k.id}>{k.nome}</option>)}
+              </select>
+            </label>
+          ) : (
+            campanha && <p className="text-xs text-slate-700">🎯 Campanha: <b>{campanha.nome}</b></p>
+          )}
           {t.recado && <p className="rounded-md bg-slate-50 px-2 py-1 text-xs text-slate-700">💬 {t.recado}</p>}
           {t.status === 'ajuste' && (
             <p className="rounded-md bg-red-50 px-2 py-1 text-sm text-red-700">↩️ {primeiro(pessoa) || 'O tráfego'} pediu ajuste: <b>{t.ajuste}</b></p>
@@ -120,7 +141,7 @@ export function TrafegoBloco({ conteudo, sessao, usuarios, mapas, onMandar, onTi
               🟢 Anúncio no ar
             </button>
           )}
-          {['aguardando', 'aprovado'].includes(t.status) && (
+          {['aguardando', 'aprovado'].includes(t.status) && !peca && (
             <button type="button" onClick={() => abrir('ajuste')} className={`${botao} border border-slate-300 text-slate-700 hover:bg-slate-50`}>
               ↩️ Pedir ajuste
             </button>
