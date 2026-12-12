@@ -31,7 +31,7 @@ function Coluna({ status, children, total, onNovo }) {
 }
 
 // Celular: uma etapa por vez (chips no topo) e botão para avançar o card
-function KanbanCelular({ conteudos, props, onMover, eu, brilho }) {
+function KanbanCelular({ conteudos, props, onMover, eu, ceo, brilho }) {
   const contagem = Object.fromEntries(STATUS.map((s) => [s.id, conteudos.filter((c) => c.status === s.id).length]))
   const [etapa, setEtapaBruta] = useState(() => STATUS.find((s) => s.id !== 'postado' && contagem[s.id])?.id || 'ideia')
   const [lado, setLado] = useState('') // de que lado a etapa nova entra (deslizar)
@@ -95,7 +95,7 @@ function KanbanCelular({ conteudos, props, onMover, eu, brilho }) {
         {itens.map((c, i) => (
           <div key={c.id} className="item-entrar" style={{ '--i': i }}>
             <CardConteudo {...props(c)} semArrastar />
-            {proxima && (!c.responsavel || c.responsavel === eu) && (
+            {proxima && (!c.responsavel || c.responsavel === eu || ceo) && (
               <button
                 onClick={() => onMover(c, proxima.id)}
                 className="mt-1 flex w-full items-center justify-end gap-1 px-1 py-1.5 text-sm font-medium text-slate-500 active:text-slate-900"
@@ -110,7 +110,7 @@ function KanbanCelular({ conteudos, props, onMover, eu, brilho }) {
   )
 }
 
-export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = false, eu, brilho }) {
+export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = false, eu, ceo = false, brilho }) {
   const celular = useCelular()
   const [ativo, setAtivo] = useState(null)
   const sensors = useSensors(
@@ -126,11 +126,11 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = f
     usuarios: mapas.usuarios,
     onOpen,
     compacto,
-    travado: Boolean(c.responsavel) && c.responsavel !== eu,
+    travado: Boolean(c.responsavel) && c.responsavel !== eu && !ceo,
     brilho: brilho === c.id,
   })
 
-  if (celular) return <KanbanCelular conteudos={conteudos} props={props} onMover={onMover} eu={eu} brilho={brilho} />
+  if (celular) return <KanbanCelular conteudos={conteudos} props={props} onMover={onMover} eu={eu} ceo={ceo} brilho={brilho} />
 
   return (
     <DndContext
@@ -143,7 +143,7 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = f
       onDragEnd={(e) => {
         setAtivo(null)
         const c = conteudos.find((x) => x.id === e.active.id)
-        if (c && (!c.responsavel || c.responsavel === eu) && e.over && e.over.id !== c.status) onMover(c, e.over.id)
+        if (c && (!c.responsavel || c.responsavel === eu || ceo) && e.over && e.over.id !== c.status) onMover(c, e.over.id)
       }}
     >
       <div className="flex h-full flex-col">

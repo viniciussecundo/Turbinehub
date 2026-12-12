@@ -7,6 +7,8 @@ import { Lista } from './components/Lista'
 import { ConteudoModal } from './components/ConteudoModal'
 import { Atividade } from './components/Atividade'
 import { Requisicoes } from './components/Requisicoes'
+import { TrafegoQuadro } from './components/TrafegoQuadro'
+import { ehSocial, trafegoDe } from './lib/trafego'
 import { Login } from './components/Login'
 import { SelecaoPerfil } from './components/Perfis'
 import { Avatar, Esqueleto, Modal, ProtegeErro, animarEntrada } from './components/ui'
@@ -302,6 +304,11 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     () => dados.conteudos.filter((c) => c.status !== 'postado' && aguardandoMeuAceite(c, sessao.id)).sort((a, b) => a.updated.localeCompare(b.updated)),
     [dados.conteudos, sessao.id],
   )
+  // 🚀 posts que a social media mandou para eu aprovar no tráfego
+  const pedidosTrafego = useMemo(
+    () => dados.conteudos.filter((c) => { const t = trafegoDe(c); return t?.status === 'aguardando' && t.perfil === sessao.id }).sort((a, b) => (trafegoDe(a).pedido_em || '').localeCompare(trafegoDe(b).pedido_em || '')),
+    [dados.conteudos, sessao.id],
+  )
 
   // Resposta na hora: a tela muda primeiro; o registro no feed e a recarga vão em segundo plano
   const emSegundoPlano = (...tarefas) => Promise.allSettled(tarefas).then(() => carregar())
@@ -369,6 +376,51 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     return salvo
   }
 
+  // 🚀 Tráfego: a social media manda; quem cuida aprova, pede ajuste, coloca no ar e encerra
+  const primeiroNome = (id) => mapas.usuarios[id]?.nome?.split(' ')[0] || ''
+  const TEXTO_TRAFEGO = {
+    aprovar: ['✅ Aprovado para tráfego', 'aprovou para o tráfego:'],
+    ajuste: ['↩️ Ajuste pedido para a social media', 'pediu ajuste no tráfego de'],
+    no_ar: ['🟢 Anúncio no ar', 'colocou o anúncio no ar:'],
+    encerrar: ['⏹ Anúncio encerrado', 'encerrou o anúncio de'],
+  }
+  const trafego = {
+    async mandar(c, dados) {
+      const salvo = await api.mandarTrafego(c.id, dados)
+      trocarLocal(salvo)
+      vibrar('medio')
+      notificar(`🚀 Mandado para ${primeiroNome(dados.perfil) || 'o tráfego'}`)
+      emSegundoPlano(api.logAtividade({ acao: 'mandou para o tráfego:', descricao: c.titulo, conteudo: c.id, para: [dados.perfil] }))
+      return salvo
+    },
+    async tirar(c) {
+      const salvo = await api.tirarTrafego(c.id)
+      const quem = trafegoDe(c)?.perfil
+      trocarLocal({ ...salvo, trafego: null })
+      notificar('Tirado do tráfego')
+      emSegundoPlano(api.logAtividade({ acao: 'tirou do tráfego:', descricao: c.titulo, conteudo: c.id, para: quem ? [quem] : [] }))
+      return { ...salvo, trafego: null }
+    },
+    async acao(c, acao, dados = {}) {
+      const salvo = await api.acaoTrafego(c.id, acao, dados)
+      const t = trafegoDe(c)
+      trocarLocal(salvo)
+      vibrar(acao === 'aprovar' || acao === 'no_ar' ? 'firme' : 'medio')
+      const [aviso, texto] = TEXTO_TRAFEGO[acao]
+      notificar(aviso)
+      const para = [...new Set([c.responsavel, t?.pedido_por].filter((x) => x && x !== sessao.id))]
+      emSegundoPlano(api.logAtividade({ acao: acao === 'ajuste' ? `${texto} (${String(dados.motivo || '').slice(0, 80)})` : texto, descricao: c.titulo, conteudo: c.id, para }))
+      return salvo
+    },
+  }
+  async function aprovarTrafego(c) {
+    try {
+      await trafego.acao(c, 'aprovar')
+    } catch (err) {
+      notificar(err?.message || 'Não deu para aprovar agora.')
+    }
+  }
+
   // "+ Marcar na agenda" a partir da ficha do conteúdo
   const [agendaNovo, setAgendaNovo] = useState(null)
   function agendarDoConteudo(c) {
@@ -378,7 +430,8 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   }
 
   async function mover(c, novoStatus) {
-    if (c.responsavel && c.responsavel !== sessao.id) return notificar('Só quem posta (social media) pode mover este card.')
+    if (c.responsavel && c.responsavel !== sessao.id && !sessao.ceo) return notificar('Só quem posta (social media) pode mover este card.')
+    if (['agendado', 'postado'].includes(novoStatus) && !ehSocial(sessao)) return notificar('Só a social media (ou um CEO) agenda e marca como postado.')
     setDados((d) => ({ ...d, conteudos: d.conteudos.map((x) => (x.id === c.id ? { ...x, status: novoStatus } : x)) }))
     vibrar(novoStatus === 'postado' ? 'firme' : 'leve')
     notificar(novoStatus === 'postado' ? `✅ “${c.titulo}” marcado como postado` : `Movido para ${statusNome(novoStatus)}`)
@@ -695,14 +748,14 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
               </div>
               <div className="flex w-full items-center gap-2 md:w-auto">
                 <div className="flex flex-1 rounded-lg bg-white p-0.5 shadow-sm md:flex-none">
-                  {[['kanban', 'Kanban'], ['calendario', 'Calendário'], ['lista', 'Lista']].map(([id, nome]) => (
+                  {[['kanban', 'Kanban'], ['calendario', 'Calendário'], ['lista', 'Lista'], ['trafego', '🚀 Tráfego']].map(([id, nome]) => (
                     <button
                       key={id}
                       onClick={() => setVisao(id)}
                       aria-pressed={visao === id}
                       className={`flex-1 rounded-md px-3 py-2 text-sm md:flex-none md:py-1.5 ${visao === id ? 'bg-ink-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
                     >
-                      {nome}
+                      {id === 'trafego' ? <><span aria-hidden="true" className="max-md:hidden">🚀 </span>Tráfego</> : nome}
                     </button>
                   ))}
                 </div>
@@ -749,12 +802,13 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           </div>
           </div>
 
-          <Requisicoes itens={requisicoes} eu={sessao.id} mapas={mapas} onAceitar={aceitar} onVer={abrir} />
+          <Requisicoes itens={requisicoes} trafego={pedidosTrafego} eu={sessao.id} mapas={mapas} onAceitar={aceitar} onAprovarTrafego={aprovarTrafego} onVer={abrir} />
           <div onScroll={aoRolar} className={`min-h-0 flex-1 overflow-y-auto ${visao === 'kanban' ? '' : 'max-md:pb-24'}`}>
             <div key={visao} className="area-entrar h-full">
-            {visao === 'kanban' && <Kanban conteudos={filtrados} mapas={mapas} compacto={compacto} eu={sessao.id} brilho={brilho} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
+            {visao === 'kanban' && <Kanban conteudos={filtrados} mapas={mapas} compacto={compacto} eu={sessao.id} ceo={Boolean(sessao.ceo)} brilho={brilho} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
             {visao === 'calendario' && <Calendario conteudos={filtrados} mapas={mapas} onOpen={abrir} onNovoData={(data_publicacao) => novo({ data_publicacao })} />}
             {visao === 'lista' && <Lista conteudos={filtrados} mapas={mapas} onOpen={abrir} />}
+            {visao === 'trafego' && <TrafegoQuadro conteudos={filtrados} mapas={mapas} eu={sessao.id} onOpen={abrir} />}
             </div>
           </div>
         </main>
@@ -829,6 +883,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         onEntregar={entregar}
         onDevolver={devolver}
         onAprovar={aprovar}
+        onTrafego={trafego}
         onAgendar={pode(sessao, 'agenda') ? agendarDoConteudo : undefined}
         conteudos={dados.conteudos}
         eventos={dados.eventos}

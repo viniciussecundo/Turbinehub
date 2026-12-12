@@ -8,6 +8,7 @@ import { ehMinha, diasUteisAntes, participantes } from '../lib/prazo'
 import { SeloEntregas } from './Gamificacao'
 import { sequenciaEntregas } from '../lib/gamificacao'
 import { estadoFluxo, precisaRevisar, prazoRevisao, quemFaz } from '../lib/fluxo'
+import { trafegoDe } from '../lib/trafego'
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -143,6 +144,30 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
         }
       }
     }
+    // 🚀 Tráfego: aprovar (quem cuida), ajuste (social media) e fim do anúncio
+    if (filtros.producao && verPosts) {
+      for (const c of conteudos) {
+        const t = trafegoDe(c)
+        if (!t) continue
+        const cli = mapas.clientes[c.cliente]
+        const dono = mapas.usuarios[t.perfil]
+        const base = { ref: c, corCliente: cli?.cor, pessoas: [t.perfil, c.responsavel].filter(Boolean).map((p) => mapas.usuarios[p]) }
+        const nome = dono?.nome?.split(' ')[0] || 'tráfego'
+        if (t.status === 'aguardando' && (quem === 'equipe' || t.perfil === eu)) {
+          out.push({ ...base, chave: 'ta' + c.id, tipo: 'trafego', data: c.data_publicacao || hoje, atrasavel: true, icone: '🚀', cor: dono?.cor || '#4f46e5', pessoa: dono,
+            titulo: `${quem === 'equipe' ? nome + ': ' : ''}Aprovar para tráfego · ${c.titulo}`, sub: [(t.canais || []).join(', '), cli?.empresa].filter(Boolean).join(' · ') })
+        }
+        if (t.status === 'ajuste' && (quem === 'equipe' || c.responsavel === eu || t.pedido_por === eu)) {
+          const sm = mapas.usuarios[c.responsavel] || mapas.usuarios[t.pedido_por]
+          out.push({ ...base, chave: 'tj' + c.id, tipo: 'trafego', data: hoje, atrasavel: false, icone: '↩️', cor: sm?.cor || '#dc2626', pessoa: sm,
+            titulo: `Ajuste do tráfego · ${c.titulo}`, sub: [t.ajuste, cli?.empresa].filter(Boolean).join(' · ') })
+        }
+        if (t.status === 'no_ar' && t.fim && (quem === 'equipe' || t.perfil === eu)) {
+          out.push({ ...base, chave: 'tf' + c.id, tipo: 'trafego', data: t.fim, icone: '🟢', cor: dono?.cor || '#059669', pessoa: dono,
+            titulo: `Anúncio termina · ${c.titulo}`, sub: [(t.canais || []).join(', '), cli?.empresa].filter(Boolean).join(' · ') })
+        }
+      }
+    }
     if (filtros.posts && verPosts) {
       for (const c of conteudos) {
         if (!c.data_publicacao) continue
@@ -189,7 +214,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
 
   function abrirItem(i) {
     if (i.tipo === 'evento') setModal({ evento: i.ref })
-    else if (['post', 'entrega', 'revisao'].includes(i.tipo)) onAbrirConteudo(i.ref)
+    else if (['post', 'entrega', 'revisao', 'trafego'].includes(i.tipo)) onAbrirConteudo(i.ref)
     else notificar(`${i.icone} ${i.titulo} — ${i.sub}`)
   }
 

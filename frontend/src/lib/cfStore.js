@@ -149,6 +149,10 @@ export const cfStore = {
   },
   deleteAnexo: (id, aid) => req(`/conteudos/${id}/anexos/${aid}`, { metodo: 'DELETE' }),
   anexoUrl: (c, a) => `/api/conteudos/${c.id}/anexos/${a.id}`,
+  // 🚀 Tráfego (ramal opcional)
+  mandarTrafego: (id, dados) => req(`/conteudos/${id}/trafego`, { metodo: 'POST', corpo: dados }),
+  tirarTrafego: (id) => req(`/conteudos/${id}/trafego`, { metodo: 'DELETE' }),
+  acaoTrafego: (id, acao, dados = {}) => req(`/conteudos/${id}/trafego/${acao}`, { metodo: 'POST', corpo: dados }),
   arteUrl(c) {
     return this.arquivoUrl(c, 'arte')
   },

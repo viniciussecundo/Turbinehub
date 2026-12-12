@@ -451,7 +451,7 @@ app.get('/tudo', async (c) => {
     usuarios: perfis.results.map(publico),
     tags,
     clientes: clientes.results,
-    conteudos: conteudos.results.map((x) => ({ ...x, envolvidos: json(x.envolvidos), anexos: porConteudo[x.id] || [] })),
+    conteudos: conteudos.results.map((x) => ({ ...saidaConteudo(x), anexos: porConteudo[x.id] || [] })),
     atividades: atividades.results.map((a) => ({ ...a, para: json(a.para) })),
     comentarios: Object.fromEntries(comentarios.results.map((r) => [r.conteudo, r.n])),
     eventos: eventos.results,
@@ -596,6 +596,20 @@ function naVez(lista) {
   return []
 }
 
+// Papéis: a tag "Social media" (id social) aprova, agenda e posta; a tag "Tráfego pago" (id trafego) cuida dos anúncios.
+// CEOs podem tudo (cobrem férias e urgências).
+const temTag = (p, id) => Boolean(p?.ceo) || json(p?.tags).includes(id)
+const ehSocial = (p) => temTag(p, 'social')
+const ehTrafego = (p) => temTag(p, 'trafego')
+
+// Lê o tráfego de um post ('' ou JSON antigo/estranho = não vai para tráfego)
+function lerTrafego(txt) {
+  const t = json(txt || 'null', null)
+  return t && typeof t === 'object' && !Array.isArray(t) && t.status ? t : null
+}
+// Formato de saída de um conteúdo (JSONs já abertos)
+const saidaConteudo = (x) => ({ ...x, envolvidos: typeof x.envolvidos === 'string' ? json(x.envolvidos) : x.envolvidos, trafego: lerTrafego(typeof x.trafego === 'string' ? x.trafego : JSON.stringify(x.trafego || '')) })
+
 async function lerConteudo(c) {
   const atual = await c.env.DB.prepare('SELECT * FROM conteudos WHERE id = ?').bind(c.req.param('id')).first()
   if (!atual) throw erro(404, 'Conteúdo não encontrado.')
@@ -610,7 +624,7 @@ async function gravarFluxo(c, atual, lista) {
     db.prepare('UPDATE conteudos SET envolvidos = ?, status = ?, updated = ? WHERE id = ?').bind(JSON.stringify(lista), status, t, atual.id),
     bumpVersao(db),
   ])
-  return { ...atual, envolvidos: lista, status, updated: t }
+  return saidaConteudo({ ...atual, envolvidos: lista, status, updated: t })
 }
 
 // Entregar a etapa (a própria; o responsável pelo post pode entregar por alguém)
@@ -667,8 +681,17 @@ async function salvarConteudo(c, id) {
   if (id && !atual) throw erro(404, 'Conteúdo não encontrado.')
   const d = limpar(SPEC_CONTEUDO, body, { criando: !id })
   // a etapa do quadro é de quem posta (social media); o fluxo de produção muda Criação/Revisão sozinho
-  if (atual && d.status && d.status !== atual.status && atual.responsavel && atual.responsavel !== c.get('perfil').id) {
+  const eu = c.get('perfil')
+  if (atual && d.status && d.status !== atual.status && atual.responsavel && atual.responsavel !== eu.id && !eu.ceo) {
     throw erro(403, 'Só quem posta este conteúdo muda a etapa do quadro.')
+  }
+  // agendar e marcar como postado: só a social media (ou um CEO)
+  if (['agendado', 'postado'].includes(d.status) && d.status !== atual?.status && !ehSocial(eu)) {
+    throw erro(403, 'Só a social media (ou um CEO) agenda e marca como postado.')
+  }
+  // "Quem posta" tem que ser social media ou CEO (só confere quando muda: posts antigos continuam abrindo)
+  if (d.responsavel && d.responsavel !== atual?.responsavel && !ehSocial(await acharPerfil(db, d.responsavel))) {
+    throw erro(400, 'Quem posta precisa ter a tag Social media (ou ser CEO).')
   }
   if (d.cliente && !(await db.prepare('SELECT id FROM clientes WHERE id = ?').bind(d.cliente).first())) throw erro(400, 'Cliente não encontrado.')
   const t = agora()
@@ -694,7 +717,7 @@ async function salvarConteudo(c, id) {
     : `INSERT INTO conteudos (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
   await db.batch([db.prepare(sql).bind(...cols.map((k) => reg[k] ?? ''), ...(id ? [id] : [])), bumpVersao(db)])
   for (const k of antigos) await c.env.ARQUIVOS?.delete(k)
-  return c.json({ ...reg, envolvidos: json(reg.envolvidos) })
+  return c.json(saidaConteudo(reg))
 }
 app.post('/conteudos', (c) => salvarConteudo(c, null))
 
@@ -713,7 +736,7 @@ app.post('/conteudos/:id/aceitar', async (c) => {
     for (const e of minhas) e.aceito ||= t
     await db.batch([db.prepare('UPDATE conteudos SET envolvidos = ?, updated = ? WHERE id = ?').bind(JSON.stringify(lista), agora(), atual.id), bumpVersao(db)])
   }
-  return c.json({ ...atual, envolvidos: lista })
+  return c.json(saidaConteudo({ ...atual, envolvidos: lista }))
 })
 app.patch('/conteudos/:id', (c) => salvarConteudo(c, c.req.param('id')))
 
@@ -799,6 +822,82 @@ app.delete('/conteudos/:id/anexos/:aid', async (c) => {
   await db.batch([db.prepare('DELETE FROM anexos WHERE id = ?').bind(r.id), bumpVersao(db)])
   await c.env.ARQUIVOS?.delete(r.chave)
   return c.body(null, 204)
+})
+
+// ---------------------------------------------------------------------------
+// 🚀 Tráfego (ramal opcional): a social media manda, quem tem a tag Tráfego pago cuida
+// aguardando → aprovado → no_ar → encerrado; "ajuste" volta para a social media
+// ---------------------------------------------------------------------------
+const CANAIS_TRAFEGO = ['Meta Ads', 'Google Ads', 'Impulsionar']
+const podeMandarTrafego = (eu, atual) => eu.ceo || (ehSocial(eu) && (!atual.responsavel || atual.responsavel === eu.id))
+
+async function gravarTrafego(c, atual, t) {
+  const db = c.env.DB
+  const agoraT = agora()
+  const txt = t ? JSON.stringify(t) : ''
+  await db.batch([db.prepare('UPDATE conteudos SET trafego = ?, updated = ? WHERE id = ?').bind(txt, agoraT, atual.id), bumpVersao(db)])
+  return c.json(saidaConteudo({ ...atual, trafego: txt, updated: agoraT }))
+}
+
+app.post('/conteudos/:id/trafego', async (c) => {
+  exigir(c, 'conteudos')
+  const eu = c.get('perfil')
+  const atual = await lerConteudo(c)
+  if (!podeMandarTrafego(eu, atual)) throw erro(403, 'Só a social media deste post (ou um CEO) manda para o tráfego.')
+  if (!['agendado', 'postado'].includes(atual.status)) throw erro(400, 'Mande para o tráfego depois de aprovar e agendar o post.')
+  const antes = lerTrafego(atual.trafego)
+  if (antes && !['aguardando', 'ajuste'].includes(antes.status)) throw erro(400, 'O tráfego já aprovou este post. Peça para ele pelo próprio post.')
+  const body = await lerCorpo(c)
+  const alvo = await acharPerfil(c.env.DB, body.perfil)
+  if (!alvo || !ehTrafego(alvo)) throw erro(400, 'Escolha quem cuida do tráfego (alguém com a tag Tráfego pago).')
+  const canais = [...new Set((Array.isArray(body.canais) ? body.canais : []).filter((x) => CANAIS_TRAFEGO.includes(x)))]
+  if (!canais.length) throw erro(400, 'Escolha pelo menos uma opção: Meta Ads, Google Ads ou Impulsionar.')
+  const verba = body.verba === undefined || body.verba === '' || body.verba === null ? '' : Number(String(body.verba).replace(',', '.'))
+  if (verba !== '' && (!Number.isFinite(verba) || verba < 0 || verba > 1e7)) throw erro(400, 'Verba inválida.')
+  const recado = String(body.recado || '').trim()
+  if (recado.length > 500) throw erro(400, 'O recado passou de 500 caracteres.')
+  return gravarTrafego(c, atual, {
+    status: 'aguardando', perfil: alvo.id, canais, verba, recado,
+    pedido_por: eu.id, pedido_em: agora(), ajuste: '', aprovado_em: '', no_ar_em: '', encerrado_em: '', link: '', inicio: '', fim: '',
+  })
+})
+
+app.delete('/conteudos/:id/trafego', async (c) => {
+  exigir(c, 'conteudos')
+  const eu = c.get('perfil')
+  const atual = await lerConteudo(c)
+  if (!podeMandarTrafego(eu, atual)) throw erro(403, 'Só a social media deste post (ou um CEO) tira do tráfego.')
+  if (lerTrafego(atual.trafego)?.status === 'no_ar') throw erro(400, 'O anúncio está no ar: peça para encerrar antes de tirar.')
+  return gravarTrafego(c, atual, null)
+})
+
+// Ações de quem cuida do tráfego: aprovar, ajuste (com motivo), no_ar (link e datas), encerrar
+const PASSOS_TRAFEGO = { aprovar: ['aguardando'], ajuste: ['aguardando', 'aprovado'], no_ar: ['aprovado'], encerrar: ['aprovado', 'no_ar'] }
+app.post('/conteudos/:id/trafego/:acao', async (c) => {
+  exigir(c, 'conteudos')
+  const eu = c.get('perfil')
+  const acao = c.req.param('acao')
+  if (!PASSOS_TRAFEGO[acao]) throw erro(404, 'Ação não encontrada.')
+  const atual = await lerConteudo(c)
+  const t = lerTrafego(atual.trafego)
+  if (!t) throw erro(400, 'Este post não foi mandado para o tráfego.')
+  if (t.perfil !== eu.id && !eu.ceo) throw erro(403, 'Só quem cuida do tráfego deste post (ou um CEO) faz isso.')
+  if (!PASSOS_TRAFEGO[acao].includes(t.status)) throw erro(400, 'Esta ação não vale para a etapa atual do tráfego.')
+  const body = await lerCorpo(c)
+  if (acao === 'aprovar') Object.assign(t, { status: 'aprovado', aprovado_em: agora(), ajuste: '' })
+  if (acao === 'ajuste') {
+    const motivo = String(body.motivo || '').trim()
+    if (!motivo) throw erro(400, 'Escreva o que precisa ajustar.')
+    if (motivo.length > 500) throw erro(400, 'O motivo passou de 500 caracteres.')
+    Object.assign(t, { status: 'ajuste', ajuste: motivo, aprovado_em: '' })
+  }
+  if (acao === 'no_ar') {
+    const d = limpar({ link: { tipo: 'url', max: 500, nome: 'Link da campanha' }, inicio: { tipo: 'data' }, fim: { tipo: 'data' } }, body)
+    if (d.inicio && d.fim && d.fim < d.inicio) throw erro(400, 'O fim da campanha vem antes do início.')
+    Object.assign(t, { status: 'no_ar', no_ar_em: agora(), link: d.link || '', inicio: d.inicio || '', fim: d.fim || '' })
+  }
+  if (acao === 'encerrar') Object.assign(t, { status: 'encerrado', encerrado_em: agora() })
+  return gravarTrafego(c, atual, t)
 })
 
 app.get('/conteudos/:id/comentarios', async (c) => {

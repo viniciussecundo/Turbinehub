@@ -32,9 +32,9 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('✓
   await d.waitForTimeout(1000)
   const card = d.locator('[data-card]').filter({ hasText: 'POST - ABERTURA NATALINA' }).first()
   ok((await card.innerText()).includes('▶ Bia · 0/2'), 'card mostra com quem está o bastão')
-  // Bia não pode mudar a etapa do quadro (quem posta é a Lara)
+  // Bia é CEO: mesmo não sendo quem posta, pode mudar a etapa do quadro
   await card.click()
-  ok(await d.getByRole('button', { name: 'Agendado', exact: true }).isDisabled(), 'só quem posta muda a etapa do quadro')
+  ok(!(await d.getByRole('button', { name: 'Agendado', exact: true }).isDisabled()), 'CEO também muda a etapa do quadro (regra nova)')
   // Bia entrega a etapa 1 com recado
   await d.getByRole('button', { name: /Entregar e passar para Lara/ }).click()
   await d.getByPlaceholder(/arquivos no Drive/).fill('Copy no Drive, pasta Natal')

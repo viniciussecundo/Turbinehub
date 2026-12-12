@@ -323,4 +323,16 @@ export const MIGRACOES = [
       `CREATE INDEX IF NOT EXISTS idx_anexos_conteudo ON anexos (conteudo, created)`,
     ],
   },
+  {
+    id: '0012_trafego',
+    sql: [
+      // Ramal de tráfego (opcional, por post): JSON com status (aguardando/ajuste/aprovado/no_ar/encerrado),
+      // quem cuida (perfil), canais, verba, recado, ajuste, link e datas da campanha. '' = não vai para tráfego.
+      `ALTER TABLE conteudos ADD COLUMN trafego TEXT NOT NULL DEFAULT ''`,
+      // Os papéis são as tags "Social media" (id social) e "Tráfego pago" (id trafego): volta com elas se alguém apagou
+      `INSERT OR IGNORE INTO tags (id, nome, cor, permissoes, base, ordem, created, updated) VALUES
+        ('social', 'Social media', '#0ea5e9', '["conteudos","clientes"]', 0, 2, datetime('now'), datetime('now')),
+        ('trafego', 'Tráfego pago', '#22c55e', '["conteudos","clientes"]', 0, 3, datetime('now'), datetime('now'))`,
+    ],
+  },
 ]

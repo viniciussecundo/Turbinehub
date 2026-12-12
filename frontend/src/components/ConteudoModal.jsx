@@ -5,6 +5,8 @@ import { Avatar, Campo, Modal, inputCls, focoAuto, animarEntrada } from './ui'
 import { ArquivoBox } from './ArquivoBox'
 import { CAMPOS_ARQUIVO, MAX_MB } from '../lib/arquivos'
 import { FluxoEtapas } from './FluxoEtapas'
+import { TrafegoBloco } from './TrafegoBloco'
+import { ehSocial } from '../lib/trafego'
 import { dataCurta } from '../lib/constants'
 
 const vazio = (padrao) => ({
@@ -28,7 +30,7 @@ const semArquivos = { arte: null, bruto: null, resultado: null }
 const semRemocao = { arte: false, bruto: false, resultado: false }
 const semExtras = { arte: [], bruto: [], resultado: [] }
 
-export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, conteudos = [], eventos = [], sessao, mapas, onClose, onSalvo, onExcluir, onAceitar, onEntregar, onDevolver, onAprovar, onAgendar }) {
+export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, conteudos = [], eventos = [], sessao, mapas, onClose, onSalvo, onExcluir, onAceitar, onEntregar, onDevolver, onAprovar, onAgendar, onTrafego }) {
   const editando = Boolean(conteudo?.id)
   const [jaPronto, setJaPronto] = useState(false)
   const [form, setForm] = useState(vazio())
@@ -184,7 +186,9 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
     },
   })
   // a etapa do quadro (Agendado, Postado…) é de quem posta; o fluxo muda Criação/Revisão sozinho
-  const podeEtapa = !editando || !conteudo.responsavel || conteudo.responsavel === sessao?.id
+  const podeEtapa = !editando || !conteudo.responsavel || conteudo.responsavel === sessao?.id || Boolean(sessao?.ceo)
+  // Agendado e Postado: só a social media (ou um CEO)
+  const socialEu = ehSocial(sessao)
 
   // celular: cada aba mostra uma parte da ficha; no computador aparece tudo
   const so = (id) => (aba === id ? 'contents' : 'contents max-md:hidden')
@@ -251,8 +255,9 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
         <Campo label="📣 Quem posta (social media)">
           <select className={inputCls} value={form.responsavel} onChange={set('responsavel')}>
             <option value="">Escolha…</option>
-            {usuarios.map((u) => (
-              <option key={u.id} value={u.id}>{u.nome}</option>
+            {/* só quem tem a tag Social media (ou é CEO); posts antigos mantêm quem já estava */}
+            {usuarios.filter((u) => ehSocial(u) || u.id === conteudo?.responsavel).map((u) => (
+              <option key={u.id} value={u.id}>{u.nome}{ehSocial(u) ? '' : ' (sem a tag Social media)'}</option>
             ))}
           </select>
         </Campo>
@@ -273,7 +278,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
               <button
                 type="button"
                 key={s.id}
-                disabled={!podeEtapa}
+                disabled={!podeEtapa || (!socialEu && ['agendado', 'postado'].includes(s.id) && form.status !== s.id)}
                 aria-pressed={form.status === s.id}
                 onClick={() => setForm((f) => ({ ...f, status: s.id }))}
                 className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
@@ -288,6 +293,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
             {podeEtapa
               ? 'Criação e Revisão interna mudam sozinhas conforme as entregas do fluxo.'
               : `Só ${mapas.usuarios[conteudo.responsavel]?.nome || 'quem posta'} (quem posta) muda a etapa. O fluxo de produção move sozinho para Criação e Revisão.`}
+            {!socialEu && ' Agendado e Postado são só da social media.'}
           </span>
         </Campo>
 
@@ -329,6 +335,10 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
           onAprovar={onAprovar}
           onAceitar={onAceitar}
         />
+
+        {editando && onTrafego && (
+          <TrafegoBloco conteudo={conteudo} sessao={sessao} usuarios={usuarios} mapas={mapas} onMandar={onTrafego.mandar} onTirar={onTrafego.tirar} onAcao={onTrafego.acao} />
+        )}
 
         {/* O que está marcado na agenda para este conteúdo (gravação, reunião…) */}
         {editando && (vinculados.length > 0 || onAgendar) && (
