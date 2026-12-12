@@ -5,11 +5,13 @@ import { dataCurta } from '../lib/constants'
 import { dataHora, diasUteisAntes, fimDeSemana, haQuanto, urgenciaData, ESTILO_URGENCIA } from '../lib/prazo'
 import { MODELOS_FLUXO, distribuirPrazos, grupos, indicesNaVez, prazoRevisao } from '../lib/fluxo'
 import { inputCls, focoAuto } from './ui'
+import { trafegoDe } from '../lib/trafego'
 
 const novoIdLocal = () => Math.random().toString(36).slice(2, 12)
 const primeiro = (u) => u?.nome?.split(' ')[0] || ''
 
-export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, onEntregar, onDevolver, onAprovar, onAceitar }) {
+export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, onEntregar, onDevolver, onAprovar, onAceitar, onAprovarPeca }) {
+  const tPeca = trafegoDe(conteudo)?.anuncio ? trafegoDe(conteudo) : null // 🎨 peça pedida pelo tráfego
   const etapas = form.envolvidos
   const eu = sessao.id
   const [acao, setAcao] = useState(null) // { id, tipo: 'entregar' | 'ajuste', texto }
@@ -266,8 +268,49 @@ export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, 
           )
         })}
 
+        {/* 🎨 Peça pedida pelo tráfego: no fim, quem pediu aprova e ela vai direto para o tráfego */}
+        {etapas.length > 0 && tPeca && (
+          <li className={`flex items-start gap-2 rounded-lg border bg-white p-2 ${pronto && tPeca.status === 'producao' ? 'border-sky-400 ring-1 ring-sky-200' : 'border-dashed border-slate-300'}`}>
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-sm" aria-hidden>🎨</span>
+            <div className="min-w-0 flex-1 text-xs">
+              <p className="text-sm font-semibold text-slate-800">Aprovação da peça (tráfego)</p>
+              <p className="text-slate-600"><b>{quemPosta?.nome || 'Quem pediu'}</b> aprova e a peça vai para o tráfego (sem Agendado/Postado)</p>
+              {tPeca.status !== 'producao' ? (
+                <p className="mt-0.5 font-medium text-emerald-700">✅ Peça aprovada — já está no tráfego</p>
+              ) : pronto ? (
+                <p className="mt-0.5 font-semibold text-sky-800">▶ Tudo entregue: {quemPosta ? primeiro(quemPosta) : 'o tráfego'} analisa e aprova{form.responsavel === eu ? ' (sua vez!)' : ''}</p>
+              ) : (
+                <p className="mt-0.5 text-slate-500">⏳ Começa quando todas as etapas forem entregues.</p>
+              )}
+              {pronto && tPeca.status === 'producao' && (tPeca.perfil === eu || sessao.ceo) && conteudo?.id && onAprovarPeca && (
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={enviando}
+                    onClick={async () => {
+                      setEnviando(true)
+                      setErro('')
+                      try {
+                        await onAprovarPeca(conteudo)
+                      } catch (err) {
+                        setErro(err?.message || 'Não deu para aprovar agora.')
+                      } finally {
+                        setEnviando(false)
+                      }
+                    }}
+                    className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                  >
+                    {enviando ? 'Aprovando…' : '✅ Aprovar peça'}
+                  </button>
+                  <span className="self-center text-slate-500">ou use “↩️ Pedir ajuste” na etapa que precisa mudar</span>
+                  {erro && <p className="w-full text-red-600">{erro}</p>}
+                </div>
+              )}
+            </div>
+          </li>
+        )}
         {/* Fim do fluxo: quem posta revisa e agenda */}
-        {etapas.length > 0 && (
+        {etapas.length > 0 && !tPeca && (
           <li className={`flex items-start gap-2 rounded-lg border bg-white p-2 ${pronto && !['agendado', 'postado'].includes(form.status) ? 'border-sky-400 ring-1 ring-sky-200' : 'border-dashed border-slate-300'}`}>
             <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-sm" aria-hidden>🔍</span>
             <div className="min-w-0 flex-1 text-xs">

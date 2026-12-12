@@ -22,14 +22,14 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
   const prazo = prazoDaVez(c)
   const nomeDe = (e) => usuarios[e.perfil]?.nome?.split(' ')[0] || 'alguém'
   const quemPrazo =
-    prazo.tipo === 'etapa' ? prazo.etapas.map((e) => `${nomeDe(e)}${e.tarefa ? ` · ${e.tarefa}` : ''}`).join(' + ') : prazo.tipo === 'revisao' ? 'aprovar e agendar' : ''
+    prazo.tipo === 'etapa' ? prazo.etapas.map((e) => `${nomeDe(e)}${e.tarefa ? ` · ${e.tarefa}` : ''}`).join(' + ') : prazo.tipo === 'revisao' ? (trafegoDe(c)?.anuncio ? 'aprovar a peça' : 'aprovar e agendar') : ''
   const urg = prazo.tipo === 'publicacao' ? urgencia(c) : urgenciaData(prazo.data)
   const ICONE_PRAZO = { etapa: '📦', revisao: '🔍', publicacao: '📅' }
   const tituloPrazo =
     prazo.tipo === 'etapa'
       ? `Entrega da etapa: ${quemPrazo}`
       : prazo.tipo === 'revisao'
-        ? 'Prazo para aprovar e agendar'
+        ? (trafegoDe(c)?.anuncio ? 'Prazo para aprovar a peça' : 'Prazo para aprovar e agendar')
         : 'Publicação'
   // entregas por pessoa (no compacto, só a mais próxima pendente)
   const comData = (c.envolvidos || []).map((e, i) => ({ ...e, n: i })).filter((e) => e.entrega && usuarios[e.perfil])

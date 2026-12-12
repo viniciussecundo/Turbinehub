@@ -335,4 +335,26 @@ export const MIGRACOES = [
         ('trafego', 'Tráfego pago', '#22c55e', '["conteudos","clientes"]', 0, 3, datetime('now'), datetime('now'))`,
     ],
   },
+  {
+    id: '0013_campanhas',
+    sql: [
+      // 🎯 Campanhas do tráfego: juntam as peças (posts mandados para tráfego e peças pedidas pelo tráfego).
+      // O vínculo fica no JSON conteudos.trafego (campo "campanha").
+      `CREATE TABLE IF NOT EXISTS campanhas (
+        id TEXT PRIMARY KEY,
+        nome TEXT NOT NULL,
+        cliente TEXT NOT NULL DEFAULT '',
+        objetivo TEXT NOT NULL DEFAULT '',
+        canais TEXT NOT NULL DEFAULT '[]',
+        verba REAL,
+        inicio TEXT NOT NULL DEFAULT '',
+        fim TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'planejando',
+        notas TEXT NOT NULL DEFAULT '',
+        autor TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL DEFAULT '',
+        updated TEXT NOT NULL DEFAULT ''
+      )`,
+    ],
+  },
 ]

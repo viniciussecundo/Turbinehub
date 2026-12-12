@@ -8,7 +8,7 @@ import { ConteudoModal } from './components/ConteudoModal'
 import { Atividade } from './components/Atividade'
 import { Requisicoes } from './components/Requisicoes'
 import { TrafegoQuadro } from './components/TrafegoQuadro'
-import { ehSocial, trafegoDe } from './lib/trafego'
+import { anuncioForaDoKanban, ehAnuncio, ehSocial, trafegoDe } from './lib/trafego'
 import { Login } from './components/Login'
 import { SelecaoPerfil } from './components/Perfis'
 import { Avatar, Esqueleto, Modal, ProtegeErro, animarEntrada } from './components/ui'
@@ -87,7 +87,7 @@ export default function App() {
 }
 
 function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
-  const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], tags: [], atividades: [], comentarios: {}, eventos: [] })
+  const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], tags: [], atividades: [], comentarios: {}, eventos: [], campanhas: [] })
   const [carregado, setCarregado] = useState(false) // até a 1ª carga mostra o esqueleto
   const liberados = MODULOS.filter((m) => m.pronto && (!m.area || pode(sessao, m.area)))
   // a área aberta fica no endereço (#agenda...): recarregar volta para ela e o "voltar" do celular troca de área
@@ -217,8 +217,8 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
 
   const carregar = useCallback(async () => {
     try {
-      const { perfil, conteudos, clientes, usuarios, tags, atividades, comentarios, eventos = [] } = await api.carregarTudo()
-      setDados({ conteudos, clientes, usuarios, tags, atividades, comentarios, eventos })
+      const { perfil, conteudos, clientes, usuarios, tags, atividades, comentarios, eventos = [], campanhas = [] } = await api.carregarTudo()
+      setDados({ conteudos, clientes, usuarios, tags, atividades, comentarios, eventos, campanhas })
       if (vistos.current) {
         const novas = atividades.filter((a) => !vistos.current.has(a.id) && a.autor !== eu.current).reverse()
         if (novas.length) setAlertas((l) => [...l, ...novas].slice(-8))
@@ -346,8 +346,9 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
       notificar(`📤 Entregue! Agora é a vez de ${lista(proximos)}`)
       registro = api.logAtividade({ acao: `entregou ${oque} e passou o bastão para ${lista(proximos)} em`, descricao: c.titulo, conteudo: c.id, para: [...new Set([...proximos, c.responsavel].filter((x) => x && x !== sessao.id))] })
     } else if (r.pronto) {
-      notificar(`📤 Tudo entregue! Agora ${nome(c.responsavel) || 'quem posta'} aprova e agenda`)
-      registro = api.logAtividade({ acao: `entregou a última etapa — pronto para ${nome(c.responsavel) || 'quem posta'} aprovar e agendar:`, descricao: c.titulo, conteudo: c.id, para: [c.responsavel].filter((x) => x && x !== sessao.id) })
+      const oQue = trafegoDe(c)?.anuncio ? 'aprovar a peça' : 'aprovar e agendar'
+      notificar(`📤 Tudo entregue! Agora ${nome(c.responsavel) || 'quem posta'} vai ${oQue}`)
+      registro = api.logAtividade({ acao: `entregou a última etapa — pronto para ${nome(c.responsavel) || 'quem posta'} ${oQue}:`, descricao: c.titulo, conteudo: c.id, para: [c.responsavel].filter((x) => x && x !== sessao.id) })
     } else {
       notificar(r.aguardando?.length ? `📤 Entregue! Falta ${lista(r.aguardando)} terminar a parte que corre junto` : '📤 Entregue!')
       registro = api.logAtividade({ acao: `entregou ${oque} em`, descricao: c.titulo, conteudo: c.id, para: [c.responsavel].filter((x) => x && x !== sessao.id) })
@@ -383,6 +384,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     ajuste: ['↩️ Ajuste pedido para a social media', 'pediu ajuste no tráfego de'],
     no_ar: ['🟢 Anúncio no ar', 'colocou o anúncio no ar:'],
     encerrar: ['⏹ Anúncio encerrado', 'encerrou o anúncio de'],
+    campanha: ['🎯 Campanha atualizada', 'mudou a campanha de'],
   }
   const trafego = {
     async mandar(c, dados) {
@@ -412,6 +414,35 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
       emSegundoPlano(api.logAtividade({ acao: acao === 'ajuste' ? `${texto} (${String(dados.motivo || '').slice(0, 80)})` : texto, descricao: c.titulo, conteudo: c.id, para }))
       return salvo
     },
+  }
+  // 🎨 peça pedida pelo tráfego e 🎯 campanhas
+  async function pedirPeca(dados) {
+    const salvo = await api.pedirPeca(dados)
+    trocarLocal(salvo)
+    vibrar('medio')
+    notificar(`🎨 Peça pedida para ${primeiroNome(dados.perfil) || 'a equipe'}`)
+    emSegundoPlano(api.logAtividade({ acao: 'pediu uma peça para anúncio:', descricao: salvo.titulo, conteudo: salvo.id, para: [dados.perfil].filter((x) => x && x !== sessao.id) }))
+    return salvo
+  }
+  async function salvarCampanha(dados, id) {
+    const salvo = await api.saveCampanha(dados, id)
+    setDados((d) => ({ ...d, campanhas: id ? d.campanhas.map((k) => (k.id === id ? salvo : k)) : [salvo, ...d.campanhas] }))
+    notificar(id ? '🎯 Campanha salva' : '🎯 Campanha criada')
+    emSegundoPlano(id ? Promise.resolve() : api.logAtividade({ acao: 'criou a campanha', descricao: salvo.nome }))
+    return salvo
+  }
+  async function excluirCampanha(k) {
+    await api.deleteCampanha(k.id)
+    setDados((d) => ({ ...d, campanhas: d.campanhas.filter((x) => x.id !== k.id) }))
+    notificar('Campanha excluída')
+    emSegundoPlano()
+  }
+  async function ligarCampanha(c, campanha) {
+    try {
+      await trafego.acao(c, 'campanha', { campanha })
+    } catch (err) {
+      notificar(err?.message || 'Não deu para juntar agora.')
+    }
   }
   async function aprovarTrafego(c) {
     try {
@@ -805,10 +836,24 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           <Requisicoes itens={requisicoes} trafego={pedidosTrafego} eu={sessao.id} mapas={mapas} onAceitar={aceitar} onAprovarTrafego={aprovarTrafego} onVer={abrir} />
           <div onScroll={aoRolar} className={`min-h-0 flex-1 overflow-y-auto ${visao === 'kanban' ? '' : 'max-md:pb-24'}`}>
             <div key={visao} className="area-entrar h-full">
-            {visao === 'kanban' && <Kanban conteudos={filtrados} mapas={mapas} compacto={compacto} eu={sessao.id} ceo={Boolean(sessao.ceo)} brilho={brilho} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
-            {visao === 'calendario' && <Calendario conteudos={filtrados} mapas={mapas} onOpen={abrir} onNovoData={(data_publicacao) => novo({ data_publicacao })} />}
+            {visao === 'kanban' && <Kanban conteudos={filtrados.filter((c) => !anuncioForaDoKanban(c))} mapas={mapas} compacto={compacto} eu={sessao.id} ceo={Boolean(sessao.ceo)} brilho={brilho} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
+            {visao === 'calendario' && <Calendario conteudos={filtrados.filter((c) => !ehAnuncio(c))} mapas={mapas} onOpen={abrir} onNovoData={(data_publicacao) => novo({ data_publicacao })} />}
             {visao === 'lista' && <Lista conteudos={filtrados} mapas={mapas} onOpen={abrir} />}
-            {visao === 'trafego' && <TrafegoQuadro conteudos={filtrados} mapas={mapas} eu={sessao.id} onOpen={abrir} />}
+            {visao === 'trafego' && (
+              <TrafegoQuadro
+                conteudos={filtrados}
+                campanhas={dados.campanhas}
+                clientes={dados.clientes}
+                usuarios={dados.usuarios}
+                mapas={mapas}
+                sessao={sessao}
+                onOpen={abrir}
+                onPedirPeca={pedirPeca}
+                onSalvarCampanha={salvarCampanha}
+                onExcluirCampanha={excluirCampanha}
+                onLigarCampanha={ligarCampanha}
+              />
+            )}
             </div>
           </div>
         </main>
@@ -884,6 +929,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         onDevolver={devolver}
         onAprovar={aprovar}
         onTrafego={trafego}
+        campanhas={dados.campanhas}
         onAgendar={pode(sessao, 'agenda') ? agendarDoConteudo : undefined}
         conteudos={dados.conteudos}
         eventos={dados.eventos}

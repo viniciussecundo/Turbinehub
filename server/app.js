@@ -425,7 +425,7 @@ app.get('/tudo', async (c) => {
   const db = c.env.DB
   const perms = c.get('permissoes')
   const pode = (a) => perms.includes(a)
-  const [perfis, tags, clientes, conteudos, atividades, comentarios, eventos, anexos] = await Promise.all([
+  const [perfis, tags, clientes, conteudos, atividades, comentarios, eventos, anexos, campanhas] = await Promise.all([
     db.prepare('SELECT * FROM perfis ORDER BY created').all(),
     listarTags(db),
     pode('clientes')
@@ -441,6 +441,7 @@ app.get('/tudo', async (c) => {
       ? db.prepare("SELECT * FROM eventos WHERE escopo = 'equipe' OR dono = ?1 OR autor = ?1 ORDER BY data, hora").bind(c.get('perfil').id).all()
       : { results: [] },
     pode('conteudos') ? db.prepare('SELECT id, conteudo, campo, nome, tipo, tamanho, autor, created FROM anexos ORDER BY created').all() : { results: [] },
+    pode('conteudos') ? db.prepare('SELECT * FROM campanhas ORDER BY created DESC').all() : { results: [] },
   ])
   const porConteudo = {}
   for (const a of anexos.results) (porConteudo[a.conteudo] ||= []).push(a)
@@ -455,6 +456,7 @@ app.get('/tudo', async (c) => {
     atividades: atividades.results.map((a) => ({ ...a, para: json(a.para) })),
     comentarios: Object.fromEntries(comentarios.results.map((r) => [r.conteudo, r.n])),
     eventos: eventos.results,
+    campanhas: campanhas.results.map(saidaCampanha),
   })
 })
 
@@ -857,7 +859,7 @@ app.post('/conteudos/:id/trafego', async (c) => {
   const recado = String(body.recado || '').trim()
   if (recado.length > 500) throw erro(400, 'O recado passou de 500 caracteres.')
   return gravarTrafego(c, atual, {
-    status: 'aguardando', perfil: alvo.id, canais, verba, recado,
+    status: 'aguardando', perfil: alvo.id, canais, verba, recado, campanha: antes?.campanha || '',
     pedido_por: eu.id, pedido_em: agora(), ajuste: '', aprovado_em: '', no_ar_em: '', encerrado_em: '', link: '', inicio: '', fim: '',
   })
 })
@@ -866,13 +868,17 @@ app.delete('/conteudos/:id/trafego', async (c) => {
   exigir(c, 'conteudos')
   const eu = c.get('perfil')
   const atual = await lerConteudo(c)
+  if (lerTrafego(atual.trafego)?.anuncio) throw erro(400, 'Esta peça foi pedida pelo tráfego: para desistir, exclua a demanda.')
   if (!podeMandarTrafego(eu, atual)) throw erro(403, 'Só a social media deste post (ou um CEO) tira do tráfego.')
   if (lerTrafego(atual.trafego)?.status === 'no_ar') throw erro(400, 'O anúncio está no ar: peça para encerrar antes de tirar.')
   return gravarTrafego(c, atual, null)
 })
 
 // Ações de quem cuida do tráfego: aprovar, ajuste (com motivo), no_ar (link e datas), encerrar
-const PASSOS_TRAFEGO = { aprovar: ['aguardando'], ajuste: ['aguardando', 'aprovado'], no_ar: ['aprovado'], encerrar: ['aprovado', 'no_ar'] }
+const PASSOS_TRAFEGO = {
+  aprovar: ['aguardando', 'producao'], ajuste: ['aguardando', 'aprovado'], no_ar: ['aprovado'], encerrar: ['aprovado', 'no_ar'],
+  campanha: ['producao', 'aguardando', 'ajuste', 'aprovado', 'no_ar', 'encerrado'],
+}
 app.post('/conteudos/:id/trafego/:acao', async (c) => {
   exigir(c, 'conteudos')
   const eu = c.get('perfil')
@@ -881,9 +887,20 @@ app.post('/conteudos/:id/trafego/:acao', async (c) => {
   const atual = await lerConteudo(c)
   const t = lerTrafego(atual.trafego)
   if (!t) throw erro(400, 'Este post não foi mandado para o tráfego.')
-  if (t.perfil !== eu.id && !eu.ceo) throw erro(403, 'Só quem cuida do tráfego deste post (ou um CEO) faz isso.')
+  // ligar a uma campanha: qualquer pessoa do tráfego; o resto: quem cuida deste post (ou CEO)
+  if (acao === 'campanha' ? !ehTrafego(eu) : t.perfil !== eu.id && !eu.ceo) throw erro(403, 'Só quem cuida do tráfego deste post (ou um CEO) faz isso.')
   if (!PASSOS_TRAFEGO[acao].includes(t.status)) throw erro(400, 'Esta ação não vale para a etapa atual do tráfego.')
+  // peça pedida pelo tráfego: o ajuste é pedido na etapa do fluxo (volta para quem fez)
+  if (t.anuncio && acao === 'ajuste') throw erro(400, 'Peça o ajuste na etapa do fluxo de produção.')
   const body = await lerCorpo(c)
+  if (acao === 'campanha') {
+    const id = String(body.campanha || '')
+    if (id && !(await c.env.DB.prepare('SELECT id FROM campanhas WHERE id = ?').bind(id).first())) throw erro(400, 'Campanha não encontrada.')
+    t.campanha = id
+  }
+  if (acao === 'aprovar' && t.status === 'producao' && !json(atual.envolvidos).every((e) => e.feito)) {
+    throw erro(400, 'A peça ainda está em produção: aprove depois que todas as etapas forem entregues.')
+  }
   if (acao === 'aprovar') Object.assign(t, { status: 'aprovado', aprovado_em: agora(), ajuste: '' })
   if (acao === 'ajuste') {
     const motivo = String(body.motivo || '').trim()
@@ -898,6 +915,107 @@ app.post('/conteudos/:id/trafego/:acao', async (c) => {
   }
   if (acao === 'encerrar') Object.assign(t, { status: 'encerrado', encerrado_em: agora() })
   return gravarTrafego(c, atual, t)
+})
+
+
+// ---------------------------------------------------------------------------
+// 🎨 Pedido de peça do tráfego: quem tem a tag Tráfego pago pede uma arte/vídeo para anúncio.
+// Vira uma demanda normal (aceitar → entregar), com o tráfego como "Quem posta": no fim ele aprova a peça,
+// que vai direto para "Aprovado" no tráfego (não passa por Agendado/Postado).
+// ---------------------------------------------------------------------------
+const OBJETIVOS_TRAFEGO = ['Vendas', 'Mensagens no WhatsApp', 'Alcance', 'Visitas na loja', 'Seguidores', 'Outro']
+app.post('/anuncios', async (c) => {
+  exigir(c, 'conteudos')
+  const db = c.env.DB
+  const eu = c.get('perfil')
+  if (!ehTrafego(eu)) throw erro(403, 'Só quem tem a tag Tráfego pago (ou um CEO) pede peças para anúncio.')
+  const body = await lerCorpo(c)
+  const d = limpar({
+    titulo: { tipo: 'texto', max: 200, obrigatorio: true, nome: 'Título' },
+    cliente: { tipo: 'texto', max: 20, obrigatorio: true, nome: 'Cliente' },
+    formato: SPEC_CONTEUDO.formato,
+    prazo: { tipo: 'data', obrigatorio: true, nome: 'Prazo' },
+    briefing: { tipo: 'texto', max: 5000 },
+    link_drive: SPEC_CONTEUDO.link_drive,
+    objetivo: { tipo: 'opcao', opcoes: OBJETIVOS_TRAFEGO },
+  }, body, { criando: true })
+  if (!(await db.prepare('SELECT id FROM clientes WHERE id = ?').bind(d.cliente).first())) throw erro(400, 'Cliente não encontrado.')
+  const alvo = await acharPerfil(db, body.perfil)
+  if (!alvo) throw erro(400, 'Escolha quem vai fazer a peça.')
+  const canais = [...new Set((Array.isArray(body.canais) ? body.canais : []).filter((x) => CANAIS_TRAFEGO.includes(x)))]
+  if (!canais.length) throw erro(400, 'Escolha pelo menos uma opção: Meta Ads, Google Ads ou Impulsionar.')
+  const campanha = String(body.campanha || '')
+  if (campanha && !(await db.prepare('SELECT id FROM campanhas WHERE id = ?').bind(campanha).first())) throw erro(400, 'Campanha não encontrada.')
+  const tarefa = String(body.tarefa || '').trim().slice(0, 120) || 'Peça para anúncio'
+  const t = agora()
+  const reg = {
+    id: novoId(), titulo: d.titulo, cliente: d.cliente, formato: d.formato || 'Feed', status: 'ideia', responsavel: eu.id,
+    data_publicacao: d.prazo, legenda: d.briefing || '', link_drive: d.link_drive || '',
+    envolvidos: JSON.stringify([{ id: novoId(), perfil: alvo.id, tarefa, feito: false, entrega: d.prazo, aceito: alvo.id === eu.id ? t : '', entregue: '', nota: '', ajuste: '', paralelo: false }]),
+    trafego: JSON.stringify({
+      status: 'producao', anuncio: true, perfil: eu.id, canais, verba: '', recado: '', objetivo: d.objetivo || '', campanha,
+      pedido_por: eu.id, pedido_em: t, ajuste: '', aprovado_em: '', no_ar_em: '', encerrado_em: '', link: '', inicio: '', fim: '',
+    }),
+    created: t, updated: t,
+  }
+  const cols = Object.keys(reg)
+  await db.batch([db.prepare(`INSERT INTO conteudos (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...cols.map((k) => reg[k])), bumpVersao(db)])
+  return c.json(saidaConteudo(reg))
+})
+
+// 🎯 Campanhas do tráfego (organizar: nome, cliente, objetivo, canais, verba, datas, situação, peças)
+const SPEC_CAMPANHA = {
+  nome: { tipo: 'texto', max: 120, obrigatorio: true, nome: 'Nome da campanha' },
+  cliente: { tipo: 'texto', max: 20 },
+  objetivo: { tipo: 'opcao', opcoes: OBJETIVOS_TRAFEGO },
+  inicio: { tipo: 'data' },
+  fim: { tipo: 'data' },
+  status: { tipo: 'opcao', opcoes: ['planejando', 'no_ar', 'encerrada'] },
+  notas: { tipo: 'texto', max: 2000 },
+}
+const saidaCampanha = (x) => ({ ...x, canais: json(x.canais) })
+async function salvarCampanha(c, id) {
+  exigir(c, 'conteudos')
+  const db = c.env.DB
+  if (!ehTrafego(c.get('perfil'))) throw erro(403, 'Só quem tem a tag Tráfego pago (ou um CEO) organiza campanhas.')
+  const atual = id ? await db.prepare('SELECT * FROM campanhas WHERE id = ?').bind(id).first() : null
+  if (id && !atual) throw erro(404, 'Campanha não encontrada.')
+  const body = await lerCorpo(c)
+  const d = limpar(SPEC_CAMPANHA, body, { criando: !id })
+  if (d.cliente && !(await db.prepare('SELECT id FROM clientes WHERE id = ?').bind(d.cliente).first())) throw erro(400, 'Cliente não encontrado.')
+  if (body.canais !== undefined) d.canais = JSON.stringify([...new Set((Array.isArray(body.canais) ? body.canais : []).filter((x) => CANAIS_TRAFEGO.includes(x)))])
+  if (body.verba !== undefined) {
+    const v = body.verba === '' || body.verba === null ? null : Number(String(body.verba).replace(',', '.'))
+    if (v !== null && (!Number.isFinite(v) || v < 0 || v > 1e7)) throw erro(400, 'Verba inválida.')
+    d.verba = v
+  }
+  const t = agora()
+  const reg = id ? { ...atual, ...d, updated: t } : { status: 'planejando', canais: '[]', verba: null, ...d, id: novoId(), autor: c.get('perfil').id, created: t, updated: t }
+  if (reg.inicio && reg.fim && reg.fim < reg.inicio) throw erro(400, 'O fim da campanha vem antes do início.')
+  const cols = ['nome', 'cliente', 'objetivo', 'canais', 'verba', 'inicio', 'fim', 'status', 'notas', 'updated', ...(id ? [] : ['id', 'autor', 'created'])]
+  const sql = id
+    ? `UPDATE campanhas SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`
+    : `INSERT INTO campanhas (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
+  await db.batch([db.prepare(sql).bind(...cols.map((k) => (k === 'verba' ? reg[k] ?? null : reg[k] ?? '')), ...(id ? [id] : [])), bumpVersao(db)])
+  return c.json(saidaCampanha(reg))
+}
+app.post('/campanhas', (c) => salvarCampanha(c, null))
+app.patch('/campanhas/:id', (c) => salvarCampanha(c, c.req.param('id')))
+app.delete('/campanhas/:id', async (c) => {
+  exigir(c, 'conteudos')
+  const db = c.env.DB
+  if (!ehTrafego(c.get('perfil'))) throw erro(403, 'Só quem tem a tag Tráfego pago (ou um CEO) organiza campanhas.')
+  const id = c.req.param('id')
+  if (!(await db.prepare('SELECT id FROM campanhas WHERE id = ?').bind(id).first())) throw erro(404, 'Campanha não encontrada.')
+  // as peças continuam no tráfego, só saem da campanha
+  const { results } = await db.prepare("SELECT id, trafego FROM conteudos WHERE trafego LIKE ?").bind(`%"campanha":"${id}"%`).all()
+  const soltar = results.map((r) => {
+    const t = lerTrafego(r.trafego)
+    if (t) t.campanha = ''
+    return db.prepare('UPDATE conteudos SET trafego = ? WHERE id = ?').bind(t ? JSON.stringify(t) : '', r.id)
+  })
+  await db.batch([...soltar, db.prepare('DELETE FROM campanhas WHERE id = ?').bind(id), bumpVersao(db)])
+  return c.body(null, 204)
 })
 
 app.get('/conteudos/:id/comentarios', async (c) => {
@@ -1521,7 +1639,7 @@ app.get('/backup', async (c) => {
   exigirCEO(c)
   const db = c.env.DB
   const out = { gerado_em: agora(), versao_app: 1 }
-  for (const t of ['perfis', 'tags', 'clientes', 'conteudos', 'comentarios', 'atividades', 'eventos', 'cobrancas', 'recibos', 'contratos', 'fixas', 'fin_config', 'servicos', 'movimentos_pote', 'objetivos', 'anexos']) {
+  for (const t of ['perfis', 'tags', 'clientes', 'conteudos', 'comentarios', 'atividades', 'eventos', 'cobrancas', 'recibos', 'contratos', 'fixas', 'fin_config', 'servicos', 'movimentos_pote', 'objetivos', 'anexos', 'campanhas']) {
     out[t] = (await db.prepare(`SELECT * FROM ${t}`).all()).results
   }
   const dia = agora().slice(0, 10)
