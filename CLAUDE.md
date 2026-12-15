@@ -154,6 +154,7 @@ Em `server/migracoes.js`, aplicadas **sozinhas** no primeiro acesso (tabela `_mi
 | `0011_anexos` | tabela **anexos** (conteudo, campo `bruto`/`resultado`/`arte`, chave no R2, nome, tipo, tamanho, autor): arquivos extras de cada caixa. O arquivo principal continua em `conteudos.bruto/resultado/arte`. `GET /api/tudo` devolve `anexos` em cada conteúdo (sem a chave do R2); excluir a demanda apaga os extras |
 | `0012_trafego` | conteudos.**trafego** (JSON `{status: aguardando/ajuste/aprovado/no_ar/encerrado, perfil, canais, verba, recado, pedido_por, pedido_em, ajuste, aprovado_em, no_ar_em, encerrado_em, link, inicio, fim}` ou `''` = não vai para tráfego); recria as tags `social` e `trafego` se tiverem sido apagadas. Peça pedida pelo tráfego: `anuncio: true`, `status: 'producao'` até o tráfego aprovar; `objetivo`; `campanha` (id) |
 | `0013_campanhas` | tabela **campanhas** (nome, cliente, objetivo, canais JSON, verba, inicio, fim, status `planejando`/`no_ar`/`encerrada`, notas, autor). O vínculo da peça fica em `conteudos.trafego.campanha`. `GET /api/tudo` devolve `campanhas` |
+| `0014_campanha_verba_dia` | campanhas.**verba_dia** (verba por dia, opcional, além da verba total). A situação da campanha ganhou **`pausada`** (⏸; só lista de opções em `SPEC_CAMPANHA` e `STATUS_CAMPANHA`, sem coluna nova) |
 
 Chaves da tabela `fin_config` (chave/valor): Metas = `caixa_inicial`, `caixa_desde`, `meses_reserva`, `meta_mensal`, `socios`;
 Estratégia (só CEO) = `pct_socios`, `pct_reserva`, `pct_reinvest`, `pct_impostos`, `dia_retirada`, `reserva_guardada` (saldo

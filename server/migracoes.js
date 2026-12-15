@@ -357,4 +357,11 @@ export const MIGRACOES = [
       )`,
     ],
   },
+  {
+    id: '0014_campanha_verba_dia',
+    sql: [
+      // 🎯 Campanha: verba por dia (além da verba total); a situação ganhou "pausada" (só texto, sem mudança de coluna)
+      `ALTER TABLE campanhas ADD COLUMN verba_dia REAL`,
+    ],
+  },
 ]

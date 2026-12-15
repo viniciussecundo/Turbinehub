@@ -19,6 +19,7 @@ export const OBJETIVOS_TRAFEGO = ['Vendas', 'Mensagens no WhatsApp', 'Alcance', 
 export const STATUS_CAMPANHA = [
   { id: 'planejando', nome: 'Planejando', icone: '📝', classe: 'bg-amber-50 text-amber-800' },
   { id: 'no_ar', nome: 'No ar', icone: '🟢', classe: 'bg-emerald-50 text-emerald-800' },
+  { id: 'pausada', nome: 'Pausada', icone: '⏸', classe: 'bg-slate-100 text-slate-700' },
   { id: 'encerrada', nome: 'Encerrada', icone: '⏹', classe: 'bg-slate-100 text-slate-600' },
 ]
 export const statusCampanha = (id) => STATUS_CAMPANHA.find((s) => s.id === id) || STATUS_CAMPANHA[0]

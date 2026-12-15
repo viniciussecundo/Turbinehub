@@ -688,15 +688,16 @@ export const demoStore = {
     db.campanhas ||= []
     if (!id && !String(dados.nome || '').trim()) throw new Error('Preencha o campo "Nome da campanha".')
     if (dados.inicio && dados.fim && dados.fim < dados.inicio) throw new Error('O fim da campanha vem antes do início.')
-    const verba = dados.verba === undefined ? undefined : dados.verba === '' || dados.verba === null ? null : Number(String(dados.verba).replace(',', '.'))
-    const limpo = { ...dados, ...(verba === undefined ? {} : { verba }) }
+    const num = (x) => (x === undefined ? undefined : x === '' || x === null ? null : Number(String(x).replace(',', '.')))
+    const limpo = { ...dados }
+    for (const k of ['verba', 'verba_dia']) if (dados[k] !== undefined) limpo[k] = num(dados[k])
     if (id) {
       const k = db.campanhas.find((x) => x.id === id)
       Object.assign(k, limpo, { updated: agora() })
       persist()
       return k
     }
-    const k = { status: 'planejando', canais: [], verba: null, cliente: '', objetivo: '', inicio: '', fim: '', notas: '', ...limpo, id: uid(), autor: me(), created: agora(), updated: agora() }
+    const k = { status: 'planejando', canais: [], verba: null, verba_dia: null, cliente: '', objetivo: '', inicio: '', fim: '', notas: '', ...limpo, id: uid(), autor: me(), created: agora(), updated: agora() }
     db.campanhas.push(k)
     persist()
     return k
