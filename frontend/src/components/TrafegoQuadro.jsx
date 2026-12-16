@@ -158,7 +158,7 @@ export function TrafegoQuadro({ conteudos, campanhas = [], clientes = [], usuari
                     <div className="min-w-0">
                       <h3 className="text-base font-semibold text-slate-900">🎯 {k.nome}</h3>
                       <p className="text-xs text-slate-600">
-                        {[mapas.clientes[k.cliente]?.empresa, k.objetivo, (k.canais || []).join(', '), k.verba != null && k.verba !== '' ? `Verba ${brl(k.verba)}` : ''].filter(Boolean).join(' · ') || 'Sem detalhes'}
+                        {[mapas.clientes[k.cliente]?.empresa, k.objetivo, (k.canais || []).join(', '), k.verba != null && k.verba !== '' ? `Verba ${brl(k.verba)}` : '', k.verba_dia != null && k.verba_dia !== '' ? `${brl(k.verba_dia)}/dia` : ''].filter(Boolean).join(' · ') || 'Sem detalhes'}
                       </p>
                     </div>
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${st.classe}`}>{st.icone} {st.nome}</span>
@@ -276,7 +276,7 @@ function PecaModal({ dados, onClose, clientes, usuarios, campanhas, onPedir }) {
   return (
     <Modal aberto={Boolean(dados)} onClose={onClose} titulo="🎨 Pedir peça para anúncio" largura="max-w-lg">
       {dados && (
-        <form onSubmit={enviar} className="space-y-3">
+        <form onSubmit={enviar} className="space-y-3 p-5">
           <p className="text-xs text-slate-600">
             A peça cai como requisição para quem vai fazer. Quando ela entregar, volta para você aprovar e vai direto para <b>Aprovado</b> no tráfego (não passa pelo Agendado).
           </p>
@@ -346,8 +346,17 @@ function PecaModal({ dados, onClose, clientes, usuarios, campanhas, onPedir }) {
   )
 }
 
+// sugestão de verba por dia: verba total ÷ dias da campanha (só como exemplo no campo)
+function sugestaoDia(v) {
+  const total = Number(String(v.verba || '').replace(',', '.'))
+  if (!total || !v.inicio || !v.fim || v.fim < v.inicio) return ''
+  const dias = diasEntre(v.inicio, v.fim) + 1
+  return (total / dias).toFixed(2).replace('.', ',')
+}
+
 function CampanhaModal({ dados, onClose, clientes, onSalvar, onExcluir }) {
-  const [v, setF] = useFormulario(dados, (d) => ({ ...d, verba: d.verba == null || d.verba === '' ? '' : String(d.verba).replace('.', ',') }))
+  const texto = (x) => (x == null || x === '' ? '' : String(x).replace('.', ','))
+  const [v, setF] = useFormulario(dados, (d) => ({ ...d, verba: texto(d.verba), verba_dia: texto(d.verba_dia) }))
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
   const set = (k) => (e) => setF({ ...v, [k]: e?.target ? e.target.value : e })
@@ -372,10 +381,10 @@ function CampanhaModal({ dados, onClose, clientes, onSalvar, onExcluir }) {
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            const { nome, cliente, objetivo, canais, verba, inicio, fim, status, notas } = v
-            rodar(() => onSalvar({ nome, cliente: cliente || '', objetivo: objetivo || '', canais: canais || [], verba, inicio: inicio || '', fim: fim || '', status: status || 'planejando', notas: notas || '' }, dados.id))
+            const { nome, cliente, objetivo, canais, verba, verba_dia, inicio, fim, status, notas } = v
+            rodar(() => onSalvar({ nome, cliente: cliente || '', objetivo: objetivo || '', canais: canais || [], verba, verba_dia: verba_dia ?? '', inicio: inicio || '', fim: fim || '', status: status || 'planejando', notas: notas || '' }, dados.id))
           }}
-          className="space-y-3"
+          className="space-y-3 p-5"
         >
           <Campo label="Nome da campanha">
             <input className={inputCls} autoFocus={focoAuto} required maxLength={120} placeholder="Ex.: Natal Mercado Padrão" value={v.nome || ''} onChange={set('nome')} />
@@ -401,6 +410,9 @@ function CampanhaModal({ dados, onClose, clientes, onSalvar, onExcluir }) {
             </Campo>
             <Campo label="Verba total (R$)">
               <input className={inputCls} inputMode="decimal" placeholder="Ex.: 300,00" value={v.verba ?? ''} onChange={set('verba')} />
+            </Campo>
+            <Campo label="Verba por dia (R$)">
+              <input className={inputCls} inputMode="decimal" placeholder={sugestaoDia(v) ? `Ex.: ${sugestaoDia(v)}` : 'Ex.: 20,00'} value={v.verba_dia ?? ''} onChange={set('verba_dia')} />
             </Campo>
             <Campo label="Situação">
               <select className={inputCls} value={v.status || 'planejando'} onChange={set('status')}>

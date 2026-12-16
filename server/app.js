@@ -970,7 +970,7 @@ const SPEC_CAMPANHA = {
   objetivo: { tipo: 'opcao', opcoes: OBJETIVOS_TRAFEGO },
   inicio: { tipo: 'data' },
   fim: { tipo: 'data' },
-  status: { tipo: 'opcao', opcoes: ['planejando', 'no_ar', 'encerrada'] },
+  status: { tipo: 'opcao', opcoes: ['planejando', 'no_ar', 'pausada', 'encerrada'] },
   notas: { tipo: 'texto', max: 2000 },
 }
 const saidaCampanha = (x) => ({ ...x, canais: json(x.canais) })
@@ -984,19 +984,21 @@ async function salvarCampanha(c, id) {
   const d = limpar(SPEC_CAMPANHA, body, { criando: !id })
   if (d.cliente && !(await db.prepare('SELECT id FROM clientes WHERE id = ?').bind(d.cliente).first())) throw erro(400, 'Cliente não encontrado.')
   if (body.canais !== undefined) d.canais = JSON.stringify([...new Set((Array.isArray(body.canais) ? body.canais : []).filter((x) => CANAIS_TRAFEGO.includes(x)))])
-  if (body.verba !== undefined) {
-    const v = body.verba === '' || body.verba === null ? null : Number(String(body.verba).replace(',', '.'))
-    if (v !== null && (!Number.isFinite(v) || v < 0 || v > 1e7)) throw erro(400, 'Verba inválida.')
-    d.verba = v
+  // verba total e verba por dia (as duas opcionais; vazio = sem valor)
+  for (const [k, nome] of [['verba', 'Verba total'], ['verba_dia', 'Verba por dia']]) {
+    if (body[k] === undefined) continue
+    const v = body[k] === '' || body[k] === null ? null : Number(String(body[k]).replace(',', '.'))
+    if (v !== null && (!Number.isFinite(v) || v < 0 || v > 1e7)) throw erro(400, `${nome} inválida.`)
+    d[k] = v
   }
   const t = agora()
-  const reg = id ? { ...atual, ...d, updated: t } : { status: 'planejando', canais: '[]', verba: null, ...d, id: novoId(), autor: c.get('perfil').id, created: t, updated: t }
+  const reg = id ? { ...atual, ...d, updated: t } : { status: 'planejando', canais: '[]', verba: null, verba_dia: null, ...d, id: novoId(), autor: c.get('perfil').id, created: t, updated: t }
   if (reg.inicio && reg.fim && reg.fim < reg.inicio) throw erro(400, 'O fim da campanha vem antes do início.')
-  const cols = ['nome', 'cliente', 'objetivo', 'canais', 'verba', 'inicio', 'fim', 'status', 'notas', 'updated', ...(id ? [] : ['id', 'autor', 'created'])]
+  const cols = ['nome', 'cliente', 'objetivo', 'canais', 'verba', 'verba_dia', 'inicio', 'fim', 'status', 'notas', 'updated', ...(id ? [] : ['id', 'autor', 'created'])]
   const sql = id
     ? `UPDATE campanhas SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`
     : `INSERT INTO campanhas (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
-  await db.batch([db.prepare(sql).bind(...cols.map((k) => (k === 'verba' ? reg[k] ?? null : reg[k] ?? '')), ...(id ? [id] : [])), bumpVersao(db)])
+  await db.batch([db.prepare(sql).bind(...cols.map((k) => (k === 'verba' || k === 'verba_dia' ? reg[k] ?? null : reg[k] ?? '')), ...(id ? [id] : [])), bumpVersao(db)])
   return c.json(saidaCampanha(reg))
 }
 app.post('/campanhas', (c) => salvarCampanha(c, null))
