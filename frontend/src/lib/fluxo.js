@@ -1,4 +1,4 @@
-import { trafegoDe } from './trafego'
+import { ehSocial, trafegoDe } from './trafego'
 // Fluxo de produção de um conteúdo: etapas em ordem, cada uma com uma pessoa.
 // Quem termina "entrega" e o bastão passa para a próxima etapa. Depois da última,
 // o responsável pelo post revisa e agenda. Fonte única dessas regras no front.
@@ -37,6 +37,15 @@ export function indicesNaVez(c) {
 
 // índice da primeira etapa na vez; -1 se não há etapas ou todas foram entregues
 export const indiceAtual = (c) => indicesNaVez(c)[0] ?? -1
+
+// Quem pode pedir ajuste (bate com o servidor): Quem posta e CEO sempre; antes de agendar, também quem está no fluxo
+export function podePedirAjuste(c, eu, status = c?.status) {
+  const t = trafegoDe(c)
+  if (status === 'postado' || (t?.anuncio && ['no_ar', 'encerrado'].includes(t.status))) return false
+  if (eu?.ceo || (c?.responsavel ? c.responsavel === eu?.id : ehSocial(eu)) || (t?.anuncio && t.perfil === eu?.id)) return true
+  if (status === 'agendado' || (t?.anuncio && t.status !== 'producao')) return false
+  return !c?.responsavel || etapas(c).some((e) => e.perfil === eu?.id)
+}
 
 // Resumo do fluxo para cards, agenda e ficha
 export function estadoFluxo(c) {

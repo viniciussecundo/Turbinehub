@@ -3,6 +3,7 @@
 // • 🎯 Campanhas: o tráfego organiza cada campanha (nome, cliente, objetivo, canais, verba, datas, peças) —
 //   estrutura simplificada do Gerenciador de Anúncios (Campanha → Anúncios).
 // • "🎨 Pedir peça": o tráfego pede uma arte/vídeo para anúncio (pedido de criativo do Monday/Asana).
+import { lerDinheiro } from '../lib/dinheiro'
 import { useMemo, useState } from 'react'
 import { CardConteudo } from './Card'
 import { Campo, Modal, focoAuto, inputCls } from './ui'
@@ -348,7 +349,7 @@ function PecaModal({ dados, onClose, clientes, usuarios, campanhas, onPedir }) {
 
 // sugestão de verba por dia: verba total ÷ dias da campanha (só como exemplo no campo)
 function sugestaoDia(v) {
-  const total = Number(String(v.verba || '').replace(',', '.'))
+  const total = lerDinheiro(v.verba)
   if (!total || !v.inicio || !v.fim || v.fim < v.inicio) return ''
   const dias = diasEntre(v.inicio, v.fim) + 1
   return (total / dias).toFixed(2).replace('.', ',')

@@ -1,3 +1,4 @@
+import { lerDinheiro as num } from '../lib/dinheiro'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { CATEGORIAS_DESPESA, FORMAS_PAGAMENTO, RETIRADA, SITUACOES, brl, dataCurta, hojeISO, mesISO, nomeCategoria, nomeMes, somaMes } from '../lib/constants'
@@ -86,8 +87,11 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar, ceo =
     setGerando(true)
     try {
       const n = await api.gerarMes(mes)
-      if (!n.cobrancas && !n.despesas) notificar(dados?.contratos.length ? `${nomeMes(mes)} já está gerado.` : 'Cadastre os contratos primeiro (aba Contratos).')
-      else notificar(`⚡ ${nomeMes(mes)}: ${n.cobrancas} cobrança(s) e ${n.despesas} despesa(s) fixa(s) lançadas`)
+      const puladas = n.puladas || []
+      const aviso = puladas.length ? ` · Pulei ${puladas.map((p) => mapas.clientes[p.cliente]?.empresa || 'cliente').join(', ')}: já tinha cobrança do mesmo valor no mês` : ''
+      if (!n.cobrancas && !n.despesas && puladas.length) notificar(`Nada novo em ${nomeMes(mes)}${aviso}`)
+      else if (!n.cobrancas && !n.despesas) notificar(dados?.contratos.length ? `${nomeMes(mes)} já está gerado.` : 'Cadastre os contratos primeiro (aba Contratos).')
+      else notificar(`⚡ ${nomeMes(mes)}: ${n.cobrancas} cobrança(s) e ${n.despesas} despesa(s) fixa(s) lançadas${aviso}`)
       carregar()
     } catch (err) {
       tratar(err)
@@ -108,9 +112,13 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar, ceo =
 
   // Repete as mensalidades do mês anterior para os clientes que ainda não têm cobrança neste mês
   async function repetirMesAnterior() {
-    const anterior = (cobrancas || []).filter((c) => c.vencimento.startsWith(somaMes(mes, -1)) && c.status !== 'cancelado')
-    const jaTem = new Set(doMes.cobrancas.map((c) => c.cliente + '|' + c.descricao))
-    const novas = anterior.filter((c) => !jaTem.has(c.cliente + '|' + c.descricao) && mapas.clientes[c.cliente]?.status !== 'Cancelado')
+    // mês a que a cobrança se refere (mensalidade adiada continua sendo do mês dela)
+    const mesDe = (c) => c.competencia || c.vencimento.slice(0, 7)
+    const anterior = (cobrancas || []).filter((c) => mesDe(c) === somaMes(mes, -1) && c.status !== 'cancelado')
+    const doMesmo = (cobrancas || []).filter((c) => mesDe(c) === mes)
+    const jaTem = new Set(doMesmo.map((c) => c.cliente + '|' + c.descricao))
+    const contratosJa = new Set(doMesmo.map((c) => c.contrato).filter(Boolean))
+    const novas = anterior.filter((c) => !jaTem.has(c.cliente + '|' + c.descricao) && !contratosJa.has(c.contrato) && mapas.clientes[c.cliente]?.status !== 'Cancelado')
     if (!novas.length) return notificar('Nada para repetir: o mês já está completo.')
     try {
       for (const c of novas) {
@@ -123,6 +131,7 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar, ceo =
           valor: c.valor,
           vencimento: `${mes}-${String(Math.min(Number(dia), ultimo)).padStart(2, '0')}`,
           forma: c.forma || '',
+          contrato: c.contrato || '', // mantém a ligação: o ⚡ Gerar mês sabe que já foi lançada
         })
       }
       notificar(`${novas.length} cobrança(s) criadas para ${nomeMes(mes)}`)
@@ -562,7 +571,6 @@ function ConfigModal({ aberto, config, onClose, onSalvo, onErro }) {
   }, [aberto, config])
   if (!aberto) return null
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
-  const num = (v) => Number(String(v || '0').replace(/\./g, '').replace(',', '.'))
 
   async function salvar(e) {
     e.preventDefault()
@@ -648,7 +656,6 @@ function FinModal({ modal, clientes, servicos, mes, onClose, onSalvo, onErro }) 
 
   if (!modal) return null
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
-  const num = (v) => Number(String(v ?? '').replace(/\./g, '').replace(',', '.'))
   const total = Math.round((f.itens || []).reduce((t, i) => t + (Number(i.qtd) || 0) * (num(i.valor) || 0), 0) * 100) / 100
   // itens do contrato: o rótulo "serviço" acompanha os nomes dos itens
   const mudarItens = (fn) =>

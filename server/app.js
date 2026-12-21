@@ -15,6 +15,7 @@ import {
   agora, assinar, bumpVersao, codigoValido, confereCodigo, erro, garantirBanco, hashCodigo,
   json, lerCorpo, limpar, novoId, salvarArquivo, servirArquivo, verificar,
 } from './lib.js'
+import { lerDinheiro } from '../frontend/src/lib/dinheiro.js'
 
 const app = new Hono().basePath('/api')
 
@@ -150,7 +151,38 @@ const totalCEOs = async (db) => (await db.prepare('SELECT COUNT(*) AS n FROM per
 async function perfilDaSessao(c) {
   const s = await verificar(c.env.SESSION_SECRET, getCookie(c, 'th_perfil'))
   if (!s || s.t !== 'perfil') return null
-  return acharPerfil(c.env.DB, s.id)
+  const p = await acharPerfil(c.env.DB, s.id)
+  // trocar o código derruba quem entrou com o antigo
+  return p && s.v === versaoCodigo(p) ? p : null
+}
+// O sal muda a cada troca de código (e não revela o código): serve de "versão" dentro da sessão
+const versaoCodigo = (p) => String(p.codigo_hash || '').split('$')[0]
+const abrirSessaoPerfil = async (c, p) =>
+  setCookie(c, 'th_perfil', await assinar(c.env.SESSION_SECRET, { t: 'perfil', id: p.id, v: versaoCodigo(p) }), cookieOpts(c))
+
+// ÚNICO jeito de conferir o código de alguém: 5 erros = perfil bloqueado por 5 minutos, em qualquer rota.
+// A tentativa é contada ANTES de conferir, num comando só (várias ao mesmo tempo não escapam do limite).
+async function conferirCodigo(c, p, codigo) {
+  if (!codigo) return false
+  const db = c.env.DB
+  const muitas = () => erro(429, 'Muitas tentativas. Espere 5 minutos e tente de novo.')
+  const r = await db
+    .prepare('UPDATE perfis SET falhas = falhas + 1 WHERE id = ?1 AND bloqueado_ate <= ?2 RETURNING falhas')
+    .bind(p.id, agora())
+    .first()
+  if (!r) throw muitas()
+  const bloquear = () =>
+    db.prepare('UPDATE perfis SET falhas = 0, bloqueado_ate = ? WHERE id = ?').bind(new Date(Date.now() + 5 * 60e3).toISOString(), p.id).run()
+  if (r.falhas > 5) {
+    await bloquear()
+    throw muitas()
+  }
+  if (await confereCodigo(c.env.SESSION_SECRET, String(codigo), p.codigo_hash)) {
+    await db.prepare("UPDATE perfis SET falhas = 0, bloqueado_ate = '' WHERE id = ?").bind(p.id).run()
+    return true
+  }
+  if (r.falhas >= 5) await bloquear()
+  return false
 }
 
 // Autorização de CEO: pela sessão ou por { perfil, codigo } de um CEO
@@ -160,7 +192,7 @@ async function ceoAutorizou(c, body) {
   const a = body?.autorizacao
   if (!a?.perfil) return null
   const p = await acharPerfil(c.env.DB, a.perfil)
-  if (p?.ceo && (await confereCodigo(c.env.SESSION_SECRET, String(a.codigo || ''), p.codigo_hash))) return p
+  if (p?.ceo && (await conferirCodigo(c, p, a.codigo))) return p
   return null
 }
 
@@ -190,15 +222,8 @@ app.post('/perfis/entrar', async (c) => {
   const body = await lerCorpo(c)
   const p = await acharPerfil(db, body.perfil)
   if (!p) throw erro(404, 'Perfil não encontrado.')
-  if (p.bloqueado_ate && p.bloqueado_ate > agora()) throw erro(429, 'Muitas tentativas. Espere 5 minutos e tente de novo.')
-  if (!(await confereCodigo(c.env.SESSION_SECRET, String(body.codigo || ''), p.codigo_hash))) {
-    const falhas = p.falhas + 1
-    const bloqueio = falhas >= 5 ? new Date(Date.now() + 5 * 60e3).toISOString() : ''
-    await db.prepare('UPDATE perfis SET falhas = ?, bloqueado_ate = ? WHERE id = ?').bind(bloqueio ? 0 : falhas, bloqueio, p.id).run()
-    throw erro(400, 'Código incorreto.')
-  }
-  await db.prepare("UPDATE perfis SET falhas = 0, bloqueado_ate = '' WHERE id = ?").bind(p.id).run()
-  setCookie(c, 'th_perfil', await assinar(c.env.SESSION_SECRET, { t: 'perfil', id: p.id }), cookieOpts(c))
+  if (!(await conferirCodigo(c, p, body.codigo))) throw erro(400, 'Código incorreto.')
+  await abrirSessaoPerfil(c, p)
   return c.json({ ...publico(p), permissoes: await permissoesDe(db, p) })
 })
 
@@ -241,8 +266,10 @@ app.patch('/perfis/:id', async (c) => {
   const body = await lerCorpo(c)
   const p = await acharPerfil(db, c.req.param('id'))
   if (!p) throw erro(404, 'Perfil não encontrado.')
-  const donoOk = await confereCodigo(c.env.SESSION_SECRET, String(body.codigo_atual || ''), p.codigo_hash)
-  const ceo = (await ceoAutorizou(c, body)) || (donoOk && p.ceo ? p : null)
+  const sessao = await perfilDaSessao(c)
+  const autorizado = await ceoAutorizou(c, body)
+  const donoOk = !autorizado && (await conferirCodigo(c, p, body.codigo_atual))
+  const ceo = autorizado || (donoOk && p.ceo ? p : null)
   if (!donoOk && !ceo) throw erro(400, 'Código atual incorreto.')
 
   if (body.nome !== undefined) {
@@ -270,8 +297,12 @@ app.patch('/perfis/:id', async (c) => {
   await db.batch([
     db.prepare('UPDATE perfis SET nome = ?, cor = ?, codigo_hash = ?, ceo = ?, tags = ?, updated = ? WHERE id = ?')
       .bind(p.nome, p.cor, p.codigo_hash, p.ceo, p.tags, agora(), p.id),
+    // código novo: libera o bloqueio de quem errou demais
+    ...(body.codigo_novo ? [db.prepare("UPDATE perfis SET falhas = 0, bloqueado_ate = '' WHERE id = ?").bind(p.id)] : []),
     bumpVersao(db),
   ])
+  // quem trocou o próprio código continua dentro neste aparelho; os outros aparelhos saem
+  if (body.codigo_novo && sessao?.id === p.id) await abrirSessaoPerfil(c, p)
   return c.json({ ...publico(p), permissoes: await permissoesDe(db, p) })
 })
 
@@ -285,8 +316,8 @@ app.post('/perfis/:id/foto', async (c) => {
   const autorizacao = body.autorizacao_perfil ? { autorizacao: { perfil: body.autorizacao_perfil, codigo: body.autorizacao_codigo } } : body
   const pode =
     sessao?.id === p.id ||
-    (await confereCodigo(c.env.SESSION_SECRET, String(body.codigo_atual || ''), p.codigo_hash)) ||
-    (await ceoAutorizou(c, autorizacao))
+    (await ceoAutorizou(c, autorizacao)) ||
+    (await conferirCodigo(c, p, body.codigo_atual))
   if (!pode) throw erro(403, 'Só a própria pessoa (com o código) ou um CEO troca a foto.')
   const antiga = p.foto
   if (String(body.remover || '') === 'true') p.foto = ''
@@ -434,7 +465,10 @@ app.get('/tudo', async (c) => {
         ? db.prepare('SELECT id, empresa, cor, status FROM clientes ORDER BY empresa COLLATE NOCASE').all()
         : { results: [] },
     pode('conteudos') ? db.prepare('SELECT * FROM conteudos ORDER BY data_publicacao').all() : { results: [] },
-    pode('conteudos') ? db.prepare('SELECT * FROM atividades ORDER BY created DESC LIMIT 100').all() : { results: [] },
+    // atividade privada (tarefa particular enviada): só para quem enviou e quem recebeu
+    pode('conteudos')
+      ? db.prepare(`SELECT * FROM atividades WHERE privada = 0 OR autor = ?1 OR instr(para, '"' || ?1 || '"') > 0 ORDER BY created DESC LIMIT 100`).bind(c.get('perfil').id).all()
+      : { results: [] },
     pode('conteudos') ? db.prepare('SELECT conteudo, COUNT(*) AS n FROM comentarios GROUP BY conteudo').all() : { results: [] },
     // agenda da equipe + a agenda particular de quem está logado (e as tarefas que ele enviou)
     pode('agenda')
@@ -537,7 +571,8 @@ const ARQ_CONTEUDO = {
 
 // Fluxo de produção: [{ id, perfil, tarefa, feito, entrega, aceito, entregue, nota, ajuste }] em ORDEM.
 // Cada item é uma etapa (a mesma pessoa pode ter mais de uma). id identifica a etapa.
-// aceito/entregue/nota/ajuste: só o servidor grava (vêm do registro anterior ou dos endpoints).
+// aceito/feito/entregue/nota/ajuste: só o servidor grava (vêm do registro anterior ou dos endpoints /entregar e /devolver),
+// então salvar uma ficha aberta há tempo não desfaz a entrega de ninguém.
 async function envolvidosValidos(db, valor, anteriores = [], eu = '') {
   let lista = valor
   if (typeof lista === 'string') lista = json(lista, null)
@@ -565,8 +600,8 @@ async function envolvidosValidos(db, valor, anteriores = [], eu = '') {
     if (entrega && !/^\d{4}-\d{2}-\d{2}$/.test(entrega)) throw erro(400, 'Data de entrega inválida.')
     const jaAceitou = anteriores.find((x) => x.perfil === perfil && x.aceito)?.aceito
     const aceito = antes?.aceito || jaAceitou || (perfil === eu ? agora() : '')
-    const feito = e?.feito === true || e?.feito === 'true'
-    const entregue = feito ? antes?.entregue || agora() : ''
+    const feito = Boolean(antes?.feito)
+    const entregue = feito ? antes.entregue || '' : ''
     // paralelo = corre ao mesmo tempo que a etapa anterior (a 1ª etapa nunca é paralela)
     const paralelo = out.length > 0 && (e?.paralelo === true || e?.paralelo === 'true')
     out.push({ id, perfil, tarefa, feito, entrega, aceito, entregue, nota: feito ? antes?.nota || '' : '', ajuste: antes?.ajuste || '', paralelo })
@@ -618,15 +653,15 @@ async function lerConteudo(c) {
   return atual
 }
 
-async function gravarFluxo(c, atual, lista) {
+async function gravarFluxo(c, atual, lista, trafego = atual.trafego || '') {
   const db = c.env.DB
   const status = statusAposFluxo(atual.status, lista)
   const t = agora()
   await db.batch([
-    db.prepare('UPDATE conteudos SET envolvidos = ?, status = ?, updated = ? WHERE id = ?').bind(JSON.stringify(lista), status, t, atual.id),
+    db.prepare('UPDATE conteudos SET envolvidos = ?, status = ?, trafego = ?, updated = ? WHERE id = ?').bind(JSON.stringify(lista), status, trafego, t, atual.id),
     bumpVersao(db),
   ])
-  return saidaConteudo({ ...atual, envolvidos: lista, status, updated: t })
+  return saidaConteudo({ ...atual, envolvidos: lista, status, trafego, updated: t })
 }
 
 // Entregar a etapa (a própria; o responsável pelo post pode entregar por alguém)
@@ -658,6 +693,15 @@ app.post('/conteudos/:id/entregar', async (c) => {
   return c.json({ conteudo: salvo, proximo: proximos[0] || '', proximos, aguardando, pronto: lista.every((x) => x.feito) })
 })
 
+// Quem pode pedir ajuste: Quem posta e CEO sempre; em produção/revisão, também quem participa do fluxo.
+// Depois de agendado (ou da peça aprovada pelo tráfego) só quem aprovou volta atrás. Bate com podePedirAjuste() do front.
+function podePedirAjuste(eu, atual, lista, t) {
+  const manda = Boolean(eu.ceo) || (atual.responsavel ? atual.responsavel === eu.id : ehSocial(eu)) || (Boolean(t?.anuncio) && t.perfil === eu.id)
+  if (manda) return true
+  if (atual.status === 'agendado' || (t?.anuncio && t.status !== 'producao')) return false
+  return !atual.responsavel || lista.some((e) => e.perfil === eu.id)
+}
+
 // Pedir ajuste: reabre a etapa de uma pessoa (o bastão volta para ela) com o motivo
 app.post('/conteudos/:id/devolver', async (c) => {
   exigir(c, 'conteudos')
@@ -665,6 +709,10 @@ app.post('/conteudos/:id/devolver', async (c) => {
   const atual = await lerConteudo(c)
   if (atual.status === 'postado') throw erro(400, 'Este post já foi publicado.')
   const lista = json(atual.envolvidos)
+  const t = lerTrafego(atual.trafego)
+  if (!podePedirAjuste(c.get('perfil'), atual, lista, t)) throw erro(403, 'Só quem posta, quem está no fluxo (antes de agendar) ou um CEO pede ajuste.')
+  if (t?.anuncio && t.status === 'no_ar') throw erro(400, 'O anúncio está no ar: encerre antes de pedir ajuste.')
+  if (t?.anuncio && t.status === 'encerrado') throw erro(400, 'Este anúncio já foi encerrado.')
   const etapa = String(body.etapa || '')
   const e = etapa ? lista.find((x) => x.id === etapa) : lista.findLast((x) => x.perfil === String(body.perfil || '') && x.feito)
   if (!e) throw erro(400, 'Etapa não encontrada nesta demanda.')
@@ -672,7 +720,9 @@ app.post('/conteudos/:id/devolver', async (c) => {
   if (!motivo) throw erro(400, 'Escreva o que precisa ajustar.')
   if (motivo.length > 500) throw erro(400, 'O motivo passou de 500 caracteres.')
   Object.assign(e, { feito: false, entregue: '', ajuste: motivo })
-  return c.json(await gravarFluxo(c, atual, lista))
+  // peça de anúncio já aprovada volta para "em produção": reaparece no Kanban e precisa ser aprovada de novo
+  if (t?.anuncio && t.status === 'aprovado') Object.assign(t, { status: 'producao', aprovado_em: '' })
+  return c.json(await gravarFluxo(c, atual, lista, t ? JSON.stringify(t) : atual.trafego || ''))
 })
 
 async function salvarConteudo(c, id) {
@@ -854,7 +904,7 @@ app.post('/conteudos/:id/trafego', async (c) => {
   if (!alvo || !ehTrafego(alvo)) throw erro(400, 'Escolha quem cuida do tráfego (alguém com a tag Tráfego pago).')
   const canais = [...new Set((Array.isArray(body.canais) ? body.canais : []).filter((x) => CANAIS_TRAFEGO.includes(x)))]
   if (!canais.length) throw erro(400, 'Escolha pelo menos uma opção: Meta Ads, Google Ads ou Impulsionar.')
-  const verba = body.verba === undefined || body.verba === '' || body.verba === null ? '' : Number(String(body.verba).replace(',', '.'))
+  const verba = body.verba === undefined || body.verba === '' || body.verba === null ? '' : lerDinheiro(body.verba)
   if (verba !== '' && (!Number.isFinite(verba) || verba < 0 || verba > 1e7)) throw erro(400, 'Verba inválida.')
   const recado = String(body.recado || '').trim()
   if (recado.length > 500) throw erro(400, 'O recado passou de 500 caracteres.')
@@ -987,7 +1037,7 @@ async function salvarCampanha(c, id) {
   // verba total e verba por dia (as duas opcionais; vazio = sem valor)
   for (const [k, nome] of [['verba', 'Verba total'], ['verba_dia', 'Verba por dia']]) {
     if (body[k] === undefined) continue
-    const v = body[k] === '' || body[k] === null ? null : Number(String(body[k]).replace(',', '.'))
+    const v = body[k] === '' || body[k] === null ? null : lerDinheiro(body[k])
     if (v !== null && (!Number.isFinite(v) || v < 0 || v > 1e7)) throw erro(400, `${nome} inválida.`)
     d[k] = v
   }
@@ -1052,6 +1102,8 @@ app.post('/atividades', async (c) => {
     descricao: String(b.descricao || '').slice(0, 200),
     conteudo: String(b.conteudo || '').slice(0, 20),
     para: '[]',
+    // tarefa particular: o título não aparece para o resto da equipe (o texto cobre telas antigas ainda abertas)
+    privada: b.privada === true || /^enviou uma tarefa para /.test(String(b.acao || '')) ? 1 : 0,
     created: agora(),
   }
   if (Array.isArray(b.para) && b.para.length) {
@@ -1061,8 +1113,8 @@ app.post('/atividades', async (c) => {
   }
   if (!reg.acao) throw erro(400, 'Ação vazia.')
   await db.batch([
-    db.prepare('INSERT INTO atividades (id, autor, acao, descricao, conteudo, para, created) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .bind(reg.id, reg.autor, reg.acao, reg.descricao, reg.conteudo, reg.para, reg.created),
+    db.prepare('INSERT INTO atividades (id, autor, acao, descricao, conteudo, para, privada, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(reg.id, reg.autor, reg.acao, reg.descricao, reg.conteudo, reg.para, reg.privada, reg.created),
     db.prepare("DELETE FROM atividades WHERE id NOT IN (SELECT id FROM atividades ORDER BY created DESC LIMIT 500)"),
     bumpVersao(db),
   ])
@@ -1284,7 +1336,12 @@ async function salvarFin(c, id) {
   if (novo) reg[f.arquivo] = novo
   else if (String(body.remover_arquivo || '') === 'true') reg[f.arquivo] = ''
 
-  const cols = Object.keys(f.spec).filter((k) => !id || k in d).concat(f.arquivo, 'updated', ...(id ? [] : ['id', 'created']))
+  // lançamento ligado a um contrato/despesa fixa guarda o mês a que se refere (não muda se o vencimento mudar)
+  const origem = { cobrancas: ['contrato', 'vencimento'], recibos: ['fixa', 'data'] }[f.nome]
+  const novaCompetencia = Boolean(origem && reg[origem[0]] && !reg.competencia)
+  if (novaCompetencia) reg.competencia = reg[origem[1]].slice(0, 7)
+
+  const cols = Object.keys(f.spec).filter((k) => !id || k in d).concat(f.arquivo, 'updated', ...(novaCompetencia ? ['competencia'] : []), ...(id ? [] : ['id', 'created']))
   const sql = id
     ? `UPDATE ${f.nome} SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`
     : `INSERT INTO ${f.nome} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
@@ -1385,33 +1442,48 @@ app.post('/fin-gerar', async (c) => {
     .prepare("SELECT k.* FROM contratos k JOIN clientes cl ON cl.id = k.cliente WHERE k.situacao = 'ativo' AND (k.inicio = '' OR k.inicio <= ?)")
     .bind(fimMes)
     .all()
-  const jaCob = new Set((await db.prepare("SELECT contrato FROM cobrancas WHERE contrato != '' AND vencimento LIKE ?").bind(mes + '%').all()).results.map((r) => r.contrato))
+  const jaCob = new Set((await db.prepare("SELECT contrato FROM cobrancas WHERE contrato != '' AND competencia = ?").bind(mes).all()).results.map((r) => r.contrato))
+  // cobrança do mês sem contrato (feita à mão, repetida ou importada) com o mesmo cliente e valor: conta como já
+  // lançada, uma para cada contrato, e a tela avisa quais foram puladas
+  const soltas = {}
+  const chaveSolta = (cliente, valor) => `${cliente}|${Math.round(valor * 100)}`
+  for (const x of (await db.prepare("SELECT cliente, valor FROM cobrancas WHERE contrato = '' AND status != 'cancelado' AND vencimento LIKE ?").bind(mes + '%').all()).results) {
+    const k = chaveSolta(x.cliente, x.valor)
+    soltas[k] = (soltas[k] || 0) + 1
+  }
+  const puladas = []
   for (const k of contratos.filter((k) => !jaCob.has(k.id))) {
+    const ch = chaveSolta(k.cliente, k.valor)
+    if (soltas[ch] > 0) {
+      soltas[ch]--
+      puladas.push({ cliente: k.cliente, valor: k.valor })
+      continue
+    }
     ops.push(
       db
         .prepare(
-          `INSERT INTO cobrancas (id, cliente, descricao, valor, vencimento, status, pago_em, forma, comprovante, obs, contrato, created, updated)
-           VALUES (?, ?, ?, ?, ?, 'aberto', '', ?, '', '', ?, ?, ?)`,
+          `INSERT INTO cobrancas (id, cliente, descricao, valor, vencimento, status, pago_em, forma, comprovante, obs, contrato, competencia, created, updated)
+           VALUES (?, ?, ?, ?, ?, 'aberto', '', ?, '', '', ?, ?, ?, ?)`,
         )
-        .bind(novoId(), k.cliente, k.servico || 'Mensalidade', k.valor, dataDo(k.dia), k.forma, k.id, t, t),
+        .bind(novoId(), k.cliente, k.servico || 'Mensalidade', k.valor, dataDo(k.dia), k.forma, k.id, mes, t, t),
     )
   }
   const cobrancas = ops.length
 
   const { results: fixas } = await db.prepare("SELECT * FROM fixas WHERE situacao = 'ativo'").all()
-  const jaRec = new Set((await db.prepare("SELECT fixa FROM recibos WHERE fixa != '' AND data LIKE ?").bind(mes + '%').all()).results.map((r) => r.fixa))
+  const jaRec = new Set((await db.prepare("SELECT fixa FROM recibos WHERE fixa != '' AND competencia = ?").bind(mes).all()).results.map((r) => r.fixa))
   for (const x of fixas.filter((x) => !jaRec.has(x.id))) {
     ops.push(
       db
         .prepare(
-          `INSERT INTO recibos (id, descricao, categoria, valor, data, arquivo, obs, fixa, created, updated)
-           VALUES (?, ?, ?, ?, ?, '', '', ?, ?, ?)`,
+          `INSERT INTO recibos (id, descricao, categoria, valor, data, arquivo, obs, fixa, competencia, created, updated)
+           VALUES (?, ?, ?, ?, ?, '', '', ?, ?, ?, ?)`,
         )
-        .bind(novoId(), x.descricao, x.categoria, x.valor, dataDo(x.dia), x.id, t, t),
+        .bind(novoId(), x.descricao, x.categoria, x.valor, dataDo(x.dia), x.id, mes, t, t),
     )
   }
   if (ops.length) await db.batch(ops)
-  return c.json({ cobrancas, despesas: ops.length - cobrancas })
+  return c.json({ cobrancas, despesas: ops.length - cobrancas, puladas })
 })
 
 // Metas e caixa do Financeiro
@@ -1477,7 +1549,7 @@ function limparLimites(l) {
   for (const [cat, v] of Object.entries(l)) {
     if (!CATEGORIAS.includes(cat) || cat === 'Pró-labore') throw erro(400, `Categoria inválida nos limites: ${cat}`)
     if (v === '' || v === null) continue
-    const n = Number(String(v).replace(',', '.'))
+    const n = lerDinheiro(v)
     if (!Number.isFinite(n) || n < 0) throw erro(400, `Limite inválido em "${cat}".`)
     if (n > 0) out[cat] = Math.round(n * 100) / 100
   }
@@ -1613,7 +1685,7 @@ app.post('/objetivos/:id/concluir', async (c) => {
   if (!o) throw erro(404, 'Objetivo não encontrado.')
   if (o.feito_em) throw erro(400, 'Esse objetivo já foi concluído.')
   const b = await lerCorpo(c)
-  const valor = b.valor === undefined ? o.valor : Math.round(Number(String(b.valor).replace(',', '.')) * 100) / 100
+  const valor = b.valor === undefined ? o.valor : lerDinheiro(b.valor)
   if (!Number.isFinite(valor) || valor < 0) throw erro(400, 'Valor inválido.')
   const t = agora()
   const hoje = /^\d{4}-\d{2}-\d{2}$/.test(String(b.data || '')) ? b.data : t.slice(0, 10) // data do navegador (Brasília)

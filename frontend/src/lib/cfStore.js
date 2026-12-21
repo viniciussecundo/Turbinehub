@@ -161,8 +161,8 @@ export const cfStore = {
   },
   listComentarios: (conteudoId) => req(`/conteudos/${conteudoId}/comentarios`),
   addComentario: (conteudoId, texto) => req(`/conteudos/${conteudoId}/comentarios`, { metodo: 'POST', corpo: { texto } }),
-  async logAtividade({ acao, descricao, conteudo, para = [] }) {
-    await req('/atividades', { metodo: 'POST', corpo: { acao, descricao, conteudo: conteudo || '', para } }).catch(() => {})
+  async logAtividade({ acao, descricao, conteudo, para = [], privada = false }) {
+    await req('/atividades', { metodo: 'POST', corpo: { acao, descricao, conteudo: conteudo || '', para, privada } }).catch(() => {})
   },
 
   // aceitar a requisição de uma demanda

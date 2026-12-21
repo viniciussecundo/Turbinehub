@@ -1,3 +1,4 @@
+import { lerDinheiro } from '../lib/dinheiro'
 import { useEffect, useMemo, useState } from 'react'
 import { CATEGORIAS_DESPESA, RETIRADA, brl, dataCurta, hojeISO, mesISO, nomeMes, somaMes } from '../lib/constants'
 import {
@@ -33,7 +34,7 @@ const RITMOS = [
 ]
 const MES_CURTO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 const CATS = CATEGORIAS_DESPESA.filter((c) => c !== RETIRADA)
-const num = (v) => Number(String(v ?? '').replace(/\./g, '').replace(',', '.')) || 0
+const num = (v) => lerDinheiro(v) || 0
 const txt = (v) => (v ? String(Math.round(v * 100) / 100).replace('.', ',') : '')
 const PCTS = [
   ['pct_socios', 'Sócios (todos juntos)', 'accent-turbo-600'],

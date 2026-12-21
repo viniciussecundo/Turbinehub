@@ -1,4 +1,6 @@
 // Modo demo: guarda tudo no navegador (localStorage). Mesma interface do pbStore.
+import { lerDinheiro } from './dinheiro'
+import { podePedirAjuste } from './fluxo'
 import { hojeISO } from './constants'
 import { diaHub } from './gamificacao'
 
@@ -371,19 +373,27 @@ export const demoStore = {
     const fimMes = `${mes}-${String(ultimo).padStart(2, '0')}`
     let cobrancas = 0
     let despesas = 0
+    const puladas = []
+    const usadas = new Set()
     for (const k of db.contratos) {
       if (k.situacao !== 'ativo' || (k.inicio && k.inicio > fimMes) || !db.clientes.some((c) => c.id === k.cliente)) continue
-      if (db.cobrancas.some((c) => c.contrato === k.id && c.vencimento.startsWith(mes))) continue
-      db.cobrancas.push({ id: uid(), cliente: k.cliente, descricao: k.servico || 'Mensalidade', valor: k.valor, vencimento: dataDo(k.dia), status: 'aberto', pago_em: '', forma: k.forma || '', comprovante: '', obs: '', contrato: k.id })
+      if (db.cobrancas.some((c) => c.contrato === k.id && (c.competencia || c.vencimento).startsWith(mes))) continue
+      const solta = db.cobrancas.find((c) => !c.contrato && !usadas.has(c.id) && c.status !== 'cancelado' && c.cliente === k.cliente && c.vencimento.startsWith(mes) && Math.abs(c.valor - k.valor) < 0.01)
+      if (solta) {
+        usadas.add(solta.id)
+        puladas.push({ cliente: k.cliente, valor: k.valor })
+        continue
+      }
+      db.cobrancas.push({ id: uid(), cliente: k.cliente, descricao: k.servico || 'Mensalidade', valor: k.valor, vencimento: dataDo(k.dia), status: 'aberto', pago_em: '', forma: k.forma || '', comprovante: '', obs: '', contrato: k.id, competencia: mes })
       cobrancas++
     }
     for (const x of db.fixas) {
-      if (x.situacao !== 'ativo' || db.recibos.some((r) => r.fixa === x.id && r.data.startsWith(mes))) continue
-      db.recibos.push({ id: uid(), descricao: x.descricao, categoria: x.categoria, valor: x.valor, data: dataDo(x.dia), arquivo: '', obs: '', fixa: x.id })
+      if (x.situacao !== 'ativo' || db.recibos.some((r) => r.fixa === x.id && (r.competencia || r.data).startsWith(mes))) continue
+      db.recibos.push({ id: uid(), descricao: x.descricao, categoria: x.categoria, valor: x.valor, data: dataDo(x.dia), arquivo: '', obs: '', fixa: x.id, competencia: mes })
       despesas++
     }
     persist()
-    return { cobrancas, despesas }
+    return { cobrancas, despesas, puladas }
   },
   async getFinConfig() {
     exigirArea('financeiro')
@@ -509,6 +519,7 @@ export const demoStore = {
     }
     const padrao = col === 'cobrancas' ? { status: 'aberto' } : col === 'contratos' || col === 'fixas' ? { situacao: 'ativo' } : {}
     const rec = { id: uid(), [campoArq]: '', ...padrao, ...dados }
+    if (rec.contrato) rec.competencia = rec.vencimento.slice(0, 7)
     db[col].push(rec)
     persist()
     return rec
@@ -542,8 +553,8 @@ export const demoStore = {
       dados.envolvidos = dados.envolvidos.filter((e) => e.perfil).map((e) => {
         const a = antes.find((x) => x.id && x.id === e.id)
         e = { ...e, id: e.id || uid() }
-        const feito = Boolean(e.feito)
-        return { ...e, paralelo: Boolean(e.paralelo), feito, aceito: a?.aceito || antes.find((x) => x.perfil === e.perfil && x.aceito)?.aceito || (e.perfil === me() ? agora() : ''), entregue: feito ? a?.entregue || agora() : '', nota: feito ? a?.nota || '' : '', ajuste: a?.ajuste || '' }
+        const feito = Boolean(a?.feito)
+        return { ...e, paralelo: Boolean(e.paralelo), feito, aceito: a?.aceito || antes.find((x) => x.perfil === e.perfil && x.aceito)?.aceito || (e.perfil === me() ? agora() : ''), entregue: feito ? a.entregue || '' : '', nota: feito ? a?.nota || '' : '', ajuste: a?.ajuste || '' }
       })
     }
     if (id) {
@@ -590,8 +601,11 @@ export const demoStore = {
     const c = db.conteudos.find((x) => x.id === id)
     const e = etapa ? c?.envolvidos?.find((x) => x.id === etapa) : c?.envolvidos?.findLast((x) => x.perfil === perfil && x.feito)
     if (!e) throw new Error('Essa pessoa não tem etapa nesta demanda.')
+    const quem = db.usuarios.find((u) => u.id === me())
+    if (!podePedirAjuste(c, { ...publico(quem), ceo: ceo(quem) })) throw new Error('Só quem posta, quem está no fluxo (antes de agendar) ou um CEO pede ajuste.')
     if (!String(motivo || '').trim()) throw new Error('Escreva o que precisa ajustar.')
     Object.assign(e, { feito: false, entregue: '', ajuste: String(motivo).trim() })
+    if (c.trafego?.anuncio && c.trafego.status === 'aprovado') Object.assign(c.trafego, { status: 'producao', aprovado_em: '' })
     c.status = statusAposFluxo(c.status, c.envolvidos)
     c.updated = agora()
     persist()
@@ -634,7 +648,7 @@ export const demoStore = {
     const lista = canais.filter((x) => ['Meta Ads', 'Google Ads', 'Impulsionar'].includes(x))
     if (!perfil) throw new Error('Escolha quem cuida do tráfego.')
     if (!lista.length) throw new Error('Escolha pelo menos uma opção: Meta Ads, Google Ads ou Impulsionar.')
-    const v = verba === '' || verba == null ? '' : Number(String(verba).replace(',', '.'))
+    const v = verba === '' || verba == null ? '' : lerDinheiro(verba)
     c.trafego = { status: 'aguardando', perfil, canais: lista, verba: v, recado: String(recado).trim(), pedido_por: me(), pedido_em: agora(), ajuste: '', aprovado_em: '', no_ar_em: '', encerrado_em: '', link: '', inicio: '', fim: '' }
     c.updated = agora()
     persist()
@@ -688,7 +702,7 @@ export const demoStore = {
     db.campanhas ||= []
     if (!id && !String(dados.nome || '').trim()) throw new Error('Preencha o campo "Nome da campanha".')
     if (dados.inicio && dados.fim && dados.fim < dados.inicio) throw new Error('O fim da campanha vem antes do início.')
-    const num = (x) => (x === undefined ? undefined : x === '' || x === null ? null : Number(String(x).replace(',', '.')))
+    const num = (x) => (x === undefined ? undefined : x === '' || x === null ? null : lerDinheiro(x))
     const limpo = { ...dados }
     for (const k of ['verba', 'verba_dia']) if (dados[k] !== undefined) limpo[k] = num(dados[k])
     if (id) {
@@ -722,10 +736,10 @@ export const demoStore = {
     return out
   },
   async listAtividades(limite = 30) {
-    return [...db.atividades].sort((a, b) => b.created.localeCompare(a.created)).slice(0, limite)
+    return db.atividades.filter((a) => !a.privada || a.autor === me() || (a.para || []).includes(me())).sort((a, b) => b.created.localeCompare(a.created)).slice(0, limite)
   },
-  async logAtividade({ acao, descricao, conteudo, para = [] }) {
-    db.atividades.push({ id: uid(), autor: me(), acao, descricao, conteudo, para: [...new Set(para)].filter((id) => id !== me()), created: agora() })
+  async logAtividade({ acao, descricao, conteudo, para = [], privada = false }) {
+    db.atividades.push({ privada, id: uid(), autor: me(), acao, descricao, conteudo, para: [...new Set(para)].filter((id) => id !== me()), created: agora() })
     persist()
   },
   subscribe(fn) {

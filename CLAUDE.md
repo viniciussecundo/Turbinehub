@@ -61,14 +61,17 @@ numa barrinha lateral, lembrado no navegador), **pop-ups ao vivo** (checagem a c
 
 1. **Conta Google da agência** (cookie `th_conta`): só e-mails da variável `TURBINE_EMAILS` entram.
 2. **Perfil + código** estilo Netflix (cookie `th_perfil`). Código guardado com HMAC (`codigo_hash`);
-   5 erros seguidos bloqueiam o perfil por 5 min.
+   5 erros seguidos bloqueiam o perfil por 5 min **em qualquer rota** — sempre conferir código com `conferirCodigo()`
+   (`server/app.js`), nunca com `confereCodigo()` direto. A sessão leva a "versão" do código (o sal): **trocar o código tira
+   os outros aparelhos** daquele perfil.
 3. **Tags** (estilo Discord): cada tag libera áreas. Permissões da pessoa = tag base **@todos** + tags dela.
    - **CEO**: máximo **3 vagas**, vê tudo, cria/edita tags, dá/tira tags, autoriza novos perfis, redefine código,
      baixa backup. O **primeiro perfil criado vira CEO**. Nunca pode ficar sem CEO.
    - @todos começa liberando `conteudos` e `agenda`.
 4. **Tudo é checado no servidor** (`exigir(c, area)` em `server/app.js`). O front só esconde; a segurança é a API.
 5. Agenda particular: evento `escopo='pessoal'` só sai do servidor para o **dono** e para **quem enviou** (`autor`).
-   Para os outros retorna 404 (ler/editar/excluir).
+   Para os outros retorna 404 (ler/editar/excluir). A atividade "enviou uma tarefa para…" é gravada com `privada = 1`: o título só
+   aparece no feed de quem enviou e de quem recebeu (nem CEO vê).
 6. Arquivos (artes, brutos, comprovantes, fotos) só abrem com sessão válida e área liberada.
 7. Financeiro: valores (contratos, cobranças, despesas) só com a tag `financeiro`. A **🎯 Estratégia** (porcentagens, potes,
    limites, objetivos) exige `financeiro` **e** ser CEO (`exigirEstrategia()`); o `GET /fin-config` não devolve essas chaves.
@@ -155,6 +158,7 @@ Em `server/migracoes.js`, aplicadas **sozinhas** no primeiro acesso (tabela `_mi
 | `0012_trafego` | conteudos.**trafego** (JSON `{status: aguardando/ajuste/aprovado/no_ar/encerrado, perfil, canais, verba, recado, pedido_por, pedido_em, ajuste, aprovado_em, no_ar_em, encerrado_em, link, inicio, fim}` ou `''` = não vai para tráfego); recria as tags `social` e `trafego` se tiverem sido apagadas. Peça pedida pelo tráfego: `anuncio: true`, `status: 'producao'` até o tráfego aprovar; `objetivo`; `campanha` (id) |
 | `0013_campanhas` | tabela **campanhas** (nome, cliente, objetivo, canais JSON, verba, inicio, fim, status `planejando`/`no_ar`/`encerrada`, notas, autor). O vínculo da peça fica em `conteudos.trafego.campanha`. `GET /api/tudo` devolve `campanhas` |
 | `0014_campanha_verba_dia` | campanhas.**verba_dia** (verba por dia, opcional, além da verba total). A situação da campanha ganhou **`pausada`** (⏸; só lista de opções em `SPEC_CAMPANHA` e `STATUS_CAMPANHA`, sem coluna nova) |
+| `0015_competencia_privada` | cobrancas.**competencia** e recibos.**competencia** (`AAAA-MM`: mês a que a mensalidade/despesa fixa se refere; o ⚡ Gerar mês confere por ela, não pelo vencimento) e atividades.**privada** |
 
 Chaves da tabela `fin_config` (chave/valor): Metas = `caixa_inicial`, `caixa_desde`, `meses_reserva`, `meta_mensal`, `socios`;
 Estratégia (só CEO) = `pct_socios`, `pct_reserva`, `pct_reinvest`, `pct_impostos`, `dia_retirada`, `reserva_guardada` (saldo
@@ -167,6 +171,12 @@ Ao criar migração: testar o **upgrade de um banco antigo** (ver seção 7) al�
 ## 6. Convenções de código
 
 - Textos da interface **em português**, linguagem simples. Código e comentários também em português.
+- **Dinheiro**: todo texto de valor passa por `lerDinheiro()` (`frontend/src/lib/dinheiro.js`, usado pelo site **e** pelo servidor):
+  `1.500` = mil e quinhentos, `34.90` = `34,90`. Nunca usar `Number(x.replace(...))`.
+- **Ficha do post** (`ConteudoModal`): o salvar manda **só os campos que a pessoa mudou** (`base.current`); `feito`/`entregue`/`nota`
+  das etapas só mudam por `/entregar` e `/devolver` (o servidor ignora o que vier no PATCH).
+- **Pedir ajuste**: `podePedirAjuste()` existe no front (`lib/fluxo.js`) e no servidor — manter iguais. Depois de agendado, só Quem posta/CEO;
+  peça de anúncio aprovada volta para `producao`.
 - Validação de entrada sempre no servidor via `limpar(SPEC, body)`; listas de opções (status, formatos, tipos) duplicadas
   no front devem bater com o `SPEC_*` do servidor.
 - Nova área liberável por tag: incluir em `AREAS` de `server/lib.js` **e** de `frontend/src/lib/constants.js`,
@@ -222,7 +232,7 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
 
 - `tests/integracao.mjs` precisa de **banco zerado** (`rm -rf .wrangler/state`) e usa `POST /api/auth/dev`.
   Ao criar funcionalidade de servidor, **acrescente verificações** aqui (inclusive as de permissão/privacidade).
-- `tests/e2e/*.cjs` (Playwright, 6 roteiros): `fluxo-completo.cjs` cria os dados (Bia CEO código 987654, Lara 2468,
+- `tests/e2e/*.cjs` (Playwright, 7 roteiros): `fluxo-completo.cjs` cria os dados (Bia CEO código 987654, Lara 2468,
   "Mercado Teste", "Encarte da semana"); os demais dependem dele. Screenshots vão para `$SAIDA` (ou pasta temporária).
   Os roteiros abrem o navegador com `reducedMotion: 'reduce'` (sem animação: clicar no meio de uma janela abrindo deixava o teste
   instável). ⚠️ O `rodar-tudo.sh` não para quando o `fluxo-completo` falha nas rodadas silenciosas: se vários roteiros falharem em
@@ -288,6 +298,9 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
   Mobills de 01/04 a 08/12/2026; o acesso direto ao banco de produção pela API do Cloudflare falha — "Invalid format for
   Authorization header" — então os dados entram pelo app, com um CSV gerado do PDF) + **várias mídias por caixa** nas entregas
   (pedido: "estamos com problema para subir mais mídias": antes era 1 arquivo por caixa e todos juntos ≤ 95 MB) · #35 **papéis + 🚀 Tráfego** (pedido: "a Maria é a única que posta e agenda… o tráfego está meio perdido no fluxo"; decisões dele: CEO também pode, tráfego a partir do Agendado, canais como opções, ajuste volta para a Maria) · #36 **🎨 Pedir peça + 🎯 Campanhas** do tráfego (pedido: "o Yury conseguir requisitar artes ou conteúdos para tráfego e organizar a campanha"; decisões: o pedido vai direto para quem ele escolhe, a peça só de anúncio fica no Kanban com selo e fora do Calendário/meta, campanha só organiza — resultados (gasto, cliques) ficam para depois).
+- **Revisão geral do código** (21/12/2026, pedido "code review de todo o projeto"): 20 problemas achados; os 8 urgentes foram corrigidos num
+  PR (bloqueio de código em todas as rotas, sessão cai ao trocar o código, título de tarefa particular escondido, ficha antiga não apaga
+  entrega, quem pode pedir ajuste, cobrança em dobro, mês de referência, leitura de valores). Os outros 12 estão em "11. Pendentes".
 - Financeiro × estratégia (dez/2026): o usuário mandou a política da agência (faturamento R$ 4.200, despesas R$ 810:
   funcionária 500, ChatGPT 100, Claude Code 120, DAS 90; sobra ÷ 13,33% por sócio, 30% reserva, 30% reinvestimento; pagar
   despesas antes, manter reserva, dia fixo de retirada, revisar % a cada 3 meses). Decisões dele: base = previsto para
@@ -311,6 +324,13 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
     Android (`vibrar()` em `lib/gestos.js`: trocar etapa, arrastar card, mover, aceitar, entregar, aprovar, fechar arrastando,
     puxar para atualizar, conquista). O plano do celular está completo.
 
+- **Problemas achados na revisão de 21/12/2026, ainda por corrigir**: (1) contrato que começa depois do dia do pagamento já nasce com cobrança
+  vencida; (2) importação descarta a 2ª de duas despesas iguais no mesmo dia; (3) importação procura o cliente na descrição antes da
+  coluna `cliente`; (4) "Atualizar" os potes no mês em que a reserva enche tira o que foi guardado (`reservaCheia`); (5) excluir perfil com
+  etapas pendentes; (6) excluir as tags `social`/`trafego`; (7) peça de anúncio aprovada conta como atrasada (`urgencia()`/`noPeriodo()`);
+  (8) envio de vídeo grande carrega tudo na memória do Worker (128 MB); (9) "Marcar na agenda" reabre o formulário (`agendaNovo` nunca é
+  limpo); (10) cadastro de cliente se apaga quando `total` muda; (11) evento ligado a post excluído não salva; (12) `versaoConhecida`
+  marcada antes de a carga dar certo.
 - **Financeiro — ideias de apps ainda não feitas**: radar de assinaturas (custo por ano de cada ferramenta e aviso de aumento —
   Rocket Money/Copilot); gráfico "Para onde foi o dinheiro" por categoria (pizza do Organizze); aviso de limite estourado
   também na hora de lançar a despesa e em pop-up; retirada por sócio (hoje é uma despesa "Pró-labore" com o nome na descrição);

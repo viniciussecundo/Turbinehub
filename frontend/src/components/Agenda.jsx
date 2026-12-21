@@ -482,7 +482,7 @@ function EventoModal({ modal, quem, conteudos, mapas, clientes, usuarios, sessao
       // quem recebeu a tarefa é avisado (📣 Para você)
       if (para === 'pessoa' && dono !== eu && (!ev || ev.dono !== dono)) {
         const [, m, d] = dados.data.split('-')
-        await api.logAtividade({ acao: `enviou uma tarefa para ${mapas.usuarios[dono]?.nome} (dia ${d}/${m}):`, descricao: dados.titulo, conteudo: dados.conteudo, para: [dono] })
+        await api.logAtividade({ acao: `enviou uma tarefa para ${mapas.usuarios[dono]?.nome} (dia ${d}/${m}):`, descricao: dados.titulo, conteudo: dados.conteudo, para: [dono], privada: true })
       }
       onSalvo(ev ? 'Atualizado' : para === 'pessoa' ? `Enviado para a agenda de ${mapas.usuarios[dono]?.nome}` : para === 'mim' ? 'Adicionado à sua agenda' : 'Adicionado à agenda da equipe', salvo)
     } catch (err) {
