@@ -654,6 +654,81 @@ ok(vistoPorBia.login_seq === 1 && vistoPorBia.login_dia === p1.dia, 'todos veem 
 ok(!('codigo_hash' in vistoPorBia), 'ranking não expõe o código')
 ok((await conta.status('/api/presenca', { metodo: 'POST' })) === 403, 'presença exige perfil logado')
 
+// --- Revisão geral (2ª parte)
+// contrato que começa depois do dia do pagamento não nasce vencido
+{
+  const k = await sBia.ok('/api/fin/contratos', { metodo: 'POST', corpo: { cliente: cli.id, servico: 'Meio do mês', valor: 777, dia: 5, inicio: '2028-05-20' } })
+  const maio = await sBia.ok('/api/fin-gerar', { metodo: 'POST', corpo: { mes: '2028-05' } })
+  ok(maio.comecam.length === 1 && maio.comecam[0].valor === 777, 'contrato que começa depois do dia do pagamento: não cobra no mês (e avisa)')
+  await sBia.ok('/api/fin-gerar', { metodo: 'POST', corpo: { mes: '2028-06' } })
+  const dele = (await sBia.ok('/api/fin/cobrancas')).filter((x) => x.contrato === k.id)
+  ok(dele.length === 1 && dele[0].vencimento === '2028-06-05', 'a 1ª cobrança dele sai no mês seguinte')
+}
+// planilha com duas despesas iguais no mesmo dia
+{
+  const uber = (vez) => ({ descricao: 'Uber igual', valor: 25, data: '2028-07-01', categoria: 'Transporte', vez })
+  const conta = async () => (await sBia.ok('/api/fin/recibos')).filter((x) => x.descricao === 'Uber igual').length
+  const a = await sBia.ok('/api/fin-importar', { metodo: 'POST', corpo: { recibos: [uber(0), uber(1)] } })
+  ok(a.recibos === 2 && a.repetidos === 0 && (await conta()) === 2, 'importar: duas despesas iguais no mesmo dia entram as duas')
+  const b = await sBia.ok('/api/fin-importar', { metodo: 'POST', corpo: { recibos: [uber(), uber()] } })
+  ok(b.recibos === 0 && b.repetidos === 2, 'importar a mesma planilha de novo continua sem duplicar')
+  const c3 = await sBia.ok('/api/fin-importar', { metodo: 'POST', corpo: { recibos: [uber(2)] } })
+  ok(c3.recibos === 1 && (await conta()) === 3, 'a 3ª igual é nova: entra')
+}
+// regras da tela de importar e dos potes
+{
+  const { clienteDaLinha, repetidas, numerarIguais } = await import('../frontend/src/lib/importar.js')
+  const cs = [{ id: 'a', empresa: 'Super Pac' }, { id: 'b', empresa: 'Mercado Padrão' }, { id: 'c', empresa: 'Mercado Padrão Sepetiba' }]
+  ok(clienteDaLinha(cs, { sugerido: 'Super Pac', descricao: 'Pix Mercado Padrão' }).id === 'a', 'importar: a coluna cliente manda sobre a descrição')
+  ok(clienteDaLinha(cs, { sugerido: 'Loja Nova', descricao: 'Pix Super Pac' }) === null, 'importar: cliente que falta não vira outro cliente')
+  ok(clienteDaLinha(cs, { sugerido: '', descricao: 'PIX MERCADO PADRAO SEPETIBA' }).id === 'c', 'importar: sem a coluna, vale a descrição (nome mais específico)')
+  ok(clienteDaLinha(cs, { sugerido: 'mercado padrao' }).id === 'b', 'importar: nome igual ganha do parecido')
+  const L = [{ i: 0, d: 'almoço', v: 50 }, { i: 1, d: 'uber', v: 50 }, { i: 2, d: 'uber', v: 50 }]
+  const r = repetidas(L, [{ d: 'uber', v: 50 }], (x) => x.d + x.v, (x) => x.v)
+  ok(r.size === 1 && r.has(1), 'importar: um lançamento do Hub marca uma linha só como repetida')
+  ok([...numerarIguais(L, (x) => x.d + x.v).values()].join() === '0,0,1', 'importar: linhas iguais são numeradas')
+}
+// papéis do fluxo, vínculo da agenda e exclusão de perfil
+for (const t of ['social', 'trafego']) ok((await sBia.status(`/api/tags/${t}`, { metodo: 'DELETE' })) === 400, `a tag ${t} (papel do fluxo) não pode ser excluída`)
+{
+  const saiu = await sBia.ok('/api/perfis', { metodo: 'POST', corpo: { nome: 'Saiu', cor: '#0ea5e9', codigo: '7531', autorizacao: { perfil: bia.id, codigo: '987654' } } })
+  const post = await sBia.ok('/api/conteudos', { metodo: 'POST', corpo: { titulo: 'Post de quem saiu', cliente: cli.id, envolvidos: [{ id: 'etapa1', perfil: saiu.id, tarefa: 'Arte' }, { id: 'etapa2', perfil: ana.id, tarefa: 'Legenda' }] } })
+  const ev = await sBia.ok('/api/eventos', { metodo: 'POST', corpo: { titulo: 'Gravação', data: '2028-08-01', conteudo: post.id } })
+  const recusa = await sBia.req(`/api/perfis/${saiu.id}`, { metodo: 'DELETE' })
+  ok(recusa.status === 400 && recusa.dados.message.includes('Post de quem saiu'), 'não exclui perfil com etapa em aberto (e diz qual post)')
+  await sBia.ok(`/api/conteudos/${post.id}/entregar`, { metodo: 'POST', corpo: { etapa: 'etapa1' } })
+  ok((await sBia.status(`/api/perfis/${saiu.id}`, { metodo: 'DELETE' })) === 204, 'com tudo entregue, exclui')
+  const etapas = (await sBia.ok('/api/tudo')).conteudos.find((x) => x.id === post.id).envolvidos
+  const salvo = await sBia.ok(`/api/conteudos/${post.id}`, { metodo: 'PATCH', corpo: { envolvidos: etapas.map((e) => ({ ...e, tarefa: e.tarefa + '!' })) } })
+  ok(salvo.envolvidos.length === 2 && salvo.envolvidos[0].feito && !salvo.envolvidos[1].feito, 'a etapa entregue por quem saiu continua no histórico')
+
+  // arquivo puro (sem formulário), direto para o R2
+  const puro = async (caminho, bytes, tipo) => {
+    const r = await fetch(BASE + caminho, { method: 'POST', body: bytes, headers: { 'content-type': tipo, cookie: Object.entries(sBia.cookies).map(([k, v]) => `${k}=${v}`).join('; ') } })
+    return { status: r.status, dados: await r.json() }
+  }
+  const p1a = await puro(`/api/conteudos/${post.id}/arquivo/arte?nome=${encodeURIComponent('capa nova.png')}`, new Uint8Array(300).fill(7), 'image/png')
+  ok(p1a.status === 200 && p1a.dados.arte.endsWith('-capa_nova.png') && p1a.dados.titulo === 'Post de quem saiu', 'arquivo principal sobe puro')
+  const lido = await sBia.req(`/api/conteudos/${post.id}/arquivo/arte`)
+  ok(lido.dados.byteLength === 300 && new Uint8Array(lido.dados)[299] === 7, 'e volta igual')
+  const grande = new Uint8Array(90 * 1024 * 1024)
+  grande[grande.length - 1] = 9
+  const pv = await puro(`/api/conteudos/${post.id}/anexos?campo=resultado&nome=video.mp4`, grande, 'video/mp4')
+  ok(pv.status === 200 && pv.dados.tamanho === grande.length && pv.dados.nome === 'video.mp4' && !('chave' in pv.dados), 'vídeo de 90 MB sobe como arquivo extra')
+  ok((await puro(`/api/conteudos/${post.id}/arquivo/arte?nome=v.exe`, new Uint8Array(9), 'application/x-msdownload')).status === 400, 'arquivo puro também confere o tipo')
+  ok((await puro(`/api/conteudos/${post.id}/arquivo/constructor?nome=a.png`, new Uint8Array(9), 'image/png')).status === 400, 'e a caixa')
+  ok((await puro(`/api/conteudos/naoexiste/arquivo/arte?nome=a.png`, new Uint8Array(9), 'image/png')).status === 404, 'e se a demanda existe')
+  const anonimo = await fetch(BASE + `/api/conteudos/${post.id}/arquivo/arte?nome=a.png`, { method: 'POST', body: new Uint8Array(9), headers: { 'content-type': 'image/png' } })
+  ok(anonimo.status === 401, 'sem login não sobe arquivo')
+  const outroCampo = await sBia.ok(`/api/conteudos/${post.id}`, { metodo: 'PATCH', corpo: { legenda: 'oi' } })
+  ok(outroCampo.arte === p1a.dados.arte, 'salvar outro campo não mexe no arquivo')
+
+  await sBia.ok(`/api/conteudos/${post.id}`, { metodo: 'DELETE' })
+  const solto = (await sBia.ok('/api/tudo')).eventos.find((x) => x.id === ev.id)
+  ok(solto && solto.conteudo === '', 'excluir o post solta o compromisso da agenda')
+  ok((await sBia.status(`/api/eventos/${ev.id}`, { metodo: 'PATCH', corpo: { titulo: 'Gravação 2', conteudo: solto.conteudo } })) === 200, 'e o compromisso continua salvando')
+}
+
 // --- Sair
 await sAna.ok('/api/perfis/sair', { metodo: 'POST' })
 ok((await sAna.status('/api/tudo')) === 403, 'trocar perfil encerra a sessão do perfil')

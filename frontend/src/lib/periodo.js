@@ -1,5 +1,6 @@
 // Filtro de período dos conteúdos (pela data de publicação)
 import { hojeISO } from './constants'
+import { concluido } from './trafego'
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
@@ -40,7 +41,7 @@ export function intervalo(periodo, de = '', ate = '') {
 
 export function noPeriodo(c, periodo, de, ate) {
   if (!periodo || periodo === 'tudo') return true
-  if (periodo === 'atrasados') return Boolean(c.data_publicacao) && c.data_publicacao < hojeISO() && !['agendado', 'postado'].includes(c.status)
+  if (periodo === 'atrasados') return Boolean(c.data_publicacao) && c.data_publicacao < hojeISO() && !concluido(c)
   if (!c.data_publicacao) return false
   const [a, b] = intervalo(periodo, de, ate)
   return (!a || c.data_publicacao >= a) && (!b || c.data_publicacao <= b)

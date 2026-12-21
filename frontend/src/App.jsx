@@ -8,7 +8,7 @@ import { ConteudoModal } from './components/ConteudoModal'
 import { Atividade } from './components/Atividade'
 import { Requisicoes } from './components/Requisicoes'
 import { TrafegoQuadro } from './components/TrafegoQuadro'
-import { anuncioForaDoKanban, ehAnuncio, ehSocial, trafegoDe } from './lib/trafego'
+import { anuncioForaDoKanban, ehAnuncio, ehSocial, encerrado, trafegoDe } from './lib/trafego'
 import { Login } from './components/Login'
 import { SelecaoPerfil } from './components/Perfis'
 import { Avatar, Esqueleto, Modal, ProtegeErro, animarEntrada } from './components/ui'
@@ -285,9 +285,9 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   const resumo = useMemo(() => {
     const hoje = hojeISO()
     return {
-      hoje: dados.conteudos.filter((c) => c.data_publicacao === hoje && c.status !== 'postado').length,
+      hoje: dados.conteudos.filter((c) => c.data_publicacao === hoje && !encerrado(c)).length,
       atrasados: dados.conteudos.filter((c) => urgencia(c)?.nivel === 'atrasado').length,
-      meus: dados.conteudos.filter((c) => ehMinha(c, sessao.id) && c.status !== 'postado').length,
+      meus: dados.conteudos.filter((c) => ehMinha(c, sessao.id) && !encerrado(c)).length,
     }
   }, [dados.conteudos, sessao.id])
 
@@ -301,7 +301,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
 
   // requisições que eu ainda não aceitei (mais antigas primeiro)
   const requisicoes = useMemo(
-    () => dados.conteudos.filter((c) => c.status !== 'postado' && aguardandoMeuAceite(c, sessao.id)).sort((a, b) => a.updated.localeCompare(b.updated)),
+    () => dados.conteudos.filter((c) => !encerrado(c) && aguardandoMeuAceite(c, sessao.id)).sort((a, b) => a.updated.localeCompare(b.updated)),
     [dados.conteudos, sessao.id],
   )
   // 🚀 posts que a social media mandou para eu aprovar no tráfego
@@ -502,7 +502,11 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
 
   async function excluir(c) {
     setModal({ aberto: false, conteudo: null, padrao: {} })
-    setDados((d) => ({ ...d, conteudos: d.conteudos.filter((x) => x.id !== c.id) }))
+    setDados((d) => ({
+      ...d,
+      conteudos: d.conteudos.filter((x) => x.id !== c.id),
+      eventos: d.eventos.map((e) => (e.conteudo === c.id ? { ...e, conteudo: '' } : e)),
+    }))
     try {
       await api.deleteConteudo(c.id)
     } catch (err) {
@@ -732,6 +736,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           onAbrirConteudo={(c) => abrir(c)}
           onEntregar={entregar}
           novoPadrao={agendaNovo}
+          onNovoPadraoUsado={() => setAgendaNovo(null)}
           onSessaoExpirada={onTrocarPerfil}
         />
       )}

@@ -144,6 +144,7 @@ export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, 
                   <div className="grid gap-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
                     <select aria-label={`Pessoa da etapa ${i + 1}`} className={`${inputCls} py-1.5`} value={e.perfil} onChange={(ev) => mudar(i, { perfil: ev.target.value })}>
                       <option value="">Escolha a pessoa…</option>
+                      {e.perfil && !usuarios.some((u) => u.id === e.perfil) && <option value={e.perfil}>Saiu da equipe</option>}
                       {usuarios.map((u) => (
                         <option key={u.id} value={u.id}>{u.nome}</option>
                       ))}

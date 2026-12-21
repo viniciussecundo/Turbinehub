@@ -377,4 +377,15 @@ export const MIGRACOES = [
       `UPDATE atividades SET privada = 1 WHERE acao LIKE 'enviou uma tarefa para %'`,
     ],
   },
+  {
+    id: '0016_vinculos_e_tags',
+    sql: [
+      // Compromissos ligados a um post que já foi excluído não salvavam mais: solta o vínculo
+      `UPDATE eventos SET conteudo = '' WHERE conteudo != '' AND conteudo NOT IN (SELECT id FROM conteudos)`,
+      // As tags que são papéis do fluxo agora não podem ser excluídas; volta com elas se alguém já tinha apagado
+      `INSERT OR IGNORE INTO tags (id, nome, cor, permissoes, base, ordem, created, updated) VALUES
+        ('social', 'Social media', '#0ea5e9', '["conteudos","clientes"]', 0, 2, datetime('now'), datetime('now')),
+        ('trafego', 'Tráfego pago', '#22c55e', '["conteudos","clientes"]', 0, 3, datetime('now'), datetime('now'))`,
+    ],
+  },
 ]

@@ -7,6 +7,10 @@ let versaoConhecida = 0
 async function req(caminho, { metodo = 'GET', corpo } = {}) {
   const op = { method: metodo, credentials: 'same-origin', headers: {} }
   if (corpo instanceof FormData) op.body = corpo
+  else if (corpo instanceof Blob) {
+    op.headers['content-type'] = corpo.type || 'application/octet-stream'
+    op.body = corpo
+  }
   else if (corpo !== undefined) {
     op.headers['content-type'] = 'application/json'
     op.body = JSON.stringify(corpo)
@@ -119,34 +123,17 @@ export const cfStore = {
 
   // ---- Conteúdos
   saveConteudo(data, id) {
-    const { id: _i, created, updated, ...dados } = data
-    const arquivos = {}
-    for (const k of ['arte', 'bruto', 'resultado']) {
-      if (dados[k] instanceof File) arquivos[k] = dados[k]
-      delete dados[k]
-    }
-    let corpo = dados
-    if (Object.keys(arquivos).length) {
-      corpo = new FormData()
-      for (const [k, v] of Object.entries(dados)) {
-        if (v === undefined || v === null) continue
-        corpo.append(k, typeof v === 'object' ? JSON.stringify(v) : v)
-      }
-      for (const [k, f] of Object.entries(arquivos)) corpo.append(k, f)
-    }
+    const { id: _i, created, updated, arte, bruto, resultado, ...corpo } = data
     return req(`/conteudos${id ? '/' + id : ''}`, { metodo: id ? 'PATCH' : 'POST', corpo })
   },
+  // arquivo principal da caixa (arte/bruto/resultado): vai puro, sem formulário, direto para o armazenamento
+  enviarArquivo: (id, campo, arquivo) => req(`/conteudos/${id}/arquivo/${campo}?nome=${encodeURIComponent(arquivo.name)}`, { metodo: 'POST', corpo: arquivo }),
   arquivoUrl(c, campo) {
     return c?.[campo] ? `/api/conteudos/${c.id}/arquivo/${campo}?v=${encodeURIComponent(c[campo].split('/').pop())}` : ''
   },
   deleteConteudo: (id) => req(`/conteudos/${id}`, { metodo: 'DELETE' }),
   // arquivos extras de cada caixa (sobem um por vez)
-  addAnexo(id, campo, arquivo) {
-    const fd = new FormData()
-    fd.append('campo', campo)
-    fd.append('arquivo', arquivo)
-    return req(`/conteudos/${id}/anexos`, { metodo: 'POST', corpo: fd })
-  },
+  addAnexo: (id, campo, arquivo) => req(`/conteudos/${id}/anexos?campo=${campo}&nome=${encodeURIComponent(arquivo.name)}`, { metodo: 'POST', corpo: arquivo }),
   deleteAnexo: (id, aid) => req(`/conteudos/${id}/anexos/${aid}`, { metodo: 'DELETE' }),
   anexoUrl: (c, a) => `/api/conteudos/${c.id}/anexos/${a.id}`,
   // 🚀 Tráfego (ramal opcional)
@@ -208,15 +195,19 @@ export const cfStore = {
   // ---- Atualização automática: confere a "versão" a cada 10 s (só com a aba aberta)
   subscribe(fn) {
     let parado = false
+    let ocupado = false
     const conferir = async () => {
-      if (parado || document.visibilityState !== 'visible') return
+      if (parado || ocupado || document.visibilityState !== 'visible') return
+      ocupado = true
       try {
         const { versao } = await req('/versao')
-        if (versao !== versaoConhecida) {
-          versaoConhecida = versao
-          fn()
-        }
-      } catch {}
+        // quem marca a versão como vista é o carregarTudo(), depois que a carga deu certo: se a internet cair no
+        // meio, a próxima checagem tenta de novo (antes a novidade ficava perdida até alguém mexer em algo)
+        if (!parado && versao !== versaoConhecida) await fn()
+      } catch {
+      } finally {
+        ocupado = false
+      }
     }
     const t = setInterval(conferir, 10000)
     const aoVoltar = () => document.visibilityState === 'visible' && conferir()

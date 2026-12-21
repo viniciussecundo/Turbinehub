@@ -2,6 +2,7 @@ import { lerDinheiro } from '../lib/dinheiro'
 import { useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { CATEGORIAS_DESPESA, RETIRADA, brl, dataCurta } from '../lib/constants'
+import { clienteDaLinha, norm, numerarIguais, repetidas } from '../lib/importar'
 import { Modal, inputCls } from './ui'
 
 // "📥 Importar" do Financeiro: lê uma planilha (CSV) com recebimentos e despesas — por exemplo o relatório do
@@ -10,13 +11,9 @@ import { Modal, inputCls } from './ui'
 // Colunas: tipo;data;descricao;valor;categoria;cliente  (tipo = receita | despesa; data AAAA-MM-DD ou DD/MM/AAAA)
 
 const MODELO = 'tipo;data;descricao;valor;categoria;cliente\nreceita;2026-12-08;Mensalidade dezembro;1297,00;;Super Pac\ndespesa;2026-12-04;Uber reunião cliente;50,88;Transporte;\n'
-const norm = (s) =>
-  String(s || '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '')
 const CATS = CATEGORIAS_DESPESA
+const texto = (s) => String(s ?? '').trim().toLowerCase()
+const centavos = (v) => Math.round(Number(v) * 100)
 
 // CSV simples com aspas; separador ; ou ,
 function lerCSV(texto) {
@@ -81,32 +78,27 @@ export function ImportarModal({ aberto, onClose, clientes, dados, onImportado })
   const [ocupado, setOcupado] = useState(false)
 
   const todosClientes = useMemo(() => [...clientes, ...novos.filter((n) => !clientes.some((c) => c.id === n.id))], [clientes, novos])
-  const acharCliente = (txt) => {
-    const t = norm(txt)
-    if (!t) return null
-    return todosClientes.find((c) => {
-      const e = norm(c.empresa)
-      return e && (t.includes(e) || e.includes(t))
-    })
-  }
 
   // Monta a lista para conferir: cliente, repetido, marcado ou não
   const itens = useMemo(() => {
     if (!linhas) return []
-    return linhas
-      .filter((l) => l.valida)
-      .map((l) => {
-        if (l.tipo === 'despesa') {
-          const repetido = dados.recibos.some((r) => r.data === l.data && Math.abs(r.valor - l.valor) < 0.01)
-          const cat = categoria[l.i] || l.categoria
-          return { ...l, categoria: cat, repetido, marcado: fora[l.i] === undefined ? !repetido : !fora[l.i] }
-        }
-        const cli = escolha[l.i] ? todosClientes.find((c) => c.id === escolha[l.i]) : acharCliente(l.descricao) || acharCliente(l.sugerido)
-        const repetido = Boolean(cli) && dados.cobrancas.some((c) => c.cliente === cli.id && c.vencimento.slice(0, 7) === l.data.slice(0, 7) && Math.abs(c.valor - l.valor) < 0.01)
-        const pode = Boolean(cli)
-        return { ...l, cliente: cli?.id || '', repetido, semCliente: !cli, marcado: pode && (fora[l.i] === undefined ? !repetido : !fora[l.i]) }
-      })
-  }, [linhas, dados, fora, escolha, categoria, todosClientes]) // eslint-disable-line react-hooks/exhaustive-deps
+    const validas = linhas.filter((l) => l.valida)
+    const desp = validas.filter((l) => l.tipo === 'despesa')
+    const rec = validas
+      .filter((l) => l.tipo !== 'despesa')
+      .map((l) => ({ ...l, cliente: (escolha[l.i] ? todosClientes.find((c) => c.id === escolha[l.i]) : clienteDaLinha(todosClientes, l))?.id || '' }))
+    const chaveDesp = (x) => [x.data, centavos(x.valor), texto(x.descricao)].join('|')
+    const chaveRec = (x) => [x.cliente, x.vencimento || x.data, centavos(x.valor), texto(x.descricao)].join('|')
+    const jaDesp = repetidas(desp, dados.recibos, chaveDesp, (x) => [x.data, centavos(x.valor)].join('|'))
+    const jaRec = repetidas(rec.filter((l) => l.cliente), dados.cobrancas, chaveRec, (x) => [x.cliente, (x.vencimento || x.data).slice(0, 7), centavos(x.valor)].join('|'))
+    const vezDesp = numerarIguais(desp, chaveDesp)
+    const vezRec = numerarIguais(rec, chaveRec)
+    const marcar = (l, repetido) => (fora[l.i] === undefined ? !repetido : !fora[l.i])
+    return [
+      ...desp.map((l) => ({ ...l, categoria: categoria[l.i] || l.categoria, vez: vezDesp.get(l.i), repetido: jaDesp.has(l.i), marcado: marcar(l, jaDesp.has(l.i)) })),
+      ...rec.map((l) => ({ ...l, vez: vezRec.get(l.i), repetido: jaRec.has(l.i), semCliente: !l.cliente, marcado: Boolean(l.cliente) && marcar(l, jaRec.has(l.i)) })),
+    ]
+  }, [linhas, dados, fora, escolha, categoria, todosClientes])
 
   const receitas = itens.filter((x) => x.tipo === 'receita')
   const despesas = itens.filter((x) => x.tipo === 'despesa')
@@ -158,8 +150,8 @@ export function ImportarModal({ aberto, onClose, clientes, dados, onImportado })
     setErro('')
     try {
       const r = await api.importarFin({
-        cobrancas: marcadas(receitas).map((x) => ({ cliente: x.cliente, descricao: x.descricao, valor: x.valor, vencimento: x.data, status: 'pago', pago_em: x.data })),
-        recibos: marcadas(despesas).map((x) => ({ descricao: x.descricao, categoria: x.categoria, valor: x.valor, data: x.data })),
+        cobrancas: marcadas(receitas).map((x) => ({ cliente: x.cliente, descricao: x.descricao, valor: x.valor, vencimento: x.data, status: 'pago', pago_em: x.data, vez: x.vez })),
+        recibos: marcadas(despesas).map((x) => ({ descricao: x.descricao, categoria: x.categoria, valor: x.valor, data: x.data, vez: x.vez })),
       })
       fechar()
       onImportado(`Importado: ${r.cobrancas} recebimento(s) e ${r.recibos} despesa(s)${r.repetidos ? ` · ${r.repetidos} já existiam e foram pulados` : ''}`)

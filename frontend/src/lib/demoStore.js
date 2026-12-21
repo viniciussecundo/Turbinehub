@@ -235,6 +235,13 @@ export const demoStore = {
     if (!autorizado(autorizacao)) throw new Error('Só um CEO pode excluir perfis.')
     const r = db.usuarios.find((u) => u.id === id)
     if (ceo(r) && db.usuarios.filter(ceo).length <= 1) throw new Error('Precisa existir pelo menos um CEO.')
+    const pendentes = db.conteudos.filter(
+      (c) => (c.trafego?.perfil === id && c.trafego.status !== 'encerrado') || (c.status !== 'postado' && (c.envolvidos || []).some((e) => e.perfil === id && !e.feito)),
+    )
+    if (pendentes.length) {
+      const nomes = pendentes.slice(0, 3).map((c) => `“${c.titulo}”`).join(', ')
+      throw new Error(`${r.nome} ainda tem trabalho em aberto em ${nomes}${pendentes.length > 3 ? ` e mais ${pendentes.length - 3}` : ''}. Passe para outra pessoa ou conclua antes de excluir.`)
+    }
     db.usuarios = db.usuarios.filter((u) => u.id !== id)
     if (db.sessao === id) db.sessao = null
     persist()
@@ -277,6 +284,7 @@ export const demoStore = {
   async deleteTag(id) {
     exigirCEO()
     if (db.tags.find((t) => t.id === id)?.base) throw new Error('A tag @todos não pode ser excluída.')
+    if (['social', 'trafego'].includes(id)) throw new Error('Esta tag define um papel do fluxo e não pode ser excluída. Se quiser, mude o nome ou a cor.')
     db.tags = db.tags.filter((t) => t.id !== id)
     db.usuarios.forEach((u) => (u.tags = u.tags.filter((t) => t !== id)))
     persist()
@@ -374,10 +382,15 @@ export const demoStore = {
     let cobrancas = 0
     let despesas = 0
     const puladas = []
+    const comecam = []
     const usadas = new Set()
     for (const k of db.contratos) {
       if (k.situacao !== 'ativo' || (k.inicio && k.inicio > fimMes) || !db.clientes.some((c) => c.id === k.cliente)) continue
       if (db.cobrancas.some((c) => c.contrato === k.id && (c.competencia || c.vencimento).startsWith(mes))) continue
+      if (k.inicio && dataDo(k.dia) < k.inicio) {
+        comecam.push({ cliente: k.cliente, valor: k.valor })
+        continue
+      }
       const solta = db.cobrancas.find((c) => !c.contrato && !usadas.has(c.id) && c.status !== 'cancelado' && c.cliente === k.cliente && c.vencimento.startsWith(mes) && Math.abs(c.valor - k.valor) < 0.01)
       if (solta) {
         usadas.add(solta.id)
@@ -393,7 +406,7 @@ export const demoStore = {
       despesas++
     }
     persist()
-    return { cobrancas, despesas, puladas }
+    return { cobrancas, despesas, puladas, comecam }
   },
   async getFinConfig() {
     exigirArea('financeiro')
@@ -479,18 +492,20 @@ export const demoStore = {
   async importarFin({ cobrancas = [], recibos = [] }) {
     exigirArea('financeiro')
     const k = (...p) => p.map((x) => String(x ?? '').trim().toLowerCase()).join('|')
-    const jaCob = new Set((db.cobrancas || []).map((x) => k(x.cliente, x.vencimento, x.valor, x.descricao)))
-    const jaRec = new Set((db.recibos || []).map((x) => k(x.data, x.valor, x.descricao)))
+    // igual ao servidor: linhas iguais na planilha são lançamentos diferentes (vez = 0, 1, 2…)
+    const contar = (l) => l.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map())
+    const jaCob = contar((db.cobrancas || []).map((x) => k(x.cliente, x.vencimento, x.valor, x.descricao)))
+    const jaRec = contar((db.recibos || []).map((x) => k(x.data, x.valor, x.descricao)))
     let repetidos = 0
     let nCob = 0
     let nRec = 0
-    for (const x of cobrancas) {
-      if (jaCob.has(k(x.cliente, x.vencimento, x.valor, x.descricao))) { repetidos++; continue }
+    for (const { vez = 0, ...x } of cobrancas) {
+      if (vez < (jaCob.get(k(x.cliente, x.vencimento, x.valor, x.descricao)) || 0)) { repetidos++; continue }
       ;(db.cobrancas ||= []).push({ id: uid(), status: 'pago', forma: 'Pix', pago_em: x.vencimento, comprovante: '', obs: 'Importado', contrato: '', ...x })
       nCob++
     }
-    for (const x of recibos) {
-      if (jaRec.has(k(x.data, x.valor, x.descricao))) { repetidos++; continue }
+    for (const { vez = 0, ...x } of recibos) {
+      if (vez < (jaRec.get(k(x.data, x.valor, x.descricao)) || 0)) { repetidos++; continue }
       ;(db.recibos ||= []).push({ id: uid(), categoria: 'Outros', arquivo: '', obs: 'Importado', fixa: '', ...x })
       nRec++
     }
@@ -614,6 +629,7 @@ export const demoStore = {
   async deleteConteudo(id) {
     db.conteudos = db.conteudos.filter((c) => c.id !== id)
     db.comentarios = db.comentarios.filter((c) => c.conteudo !== id)
+    for (const e of db.eventos || []) if (e.conteudo === id) e.conteudo = ''
     persist()
   },
   arteUrl(conteudo) {
@@ -621,6 +637,13 @@ export const demoStore = {
   },
   arquivoUrl(conteudo, campo) {
     return conteudo?.[campo] || ''
+  },
+  async enviarArquivo(id, campo, arquivo) {
+    const c = db.conteudos.find((x) => x.id === id)
+    if (!c) throw new Error('Conteúdo não encontrado.')
+    c[campo] = await paraDataURL(arquivo)
+    persist()
+    return { ...c }
   },
   async addAnexo(id, campo, arquivo) {
     const c = db.conteudos.find((x) => x.id === id)

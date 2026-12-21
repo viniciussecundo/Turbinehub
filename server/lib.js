@@ -175,6 +175,28 @@ export async function salvarArquivo(r2, pasta, id, arquivo, { tipos, maxMB }) {
   return key
 }
 
+// Arquivo mandado como corpo puro do envio (sem formulário): vai direto para o R2, sem passar inteiro pela
+// memória do Worker (limite de 128 MB) — um vídeo de 90 MB num formulário podia derrubar o envio.
+export async function receberArquivo(r2, pasta, id, req, nomeOriginal, { tipos, maxMB }) {
+  if (!r2) throw erro(500, 'Armazenamento de arquivos não está ligado ao projeto (binding "ARQUIVOS").')
+  const tipo = (req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+  if (!tipos.includes(tipo)) throw erro(400, 'Tipo de arquivo não aceito.')
+  const tamanho = Number(req.headers.get('content-length'))
+  if (!req.body || !Number.isInteger(tamanho) || tamanho <= 0) throw erro(400, 'Escolha um arquivo.')
+  if (tamanho > maxMB * 1024 * 1024) throw erro(400, `Arquivo maior que ${maxMB} MB.`)
+  const nome = String(nomeOriginal || 'arquivo').slice(-120)
+  const chave = `${pasta}/${id}/${Date.now()}-${nome.replace(/[^\w.-]+/g, '_').slice(-80)}`
+  // o R2 só aceita um fluxo de tamanho conhecido; se o envio cair no meio, nada é gravado
+  const fluxo = new FixedLengthStream(tamanho)
+  const copia = req.body.pipeTo(fluxo.writable)
+  try {
+    await Promise.all([copia, r2.put(chave, fluxo.readable, { httpMetadata: { contentType: tipo } })])
+  } catch {
+    throw erro(400, 'O envio do arquivo foi interrompido. Tente de novo.')
+  }
+  return { chave, nome, tipo, tamanho }
+}
+
 // Serve o arquivo; aceita "Range" (o iPhone exige isso para tocar vídeo)
 export async function servirArquivo(r2, key, faixa) {
   if (!key) throw erro(404, 'Sem arquivo anexado.')

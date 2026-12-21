@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { CORES_CLIENTE, SITUACOES, STATUS_CLIENTE, brl, dataCurta, hojeISO, linkInsta, linkWhats } from '../lib/constants'
 import { renovacao } from '../lib/financas'
+import { encerrado } from '../lib/trafego'
 import { Avatar, Campo, Modal, clicavel, inputCls, focoAuto } from './ui'
 import { Fab } from './Shell'
 
@@ -61,8 +62,9 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
     const out = {}
     for (const c of conteudos) {
       const o = (out[c.cliente] ||= { pendentes: 0, proximo: '' })
-      if (c.status !== 'postado') o.pendentes++
-      if (c.data_publicacao >= hoje && c.status !== 'postado' && (!o.proximo || c.data_publicacao < o.proximo)) o.proximo = c.data_publicacao
+      if (encerrado(c)) continue
+      o.pendentes++
+      if (c.data_publicacao >= hoje && (!o.proximo || c.data_publicacao < o.proximo)) o.proximo = c.data_publicacao
     }
     return out
   }, [conteudos])
@@ -194,7 +196,7 @@ function ClienteModal({ aberto, cliente, usuarios, total, contratos, onIrFinance
     if (!aberto) return
     setErro('')
     setF(cliente ? { ...vazio(), ...cliente } : { ...vazio(), cor: CORES_CLIENTE[total % CORES_CLIENTE.length] })
-  }, [aberto, cliente, total])
+  }, [aberto, cliente?.id]) // eslint-disable-line react-hooks/exhaustive-deps -- só ao abrir: alguém cadastrar outro cliente não pode apagar o que está sendo digitado
 
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
 

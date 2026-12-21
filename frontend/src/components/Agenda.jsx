@@ -8,7 +8,7 @@ import { ehMinha, diasUteisAntes, participantes } from '../lib/prazo'
 import { SeloEntregas } from './Gamificacao'
 import { sequenciaEntregas } from '../lib/gamificacao'
 import { estadoFluxo, precisaRevisar, prazoRevisao, quemFaz } from '../lib/fluxo'
-import { trafegoDe } from '../lib/trafego'
+import { encerrado, trafegoDe } from '../lib/trafego'
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -46,7 +46,7 @@ function rotuloDia(data, hoje) {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, notificar, onAlterado, onAbrirConteudo, onEntregar, novoPadrao, onSessaoExpirada }) {
+export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, notificar, onAlterado, onAbrirConteudo, onEntregar, novoPadrao, onNovoPadraoUsado, onSessaoExpirada }) {
   const h = new Date()
   const hoje = hojeISO()
   const [mes, setMes] = useState({ y: h.getFullYear(), m: h.getMonth() })
@@ -65,7 +65,8 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
     const { chave, ...padrao } = novoPadrao
     setQuem('equipe')
     setModal({ padrao })
-  }, [novoPadrao])
+    onNovoPadraoUsado?.() // senão o formulário abriria de novo toda vez que a pessoa voltasse para a Agenda
+  }, [novoPadrao]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!verFin) return setCobrancas([])
@@ -108,7 +109,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
     // Agenda da equipe = as etapas de todo mundo
     if (filtros.producao && verPosts) {
       for (const c of conteudos) {
-        if (c.status === 'postado') continue
+        if (encerrado(c)) continue
         const cli = mapas.clientes[c.cliente]
         const fluxo = estadoFluxo(c)
         const pub = c.data_publicacao && `publica ${c.data_publicacao.slice(8, 10)}/${c.data_publicacao.slice(5, 7)}`

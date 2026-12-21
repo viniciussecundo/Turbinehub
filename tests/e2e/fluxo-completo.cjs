@@ -90,6 +90,9 @@ function png() {
   await a.getByText('R$ 1.797,00/mês').waitFor()
   await a.getByPlaceholder('Plano Crescimento + Encarte').fill('Social media + tráfego')
   await a.locator('form input[type=number]').last().fill('15')
+  // começa no dia 1º: contrato que começa depois do dia do pagamento só cobra no mês seguinte
+  const inicio = a.locator('form input[type=date]').nth(0)
+  await inicio.fill((await inicio.inputValue()).slice(0, 8) + '01')
   const ren = new Date(Date.now() + 20 * 86400e3)
   await a.locator('form input[type=date]').nth(1).fill(ren.toISOString().slice(0, 10))
   await a.getByText(/Renova em 2\d dia/).first().waitFor()
