@@ -184,6 +184,10 @@ export function saldos(movimentos = [], est = {}) {
   return out
 }
 
+// Reserva como estava ANTES da divisão deste mês. É ela que diz se a reserva já estava cheia: usar o saldo atual
+// fazia o "Atualizar" desviar (e tirar do pote) justamente o dinheiro do mês que encheu a reserva.
+export const reservaAntesDoMes = (movimentos = [], est = {}, mes) => saldos(movimentos.filter((m) => !m.mes || m.mes < mes), est).reserva
+
 // O saldo do reinvestimento enche os objetivos na ordem; `porMes` = quanto entra por mês (para "faltam N meses")
 export function encherObjetivos(objetivos = [], saldo = 0, porMes = 0) {
   let resta = Math.max(0, saldo)

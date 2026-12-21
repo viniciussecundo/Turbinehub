@@ -12,6 +12,7 @@ import {
   gastosPorCategoria,
   mediaCategoria,
   projetar,
+  reservaAntesDoMes,
   saldos,
   soma,
 } from '../lib/financas'
@@ -139,9 +140,10 @@ export function Estrategia({ r, est, mes, recibos, acao }) {
   const planejado = { entra: r.recorrente, sai: r.custoFixo }
   const realizado = { entra: r.recebido, sai: r.despesas }
   const atual = modo === 'planejado' ? planejado : realizado
-  const div = dividir(atual.entra - atual.sai, est, socios, reservaCheia)
-  const divPlan = dividir(planejado.entra - planejado.sai, est, socios, reservaCheia)
-  const divReal = dividir(realizado.entra - realizado.sai, est, socios, reservaCheia)
+  const cheiaAntes = r.metaReserva > 0 && reservaAntesDoMes(est.movimentos, est, mes) >= r.metaReserva
+  const div = dividir(atual.entra - atual.sai, est, socios, cheiaAntes)
+  const divPlan = dividir(planejado.entra - planejado.sai, est, socios, cheiaAntes)
+  const divReal = dividir(realizado.entra - realizado.sai, est, socios, cheiaAntes)
   const guardadoMes = (est.movimentos || []).filter((m) => m.mes === mes)
   const faltaReserva = Math.max(0, r.metaReserva - saldo.reserva)
   const mesesFalta = divPlan.res > 0 ? Math.ceil(faltaReserva / divPlan.res) : null
@@ -152,7 +154,7 @@ export function Estrategia({ r, est, mes, recibos, acao }) {
     est.limites || {},
     CATS,
   )
-  const objetivos = encherObjetivos(est.objetivos, saldo.reinvest, divPlan.rei)
+  const objetivos = encherObjetivos(est.objetivos, saldo.reinvest, dividir(planejado.entra - planejado.sai, est, socios, reservaCheia).rei)
   const concluidos = (est.objetivos || []).filter((o) => o.feito_em)
 
   // ---- Avisos
@@ -182,7 +184,7 @@ export function Estrategia({ r, est, mes, recibos, acao }) {
 
   // ---- E se…?
   const simEst = { ...est, pct_socios: s.pct_socios, pct_reserva: s.pct_reserva, pct_reinvest: s.pct_reinvest, pct_impostos: s.pct_impostos }
-  const simDiv = dividir(num(s.fat) - planejado.sai - num(s.gasto), simEst, socios, reservaCheia)
+  const simDiv = dividir(num(s.fat) - planejado.sai - num(s.gasto), simEst, socios, cheiaAntes)
   const totalPct = somaPct(s)
   const pctMudou = PCTS.some(([k]) => (s[k] || 0) !== (est[k] || 0))
   const simMudou = pctMudou || num(s.fat) !== Math.round(r.recorrente * 100) / 100 || num(s.gasto) !== 0

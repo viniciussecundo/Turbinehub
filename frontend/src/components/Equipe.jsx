@@ -270,7 +270,9 @@ function TagModal({ tag, onClose, onSalvo, tratar }) {
         </div>
         {erro && <p className="text-sm text-red-600">{erro}</p>}
         <div className="flex items-center justify-between">
-          {tag.id && !ehBase ? (
+          {['social', 'trafego'].includes(tag.id) ? (
+            <span className="mr-3 text-xs text-slate-500">Papel do fluxo: não dá para excluir.</span>
+          ) : tag.id && !ehBase ? (
             confirmar ? (
               <span className="text-sm">
                 Excluir a tag? <button type="button" onClick={excluir} className="font-semibold text-red-600 underline">Sim</button>{' '}

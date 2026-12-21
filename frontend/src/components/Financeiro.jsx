@@ -88,8 +88,11 @@ export function Financeiro({ clientes, mapas, onSessaoExpirada, notificar, ceo =
     try {
       const n = await api.gerarMes(mes)
       const puladas = n.puladas || []
-      const aviso = puladas.length ? ` · Pulei ${puladas.map((p) => mapas.clientes[p.cliente]?.empresa || 'cliente').join(', ')}: já tinha cobrança do mesmo valor no mês` : ''
-      if (!n.cobrancas && !n.despesas && puladas.length) notificar(`Nada novo em ${nomeMes(mes)}${aviso}`)
+      const nomes = (l) => l.map((p) => mapas.clientes[p.cliente]?.empresa || 'cliente').join(', ')
+      const comecam = n.comecam || []
+      const avisoInicio = comecam.length ? ` · ${nomes(comecam)}: o contrato começa depois do dia do pagamento, a 1ª cobrança é no mês seguinte` : ''
+      const aviso = (puladas.length ? ` · Pulei ${nomes(puladas)}: já tinha cobrança do mesmo valor no mês` : '') + avisoInicio
+      if (!n.cobrancas && !n.despesas && aviso) notificar(`Nada novo em ${nomeMes(mes)}${aviso}`)
       else if (!n.cobrancas && !n.despesas) notificar(dados?.contratos.length ? `${nomeMes(mes)} já está gerado.` : 'Cadastre os contratos primeiro (aba Contratos).')
       else notificar(`⚡ ${nomeMes(mes)}: ${n.cobrancas} cobrança(s) e ${n.despesas} despesa(s) fixa(s) lançadas${aviso}`)
       carregar()

@@ -13,7 +13,7 @@ import { HTTPException } from 'hono/http-exception'
 import {
   AREAS, MAX_CEOS, SESSAO_DIAS, MIME_DOC, MIME_IMAGEM, MIME_MIDIA, MIME_BRUTO, MAX_MIDIA_MB,
   agora, assinar, bumpVersao, codigoValido, confereCodigo, erro, garantirBanco, hashCodigo,
-  json, lerCorpo, limpar, novoId, salvarArquivo, servirArquivo, verificar,
+  json, lerCorpo, limpar, novoId, receberArquivo, salvarArquivo, servirArquivo, verificar,
 } from './lib.js'
 import { lerDinheiro } from '../frontend/src/lib/dinheiro.js'
 
@@ -343,6 +343,17 @@ app.delete('/perfis/:id', async (c) => {
   const p = await acharPerfil(db, c.req.param('id'))
   if (!p) throw erro(404, 'Perfil não encontrado.')
   if (p.ceo && (await totalCEOs(db)) <= 1) throw erro(400, 'Precisa existir pelo menos um CEO.')
+  // com trabalho em aberto o fluxo travaria (a etapa ficaria na vez de ninguém): primeiro passa para outra pessoa
+  const pendentes = (await db.prepare('SELECT titulo, status, envolvidos, trafego FROM conteudos').all()).results.filter((x) => {
+    const t = lerTrafego(x.trafego)
+    if (t && t.perfil === p.id && t.status !== 'encerrado') return true
+    return x.status !== 'postado' && json(x.envolvidos).some((e) => e.perfil === p.id && !e.feito)
+  })
+  if (pendentes.length) {
+    const nomes = pendentes.slice(0, 3).map((x) => `“${x.titulo}”`).join(', ')
+    const resto = pendentes.length > 3 ? ` e mais ${pendentes.length - 3}` : ''
+    throw erro(400, `${p.nome} ainda tem trabalho em aberto em ${nomes}${resto}. Passe para outra pessoa ou conclua antes de excluir.`)
+  }
   await db.batch([
     db.prepare('DELETE FROM perfis WHERE id = ?').bind(p.id),
     db.prepare("UPDATE conteudos SET responsavel = '' WHERE responsavel = ?").bind(p.id),
@@ -418,12 +429,15 @@ app.patch('/tags/:id', async (c) => {
   return c.json({ ...tag, base: Boolean(tag.base), permissoes: json(tag.permissoes) })
 })
 
+// Papéis do fluxo: sem elas ninguém agenda, posta ou cuida do tráfego
+const TAGS_PAPEL = ['social', 'trafego']
 app.delete('/tags/:id', async (c) => {
   exigirCEO(c)
   const db = c.env.DB
   const tag = await db.prepare('SELECT * FROM tags WHERE id = ?').bind(c.req.param('id')).first()
   if (!tag) throw erro(404, 'Tag não encontrada.')
   if (tag.base) throw erro(400, 'A tag @todos não pode ser excluída.')
+  if (TAGS_PAPEL.includes(tag.id)) throw erro(400, `A tag ${tag.nome} define um papel do fluxo e não pode ser excluída. Se quiser, mude o nome ou a cor.`)
   const { results } = await db.prepare('SELECT id, tags FROM perfis').all()
   const ajustes = results
     .filter((p) => json(p.tags).includes(tag.id))
@@ -456,6 +470,8 @@ app.get('/tudo', async (c) => {
   const db = c.env.DB
   const perms = c.get('permissoes')
   const pode = (a) => perms.includes(a)
+  // lida ANTES dos dados: se alguém gravar no meio da leitura, a próxima checagem percebe e recarrega
+  const versao = await db.prepare("SELECT valor FROM meta WHERE chave = 'versao'").first()
   const [perfis, tags, clientes, conteudos, atividades, comentarios, eventos, anexos, campanhas] = await Promise.all([
     db.prepare('SELECT * FROM perfis ORDER BY created').all(),
     listarTags(db),
@@ -479,7 +495,6 @@ app.get('/tudo', async (c) => {
   ])
   const porConteudo = {}
   for (const a of anexos.results) (porConteudo[a.conteudo] ||= []).push(a)
-  const versao = await db.prepare("SELECT valor FROM meta WHERE chave = 'versao'").first()
   return c.json({
     versao: versao?.valor || 0,
     perfil: { ...publico(c.get('perfil')), permissoes: perms },
@@ -585,12 +600,13 @@ async function envolvidosValidos(db, valor, anteriores = [], eu = '') {
   const out = []
   for (const e of lista) {
     const perfil = String(e?.perfil || '')
-    if (!ids.has(perfil)) continue
     let id = String(e?.id || '')
     if (!/^[a-z0-9]{4,20}$/i.test(id) || vistos.has(id)) id = ''
     // etapa antiga: pelo id; registros de antes das etapas (sem id) casam pela pessoa
     let antes = id ? anteriores.find((x) => x.id === id) : null
     if (!antes) antes = anteriores.find((x, k) => !x.id && x.perfil === perfil && !usados.has(k))
+    // quem saiu da equipe só continua nas etapas que já entregou (histórico)
+    if (!ids.has(perfil) && !(antes?.feito && antes.perfil === perfil)) continue
     if (antes) usados.add(anteriores.indexOf(antes))
     if (!id) id = novoId()
     vistos.add(id)
@@ -763,7 +779,7 @@ async function salvarConteudo(c, id) {
 
   const cols = Object.keys(SPEC_CONTEUDO)
     .filter((k) => !id || k in d)
-    .concat(Object.keys(ARQ_CONTEUDO), 'updated', ...(id && !temEnvolvidos ? [] : ['envolvidos']), ...(id ? [] : ['id', 'created']))
+    .concat(Object.keys(ARQ_CONTEUDO).filter((k) => !id || reg[k] !== atual[k]), 'updated', ...(id && !temEnvolvidos ? [] : ['envolvidos']), ...(id ? [] : ['id', 'created']))
   const sql = id
     ? `UPDATE conteudos SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`
     : `INSERT INTO conteudos (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
@@ -802,6 +818,7 @@ app.delete('/conteudos/:id', async (c) => {
     db.prepare('DELETE FROM conteudos WHERE id = ?').bind(atual.id),
     db.prepare('DELETE FROM comentarios WHERE conteudo = ?').bind(atual.id),
     db.prepare('DELETE FROM anexos WHERE conteudo = ?').bind(atual.id),
+    db.prepare("UPDATE eventos SET conteudo = '' WHERE conteudo = ?").bind(atual.id),
     bumpVersao(db),
   ])
   for (const campo of Object.keys(ARQ_CONTEUDO)) if (atual[campo]) await c.env.ARQUIVOS?.delete(atual[campo])
@@ -823,6 +840,27 @@ app.get('/conteudos/:id/arquivo/:campo', async (c) => {
   return servirArquivo(c.env.ARQUIVOS, r?.k, c.req.header('range'))
 })
 
+// Arquivo principal de uma caixa, mandado puro (o corpo do envio é o próprio arquivo): POST …/arquivo/arte?nome=foto.jpg
+app.post('/conteudos/:id/arquivo/:campo', async (c) => {
+  exigir(c, 'conteudos')
+  const db = c.env.DB
+  const campo = c.req.param('campo')
+  const cfg = Object.hasOwn(ARQ_CONTEUDO, campo) ? ARQ_CONTEUDO[campo] : null
+  if (!cfg) throw erro(400, 'Caixa de arquivo inválida.')
+  const { id } = await lerConteudo(c)
+  const novo = await receberArquivo(c.env.ARQUIVOS, cfg.pasta, id, c.req.raw, c.req.query('nome'), { tipos: cfg.tipos, maxMB: MAX_MIDIA_MB })
+  // o envio pode demorar minutos: lê de novo antes de gravar
+  const atual = await db.prepare('SELECT * FROM conteudos WHERE id = ?').bind(id).first()
+  if (!atual) {
+    await c.env.ARQUIVOS.delete(novo.chave)
+    throw erro(404, 'Conteúdo não encontrado.')
+  }
+  const t = agora()
+  await db.batch([db.prepare(`UPDATE conteudos SET ${campo} = ?, updated = ? WHERE id = ?`).bind(novo.chave, t, id), bumpVersao(db)])
+  if (atual[campo]) await c.env.ARQUIVOS.delete(atual[campo])
+  return c.json(saidaConteudo({ ...atual, [campo]: novo.chave, updated: t }))
+})
+
 // Arquivos extras de uma caixa (várias mídias por caixa). Sobe UM arquivo por envio:
 // assim cada arquivo pode ter até 95 MB sem estourar o limite de 100 MB por envio do Cloudflare.
 const MAX_ANEXOS = 40
@@ -830,22 +868,34 @@ app.post('/conteudos/:id/anexos', async (c) => {
   exigir(c, 'conteudos')
   const db = c.env.DB
   const atual = await lerConteudo(c)
-  const body = await lerCorpo(c)
-  const campo = String(body.campo || '')
-  const cfg = ARQ_CONTEUDO[campo]
+  // jeito atual: arquivo puro com ?campo=&nome=. O formulário continua aceito (página aberta desde antes da atualização)
+  const formulario = (c.req.header('content-type') || '').includes('multipart/form-data')
+  const body = formulario ? await lerCorpo(c) : {}
+  const campo = String((formulario ? body.campo : c.req.query('campo')) || '')
+  const cfg = Object.hasOwn(ARQ_CONTEUDO, campo) ? ARQ_CONTEUDO[campo] : null
   if (!cfg) throw erro(400, 'Caixa de arquivo inválida.')
-  if (!(body.arquivo instanceof File) || !body.arquivo.size) throw erro(400, 'Escolha um arquivo.')
+  if (formulario && (!(body.arquivo instanceof File) || !body.arquivo.size)) throw erro(400, 'Escolha um arquivo.')
   const n = await db.prepare('SELECT COUNT(*) AS n FROM anexos WHERE conteudo = ?').bind(atual.id).first()
   if ((n?.n || 0) >= MAX_ANEXOS) throw erro(400, `No máximo ${MAX_ANEXOS} arquivos extras por demanda. Use a pasta do Drive.`)
-  const chave = await salvarArquivo(c.env.ARQUIVOS, cfg.pasta, atual.id, body.arquivo, { tipos: cfg.tipos, maxMB: MAX_MIDIA_MB })
+  const limites = { tipos: cfg.tipos, maxMB: MAX_MIDIA_MB }
+  const arq = formulario
+    ? {
+        chave: await salvarArquivo(c.env.ARQUIVOS, cfg.pasta, atual.id, body.arquivo, limites),
+        nome: String(body.arquivo.name || 'arquivo').slice(-120),
+        tipo: body.arquivo.type,
+        tamanho: body.arquivo.size,
+      }
+    : await receberArquivo(c.env.ARQUIVOS, cfg.pasta, atual.id, c.req.raw, c.req.query('nome'), limites)
+  // excluíram a demanda enquanto o arquivo subia: não deixa arquivo solto
+  if (!(await db.prepare('SELECT id FROM conteudos WHERE id = ?').bind(atual.id).first())) {
+    await c.env.ARQUIVOS.delete(arq.chave)
+    throw erro(404, 'Conteúdo não encontrado.')
+  }
   const reg = {
     id: novoId(),
     conteudo: atual.id,
     campo,
-    chave,
-    nome: String(body.arquivo.name || 'arquivo').slice(-120),
-    tipo: body.arquivo.type,
-    tamanho: body.arquivo.size,
+    ...arq,
     autor: c.get('perfil').id,
     created: agora(),
   }
@@ -1373,8 +1423,17 @@ app.post('/fin-importar', async (c) => {
   if (cobs.length + recs.length > 1000) throw erro(400, 'Importe no máximo 1000 lançamentos por vez.')
   const clientes = new Set((await db.prepare('SELECT id FROM clientes').all()).results.map((x) => x.id))
   const chave = (...p) => p.map((x) => String(x ?? '').trim().toLowerCase()).join('|')
-  const jaCob = new Set((await db.prepare('SELECT cliente, vencimento, valor, descricao FROM cobrancas').all()).results.map((x) => chave(x.cliente, x.vencimento, x.valor, x.descricao)))
-  const jaRec = new Set((await db.prepare('SELECT data, valor, descricao FROM recibos').all()).results.map((x) => chave(x.data, x.valor, x.descricao)))
+  const contar = (lista) => lista.reduce((m, k) => m.set(k, (m.get(k) || 0) + 1), new Map())
+  const jaCob = contar((await db.prepare('SELECT cliente, vencimento, valor, descricao FROM cobrancas').all()).results.map((x) => chave(x.cliente, x.vencimento, x.valor, x.descricao)))
+  const jaRec = contar((await db.prepare('SELECT data, valor, descricao FROM recibos').all()).results.map((x) => chave(x.data, x.valor, x.descricao)))
+  // Duas linhas iguais na planilha são dois lançamentos de verdade (ex.: 2 Ubers do mesmo valor no dia).
+  // `vez` = é a 1ª (0), 2ª (1)… linha igual da planilha: só é repetida se o Hub já tem mais do que isso.
+  const vistas = new Map()
+  const repetida = (ja, tipo, k, vez) => {
+    const n = vistas.get(tipo + k) || 0
+    vistas.set(tipo + k, n + 1)
+    return (Number.isInteger(vez) && vez >= 0 ? vez : n) < (ja.get(k) || 0)
+  }
   const t = agora()
   const ops = []
   let repetidos = 0
@@ -1389,8 +1448,7 @@ app.post('/fin-importar', async (c) => {
     }
     if (!clientes.has(d.cliente)) throw erro(400, `Recebimento ${i + 1}: cliente não encontrado.`)
     const k = chave(d.cliente, d.vencimento, d.valor, d.descricao)
-    if (jaCob.has(k)) return repetidos++
-    jaCob.add(k)
+    if (repetida(jaCob, 'c', k, x.vez)) return repetidos++
     if (d.status === 'pago' && !d.pago_em) d.pago_em = d.vencimento
     ops.push(
       db.prepare(
@@ -1408,8 +1466,7 @@ app.post('/fin-importar', async (c) => {
       throw erro(400, `Despesa ${i + 1}: ${e.message}`)
     }
     const k = chave(d.data, d.valor, d.descricao)
-    if (jaRec.has(k)) return repetidos++
-    jaRec.add(k)
+    if (repetida(jaRec, 'r', k, x.vez)) return repetidos++
     ops.push(
       db.prepare(
         `INSERT INTO recibos (id, descricao, categoria, valor, data, arquivo, obs, fixa, created, updated)
@@ -1452,7 +1509,12 @@ app.post('/fin-gerar', async (c) => {
     soltas[k] = (soltas[k] || 0) + 1
   }
   const puladas = []
+  const comecam = [] // começou depois do dia do pagamento: a 1ª cobrança é no mês seguinte (senão já nasceria vencida)
   for (const k of contratos.filter((k) => !jaCob.has(k.id))) {
+    if (k.inicio && dataDo(k.dia) < k.inicio) {
+      comecam.push({ cliente: k.cliente, valor: k.valor })
+      continue
+    }
     const ch = chaveSolta(k.cliente, k.valor)
     if (soltas[ch] > 0) {
       soltas[ch]--
@@ -1483,7 +1545,7 @@ app.post('/fin-gerar', async (c) => {
     )
   }
   if (ops.length) await db.batch(ops)
-  return c.json({ cobrancas, despesas: ops.length - cobrancas, puladas })
+  return c.json({ cobrancas, despesas: ops.length - cobrancas, puladas, comecam })
 })
 
 // Metas e caixa do Financeiro

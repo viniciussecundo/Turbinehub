@@ -1,4 +1,4 @@
-import { ehSocial, trafegoDe } from './trafego'
+import { concluido, ehSocial, trafegoDe } from './trafego'
 // Fluxo de produção de um conteúdo: etapas em ordem, cada uma com uma pessoa.
 // Quem termina "entrega" e o bastão passa para a próxima etapa. Depois da última,
 // o responsável pelo post revisa e agenda. Fonte única dessas regras no front.
@@ -118,7 +118,7 @@ export function quemFaz(c) {
 // tipo: 'etapa' | 'revisao' | 'publicacao'
 export function prazoDaVez(c) {
   const pub = { tipo: 'publicacao', data: c?.data_publicacao || '' }
-  if (!c || ['agendado', 'postado'].includes(c.status)) return pub
+  if (!c || concluido(c)) return pub
   const lista = etapas(c)
   const st = estadoFluxo(c)
   if (st.pronto) return prazoRevisao(c) ? { tipo: 'revisao', data: prazoRevisao(c) } : pub

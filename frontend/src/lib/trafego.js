@@ -52,5 +52,9 @@ export const cuidaDoTrafego = (c, eu) => {
 export const ehAnuncio = (c) => Boolean(trafegoDe(c)?.anuncio)
 // some do Kanban quando o tráfego aprova (a partir daí ela vive só no quadro do tráfego)
 export const anuncioForaDoKanban = (c) => ehAnuncio(c) && trafegoDe(c).status !== 'producao'
+// trabalho terminado: post agendado/postado ou peça de anúncio já aprovada (não atrasa nem cobra mais ninguém)
+export const concluido = (c) => ['agendado', 'postado'].includes(c?.status) || anuncioForaDoKanban(c)
+// saiu das listas de "a fazer": postado ou peça de anúncio já aprovada
+export const encerrado = (c) => c?.status === 'postado' || anuncioForaDoKanban(c)
 // pode ir para o tráfego a partir de "Agendado"
 export const prontoParaTrafego = (c) => ['agendado', 'postado'].includes(c?.status)

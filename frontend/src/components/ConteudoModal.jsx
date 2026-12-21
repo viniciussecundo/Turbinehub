@@ -98,11 +98,8 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
       for (const k of CAMPOS_ARQUIVO) {
         const f = arquivos[k]
         if (f && f.size > MAX_MB * 1024 * 1024) throw new Error(`O arquivo "${f.name}" passa de ${MAX_MB} MB. Use o link do Drive.`)
-        if (f) dados[k] = f
-        else if (remover[k]) dados[`remover_${k}`] = 'true'
+        if (!f && remover[k]) dados[`remover_${k}`] = 'true'
       }
-      const soma = CAMPOS_ARQUIVO.reduce((t, k) => t + (arquivos[k]?.size || 0), 0)
-      if (soma > MAX_MB * 1024 * 1024) throw new Error(`Os arquivos juntos passam de ${MAX_MB} MB. Envie um por vez ou use o link do Drive.`)
       if (form.envolvidos.some((e) => !e.perfil && (e.tarefa || '').trim())) throw new Error('Escolha a pessoa de cada etapa do fluxo (ou tire a etapa).')
       dados.envolvidos = form.envolvidos.filter((e) => e.perfil)
       // qualquer pessoa pode começar: quem cria sem montar etapas entra como "Criação" e quem posta aprova no fim
@@ -111,30 +108,31 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
       const idAtual = conteudo?.id || idSalvo
       for (const k of CAMPOS_ARQUIVO) for (const f of extras[k]) if (f.size > MAX_MB * 1024 * 1024) throw new Error(`O arquivo "${f.name}" passa de ${MAX_MB} MB. Use o link do Drive.`)
       for (const k of Object.keys(dados)) {
-        if (dados[k] instanceof File || k.startsWith('remover_')) continue
+        if (k.startsWith('remover_')) continue
         if (!CAMPOS_FORM.includes(k) || (idAtual && base.current && igual(k, dados[k], base.current[k]))) delete dados[k]
       }
-      const salvo = await api.saveConteudo(dados, idAtual)
+      let salvo = await api.saveConteudo(dados, idAtual)
       base.current = vazio(form)
       // para o feed: o que mudou por outra pessoa enquanto a ficha estava aberta não é "minha" mudança
       const antes = conteudo && { ...conteudo, ...('status' in dados ? {} : { status: salvo.status }), ...('envolvidos' in dados ? {} : { envolvidos: salvo.envolvidos }) }
       setIdSalvo(salvo.id)
-      // arquivos extras: tira os marcados e sobe os novos, um por vez (cada um até o limite)
-      const fila = CAMPOS_ARQUIVO.flatMap((k) => extras[k].map((f) => [k, f]))
+      setRemover(semRemocao)
+      // arquivos: tira os extras marcados e sobe os novos, um por vez (cada um até o limite) — primeiro o principal de cada caixa
+      const fila = CAMPOS_ARQUIVO.flatMap((k) => [...(arquivos[k] ? [[k, arquivos[k], true]] : []), ...extras[k].map((f) => [k, f, false])])
       let anexos = (conteudo?.anexos || []).filter((a) => !tirarAnexos.includes(a.id))
       for (const aid of tirarAnexos) await api.deleteAnexo(salvo.id, aid).catch(() => {})
       setTirarAnexos([])
       for (let i = 0; i < fila.length; i++) {
-        const [k, f] = fila[i]
+        const [k, f, principal] = fila[i]
         setProgresso(`Enviando ${i + 1} de ${fila.length}…`)
         try {
-          anexos = [...anexos, await api.addAnexo(salvo.id, k, f)]
+          if (principal) salvo = await api.enviarArquivo(salvo.id, k, f)
+          else anexos = [...anexos, await api.addAnexo(salvo.id, k, f)]
         } catch (err) {
           // o que já subiu sai da fila; o resto fica para tentar de novo
           const subiram = fila.slice(0, i)
           setExtras((ex) => Object.fromEntries(CAMPOS_ARQUIVO.map((c) => [c, ex[c].filter((x) => !subiram.some(([, s]) => s === x))])))
-          setArquivos(semArquivos)
-          setRemover(semRemocao)
+          setArquivos((a) => Object.fromEntries(CAMPOS_ARQUIVO.map((c) => [c, subiram.some(([, s]) => s === a[c]) ? null : a[c]])))
           await onSalvo({ ...salvo, anexos }, antes)
           throw new Error(`O post foi salvo, mas “${f.name}” não subiu (${err?.message || 'erro'}). Toque em Salvar para tentar de novo os que faltam.`)
         }

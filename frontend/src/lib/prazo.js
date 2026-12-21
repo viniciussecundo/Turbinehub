@@ -1,5 +1,6 @@
 // Quem participa de uma demanda e quão perto está a entrega
 import { hojeISO } from './constants'
+import { concluido } from './trafego'
 
 export const participantes = (c) => [...new Set([c?.responsavel, ...(c?.envolvidos || []).map((e) => e.perfil)].filter(Boolean))]
 
@@ -68,14 +69,14 @@ export const minhaEntrega = (c, eu) => (c?.envolvidos || []).find((e) => e.perfi
 
 // Urgência "para mim": minha data de entrega se houver; senão a da publicação
 export const urgenciaPara = (c, eu) => {
-  if (['agendado', 'postado'].includes(c?.status)) return null
+  if (concluido(c)) return null
   const minha = minhaEntrega(c, eu)
   return minha ? urgenciaData(minha.entrega) : urgencia(c)
 }
 
-// nivel: atrasado | hoje | amanha | breve | null (só para o que ainda não foi agendado/postado)
+// nivel: atrasado | hoje | amanha | breve | null (só para o que ainda não terminou: ver `concluido()`)
 export function urgencia(c) {
-  if (!c?.data_publicacao || ['agendado', 'postado'].includes(c.status)) return null
+  if (!c?.data_publicacao || concluido(c)) return null
   const d = diasAte(c.data_publicacao)
   if (d < 0) return { nivel: 'atrasado', dias: -d, rotulo: d === -1 ? '⚠️ Atrasado 1 dia' : `⚠️ Atrasado ${-d} dias` }
   if (d === 0) return { nivel: 'hoje', dias: 0, rotulo: '🔥 Entrega hoje' }
