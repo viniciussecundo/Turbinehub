@@ -23,7 +23,7 @@ function png() {
   const nav = async (p) => (await p.locator('header nav button').allInnerTexts()).join(', ')
   const entrar = async (p, nome, codigo) => {
     await p.getByRole('button', { name: new RegExp(nome) }).first().click()
-    await p.getByLabel('Código').fill(codigo)
+    await p.getByLabel('Código', { exact: true }).fill(codigo)
     await p.getByRole('button', { name: 'Entrar', exact: true }).click()
     await p.getByRole('button', { name: 'Equipe', exact: true }).waitFor()
   }
@@ -126,7 +126,9 @@ function png() {
   await pw2.nth(0).fill('2468'); await pw2.nth(1).fill('2468')
   await b.locator('select').selectOption({ label: 'Bia' })
   await b.getByPlaceholder('Código do CEO').fill('987654')
-  await b.getByRole('button', { name: 'Salvar' }).click()
+  await b.getByRole('button', { name: 'Salvar' }).dblclick() // toque duplo não pode criar dois perfis
+  await b.getByText('Quem está usando?').waitFor()
+  if ((await b.getByRole('button', { name: /Lara/ }).count()) !== 1) throw new Error('toque duplo no Salvar criou o perfil duas vezes')
   await entrar(b, 'Lara', '2468')
   console.log('Lara (só @todos) vê:', await nav(b))
   const imgLara = await b.locator('img[src*="/api/conteudos/"]').count()

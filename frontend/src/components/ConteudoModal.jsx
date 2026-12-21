@@ -26,6 +26,12 @@ const vazio = (padrao) => ({
   envolvidos: Array.isArray(padrao?.envolvidos) ? padrao.envolvidos.filter(Boolean).map((e) => ({ perfil: '', tarefa: '', entrega: '', ...e })) : [],
 })
 
+// Só vai para o servidor o que a pessoa mudou de verdade: assim, salvar uma ficha aberta há tempo
+// não desfaz o que outra pessoa fez nesse meio-tempo (entrega, etapa do quadro, legenda…).
+const CAMPOS_FORM = Object.keys(vazio())
+const resumoEtapas = (l) => JSON.stringify((l || []).filter((e) => e.perfil).map((e) => [e.id || '', e.perfil, e.tarefa || '', e.entrega || '', Boolean(e.paralelo)]))
+const igual = (k, a, b) => (k === 'envolvidos' ? resumoEtapas(a) === resumoEtapas(b) : (a ?? '') === (b ?? ''))
+
 const semArquivos = { arte: null, bruto: null, resultado: null }
 const semRemocao = { arte: false, bruto: false, resultado: false }
 const semExtras = { arte: [], bruto: [], resultado: [] }
@@ -48,11 +54,13 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
   const [confirmarExclusao, setConfirmarExclusao] = useState(false)
   const [aba, setAba] = useState('resumo') // só no celular: a ficha vira abas
   const formRef = useRef(null)
+  const base = useRef(null) // como estava no servidor quando a ficha abriu (ou na última gravação)
   const conversaRef = useRef(null)
 
   useEffect(() => {
     if (!aberto) return
     setForm(conteudo ? vazio(conteudo) : vazio(padrao))
+    base.current = conteudo ? vazio(conteudo) : null
     setArquivos(semArquivos)
     setRemover(semRemocao)
     setExtras(semExtras)
@@ -99,10 +107,17 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
       dados.envolvidos = form.envolvidos.filter((e) => e.perfil)
       // qualquer pessoa pode começar: quem cria sem montar etapas entra como "Criação" e quem posta aprova no fim
       const criacaoSozinho = !editando && !dados.envolvidos.length && form.responsavel && form.responsavel !== sessao.id
-      if (criacaoSozinho) dados.envolvidos = [{ id: Math.random().toString(36).slice(2, 12), perfil: sessao.id, tarefa: 'Criação', feito: false, entrega: '' }]
+      if (criacaoSozinho && !idSalvo) dados.envolvidos = [{ id: Math.random().toString(36).slice(2, 12), perfil: sessao.id, tarefa: 'Criação', feito: false, entrega: '' }]
       const idAtual = conteudo?.id || idSalvo
       for (const k of CAMPOS_ARQUIVO) for (const f of extras[k]) if (f.size > MAX_MB * 1024 * 1024) throw new Error(`O arquivo "${f.name}" passa de ${MAX_MB} MB. Use o link do Drive.`)
+      for (const k of Object.keys(dados)) {
+        if (dados[k] instanceof File || k.startsWith('remover_')) continue
+        if (!CAMPOS_FORM.includes(k) || (idAtual && base.current && igual(k, dados[k], base.current[k]))) delete dados[k]
+      }
       const salvo = await api.saveConteudo(dados, idAtual)
+      base.current = vazio(form)
+      // para o feed: o que mudou por outra pessoa enquanto a ficha estava aberta não é "minha" mudança
+      const antes = conteudo && { ...conteudo, ...('status' in dados ? {} : { status: salvo.status }), ...('envolvidos' in dados ? {} : { envolvidos: salvo.envolvidos }) }
       setIdSalvo(salvo.id)
       // arquivos extras: tira os marcados e sobe os novos, um por vez (cada um até o limite)
       const fila = CAMPOS_ARQUIVO.flatMap((k) => extras[k].map((f) => [k, f]))
@@ -120,12 +135,12 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
           setExtras((ex) => Object.fromEntries(CAMPOS_ARQUIVO.map((c) => [c, ex[c].filter((x) => !subiram.some(([, s]) => s === x))])))
           setArquivos(semArquivos)
           setRemover(semRemocao)
-          await onSalvo({ ...salvo, anexos }, conteudo)
+          await onSalvo({ ...salvo, anexos }, antes)
           throw new Error(`O post foi salvo, mas “${f.name}” não subiu (${err?.message || 'erro'}). Toque em Salvar para tentar de novo os que faltam.`)
         }
       }
       setProgresso('')
-      await onSalvo({ ...salvo, anexos }, conteudo)
+      await onSalvo({ ...salvo, anexos }, antes)
       if (criacaoSozinho && jaPronto && onEntregar && salvo.envolvidos?.[0]) await onEntregar(salvo, salvo.envolvidos[0], '')
       onClose()
     } catch (err) {
@@ -334,6 +349,9 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
           onDevolver={onDevolver}
           onAprovar={onAprovar}
           onAceitar={onAceitar}
+          aoGravar={(salvo) => {
+            if (salvo && base.current) base.current = vazio({ ...base.current, status: salvo.status, data_publicacao: salvo.data_publicacao, envolvidos: salvo.envolvidos })
+          }}
           onAprovarPeca={onTrafego ? (c) => onTrafego.acao(c, 'aprovar') : undefined}
         />
 

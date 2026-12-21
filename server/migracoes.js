@@ -364,4 +364,17 @@ export const MIGRACOES = [
       `ALTER TABLE campanhas ADD COLUMN verba_dia REAL`,
     ],
   },
+  {
+    id: '0015_competencia_privada',
+    sql: [
+      // Mês a que a mensalidade/despesa fixa se refere (AAAA-MM): mudar o vencimento não muda o mês de referência
+      `ALTER TABLE cobrancas ADD COLUMN competencia TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE recibos ADD COLUMN competencia TEXT NOT NULL DEFAULT ''`,
+      `UPDATE cobrancas SET competencia = substr(vencimento, 1, 7) WHERE contrato != ''`,
+      `UPDATE recibos SET competencia = substr(data, 1, 7) WHERE fixa != ''`,
+      // Atividade privada (tarefa particular enviada): só quem enviou e quem recebeu veem. Vale também para as antigas
+      `ALTER TABLE atividades ADD COLUMN privada INTEGER NOT NULL DEFAULT 0`,
+      `UPDATE atividades SET privada = 1 WHERE acao LIKE 'enviou uma tarefa para %'`,
+    ],
+  },
 ]

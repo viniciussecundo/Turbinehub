@@ -1,3 +1,4 @@
+import { lerDinheiro } from '../lib/dinheiro'
 import { useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { CATEGORIAS_DESPESA, RETIRADA, brl, dataCurta } from '../lib/constants'
@@ -49,7 +50,7 @@ function lerCSV(texto) {
     const c = quebrar(l)
     const bruto = c[idx.valor] || ''
     const valorTxt = bruto.replace(/[^\d,.-]/g, '')
-    const valor = valorTxt.includes(',') ? Number(valorTxt.replace(/\./g, '').replace(',', '.')) : Number(valorTxt)
+    const valor = lerDinheiro(valorTxt)
     const dt = c[idx.data] || ''
     const m = dt.match(/^(\d{2})\/(\d{2})\/(\d{4})/)
     const data = m ? `${m[3]}-${m[2]}-${m[1]}` : dt.slice(0, 10)

@@ -9,7 +9,7 @@ const inputEscuro =
 function Bloco({ perfil, onClick, editando, grande = true, tags, fotoSrc }) {
   const foto = fotoSrc ?? (perfil.foto ? api.fotoUrl(perfil) : '')
   return (
-    <button onClick={onClick} className="group flex flex-col items-center gap-3 focus:outline-none">
+    <button type="button" onClick={onClick} className="group flex flex-col items-center gap-3 focus:outline-none">
       <span
         className={`relative flex ${grande ? 'h-24 w-24 text-3xl sm:h-32 sm:w-32 sm:text-4xl' : 'h-20 w-20 text-2xl'} items-center justify-center rounded-2xl font-black text-white shadow-lg ring-white transition group-hover:ring-4 group-focus-visible:ring-4`}
         style={{ background: perfil.cor || '#ff6b1a' }}
@@ -136,6 +136,8 @@ function FormPerfil({ perfil, perfis, onCancelar, onSalvo }) {
   const [esqueci, setEsqueci] = useState(false)
   const [excluir, setExcluir] = useState(false)
   const [erro, setErro] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const enviando = useRef(false) // toque duplo no Salvar não cria o perfil duas vezes
   const [foto, setFoto] = useState(null) // File novo
   const [removerFoto, setRemoverFoto] = useState(false)
   const [previa, setPrevia] = useState('')
@@ -152,12 +154,24 @@ function FormPerfil({ perfil, perfis, onCancelar, onSalvo }) {
 
   async function salvar(e) {
     e.preventDefault()
+    if (enviando.current) return
+    enviando.current = true
+    setSalvando(true)
+    try {
+      await gravar()
+    } finally {
+      enviando.current = false
+      setSalvando(false)
+    }
+  }
+
+  async function gravar() {
     setErro('')
     if (precisaCEO && (!aut.perfil || aut.codigo.length < 4)) return setErro('Peça para um CEO escolher o nome e digitar o código dele.')
     try {
       if (excluir) {
         await api.excluirPerfil(perfil.id, autorizacao)
-        return onSalvo()
+        return await onSalvo()
       }
       if (f.codigo && f.codigo !== f.confirmar) return setErro('Os códigos não conferem.')
       if (foto && foto.size > 3 * 1024 * 1024) return setErro('A foto passa de 3 MB.')
@@ -175,7 +189,7 @@ function FormPerfil({ perfil, perfis, onCancelar, onSalvo }) {
         const novo = await api.criarPerfil({ nome: f.nome, cor: f.cor, codigo: f.codigo, autorizacao })
         if (foto) await api.salvarFoto(novo.id, foto, { codigo_atual: f.codigo })
       }
-      onSalvo()
+      await onSalvo()
     } catch (err) {
       setErro(err.message)
     }
@@ -286,7 +300,7 @@ function FormPerfil({ perfil, perfis, onCancelar, onSalvo }) {
         <button type="button" onClick={excluir ? () => setExcluir(false) : onCancelar} className="flex-1 rounded-xl border border-white/20 py-3 text-slate-300 hover:bg-white/5">
           {excluir ? 'Voltar' : 'Cancelar'}
         </button>
-        <button className={`flex-1 rounded-xl py-3 font-semibold text-white ${excluir ? 'bg-red-600 hover:bg-red-700' : 'bg-turbo-600 hover:bg-turbo-700'}`}>
+        <button disabled={salvando} className={`flex-1 rounded-xl py-3 font-semibold text-white disabled:opacity-60 ${excluir ? 'bg-red-600 hover:bg-red-700' : 'bg-turbo-600 hover:bg-turbo-700'}`}>
           {excluir ? 'Excluir perfil' : 'Salvar'}
         </button>
       </div>

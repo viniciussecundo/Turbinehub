@@ -1,6 +1,7 @@
 // Turbine Hub — utilidades do servidor (Cloudflare Workers)
 import { HTTPException } from 'hono/http-exception'
 import { MIGRACOES } from './migracoes.js'
+import { lerDinheiro } from '../frontend/src/lib/dinheiro.js'
 
 export const AREAS = ['conteudos', 'clientes', 'financeiro', 'agenda']
 export const MAX_CEOS = 3
@@ -116,7 +117,7 @@ export function limpar(spec, body, { criando = false } = {}) {
     }
     if (v === null) v = ''
     if (r.tipo === 'numero') {
-      const n = typeof v === 'number' ? v : Number(String(v).replace(',', '.'))
+      const n = r.inteiro ? Number(v) : lerDinheiro(v)
       if (!Number.isFinite(n) || n < 0) throw erro(400, `Valor inválido em "${r.nome || campo}".`)
       if (r.inteiro && (!Number.isInteger(n) || n < (r.de ?? 0) || n > (r.ate ?? Infinity))) {
         throw erro(400, `"${r.nome || campo}" precisa ser um número inteiro entre ${r.de ?? 0} e ${r.ate}.`)

@@ -3,14 +3,14 @@
 import { useState } from 'react'
 import { dataCurta } from '../lib/constants'
 import { dataHora, diasUteisAntes, fimDeSemana, haQuanto, urgenciaData, ESTILO_URGENCIA } from '../lib/prazo'
-import { MODELOS_FLUXO, distribuirPrazos, grupos, indicesNaVez, prazoRevisao } from '../lib/fluxo'
+import { MODELOS_FLUXO, distribuirPrazos, grupos, indicesNaVez, podePedirAjuste, prazoRevisao } from '../lib/fluxo'
 import { inputCls, focoAuto } from './ui'
 import { trafegoDe } from '../lib/trafego'
 
 const novoIdLocal = () => Math.random().toString(36).slice(2, 12)
 const primeiro = (u) => u?.nome?.split(' ')[0] || ''
 
-export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, onEntregar, onDevolver, onAprovar, onAceitar, onAprovarPeca }) {
+export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, onEntregar, onDevolver, onAprovar, onAceitar, onAprovarPeca, aoGravar = () => {} }) {
   const tPeca = trafegoDe(conteudo)?.anuncio ? trafegoDe(conteudo) : null // 🎨 peça pedida pelo tráfego
   const etapas = form.envolvidos
   const eu = sessao.id
@@ -57,6 +57,7 @@ export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, 
       if (acao.tipo === 'entregar') {
         const r = await onEntregar(conteudo, e, acao.texto.trim())
         const salvo = r?.conteudo
+        aoGravar(salvo)
         const doServidor = e.id ? salvo?.envolvidos?.find((x) => x.id === e.id) : null
         if (doServidor) setEtapas((l) => l.map((x) => (x.id === e.id ? { ...x, ...doServidor } : x)))
         else if (salvo?.envolvidos) setEtapas(() => salvo.envolvidos.map((x) => ({ ...x })))
@@ -64,6 +65,7 @@ export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, 
       } else {
         if (!acao.texto.trim()) throw new Error('Escreva o que precisa ajustar.')
         const salvo = await onDevolver(conteudo, e, acao.texto.trim())
+        aoGravar(salvo)
         const doServidor = e.id ? salvo?.envolvidos?.find((x) => x.id === e.id) : null
         if (doServidor) setEtapas((l) => l.map((x) => (x.id === e.id ? { ...x, ...doServidor } : x)))
         else if (salvo?.envolvidos) setEtapas(() => salvo.envolvidos.map((x) => ({ ...x })))
@@ -213,7 +215,7 @@ export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, 
                           {destino.esperando ? ` (falta ${destino.esperando})` : ` e passar para ${destino.nome}`}
                         </button>
                       )}
-                      {e.feito && form.status !== 'postado' && (
+                      {e.feito && podePedirAjuste(conteudo, sessao, form.status) && (
                         <button
                           type="button"
                           onClick={() => setAcao({ chave: e.id || `i${i}`, tipo: 'ajuste', texto: '' })}
@@ -349,6 +351,7 @@ export function FluxoEtapas({ form, setForm, conteudo, usuarios, mapas, sessao, 
                         setErro('')
                         try {
                           const salvo = await onAprovar(conteudo, aprovando)
+                          aoGravar(salvo)
                           setForm((f) => ({ ...f, status: salvo?.status || 'agendado', data_publicacao: salvo?.data_publicacao ?? f.data_publicacao }))
                           setAprovando(null)
                         } catch (err) {
