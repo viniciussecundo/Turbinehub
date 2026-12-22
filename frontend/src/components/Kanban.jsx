@@ -4,11 +4,12 @@ import { STATUS } from '../lib/constants'
 import { CardConteudo } from './Card'
 import { useCelular } from './Shell'
 import { vibrar } from '../lib/gestos'
+import { nivelPrazo } from '../lib/fluxo'
 
 function Coluna({ status, children, total, onNovo }) {
   const { setNodeRef, isOver } = useDroppable({ id: status.id })
   return (
-    <section className="flex min-h-0 w-[82vw] max-w-[300px] shrink-0 snap-start flex-col sm:w-72">
+    <section className="flex min-h-0 w-[82vw] max-w-[300px] shrink-0 snap-start flex-col sm:w-auto sm:min-w-[232px] sm:max-w-[340px] sm:flex-1 sm:basis-0">
       <header className="mb-2 flex items-center justify-between px-1">
         <div className="flex items-center gap-2">
           <span className={`h-2.5 w-2.5 rounded-full ${status.cor}`} />
@@ -31,9 +32,15 @@ function Coluna({ status, children, total, onNovo }) {
 }
 
 // Celular: uma etapa por vez (chips no topo) e botão para avançar o card
-function KanbanCelular({ conteudos, props, onMover, eu, ceo, brilho }) {
+function KanbanCelular({ conteudos, props, onMover, eu, ceo, brilho, prazo }) {
   const contagem = Object.fromEntries(STATUS.map((s) => [s.id, conteudos.filter((c) => c.status === s.id).length]))
-  const [etapa, setEtapaBruta] = useState(() => STATUS.find((s) => s.id !== 'postado' && contagem[s.id])?.id || 'ideia')
+  const atrasados = Object.fromEntries(STATUS.map((s) => [s.id, conteudos.filter((c) => c.status === s.id && nivelPrazo(c) === 'atrasado').length]))
+  // abre na etapa mais urgente: com atraso → com algo para hoje → a primeira que tiver post
+  const maisUrgente = () => {
+    const com = (nivel) => STATUS.find((s) => conteudos.some((c) => c.status === s.id && nivelPrazo(c) === nivel))
+    return (com('atrasado') || com('hoje') || STATUS.find((s) => s.id !== 'postado' && contagem[s.id]))?.id || 'ideia'
+  }
+  const [etapa, setEtapaBruta] = useState(maisUrgente)
   const [lado, setLado] = useState('') // de que lado a etapa nova entra (deslizar)
   const chips = useRef(null)
   const setEtapa = (id) => {
@@ -69,6 +76,10 @@ function KanbanCelular({ conteudos, props, onMover, eu, ceo, brilho }) {
   useEffect(() => {
     if (etapaBrilho) setEtapaBruta(etapaBrilho)
   }, [etapaBrilho, brilho])
+  // tocou em "para hoje"/"atrasados" no topo: vai para a etapa que tem esses posts
+  useEffect(() => {
+    if (prazo) setEtapaBruta(maisUrgente())
+  }, [prazo]) // eslint-disable-line react-hooks/exhaustive-deps
   const idx = STATUS.findIndex((s) => s.id === etapa)
   const proxima = STATUS[idx + 1]
   const itens = conteudos
@@ -87,6 +98,13 @@ function KanbanCelular({ conteudos, props, onMover, eu, ceo, brilho }) {
             <span className={`h-2 w-2 rounded-full ${s.cor}`} />
             {s.nome}
             <span className={`rounded-full px-1.5 text-xs ${etapa === s.id ? 'bg-white/20' : 'bg-slate-100'}`}>{contagem[s.id]}</span>
+            {atrasados[s.id] > 0 && (
+              <span className="rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">
+                <span aria-hidden="true">!</span>
+                <span className="sr-only">, </span> {atrasados[s.id]}
+                <span className="sr-only"> {atrasados[s.id] === 1 ? 'atrasado' : 'atrasados'}</span>
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -98,7 +116,7 @@ function KanbanCelular({ conteudos, props, onMover, eu, ceo, brilho }) {
             {proxima && (!c.responsavel || c.responsavel === eu || ceo) && (
               <button
                 onClick={() => onMover(c, proxima.id)}
-                className="mt-1 flex w-full items-center justify-end gap-1 px-1 py-1.5 text-sm font-medium text-slate-500 active:text-slate-900"
+                className="mt-1 flex w-full items-center gap-1 px-1 py-1.5 text-sm font-medium text-slate-500 active:text-slate-900"
               >
                 Mover para {proxima.nome} <span aria-hidden>›</span>
               </button>
@@ -110,7 +128,7 @@ function KanbanCelular({ conteudos, props, onMover, eu, ceo, brilho }) {
   )
 }
 
-export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = false, eu, ceo = false, brilho }) {
+export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = false, eu, ceo = false, brilho, prazo = '' }) {
   const celular = useCelular()
   const [ativo, setAtivo] = useState(null)
   const sensors = useSensors(
@@ -130,7 +148,7 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = f
     brilho: brilho === c.id,
   })
 
-  if (celular) return <KanbanCelular conteudos={conteudos} props={props} onMover={onMover} eu={eu} ceo={ceo} brilho={brilho} />
+  if (celular) return <KanbanCelular conteudos={conteudos} props={props} onMover={onMover} eu={eu} ceo={ceo} brilho={brilho} prazo={prazo} />
 
   return (
     <DndContext
@@ -147,7 +165,7 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = f
       }}
     >
       <div className="flex h-full flex-col">
-      <div className="scroll-x flex min-h-0 flex-1 snap-x gap-3 overflow-x-auto px-4 pb-4 sm:px-6">
+      <div className="scroll-x flex min-h-0 flex-1 snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-4 sm:scroll-px-6 sm:px-6">
         {STATUS.map((s) => {
           const itens = conteudos
             .filter((c) => c.status === s.id)

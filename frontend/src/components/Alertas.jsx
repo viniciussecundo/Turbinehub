@@ -11,10 +11,10 @@ export function Alertas({ alertas, mapas, onFechar, onAbrir, celular, eu }) {
   const fechar = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full md:h-8 md:w-8'
   useEffect(() => {
     if (!alertas.length || pausado) return
-    // o que é para mim fica mais tempo na tela
-    const t = setTimeout(() => onFechar(alertas[0].id), alertas[0].tipo === 'conquista' ? 6000 : paraMim(alertas[0]) ? 20000 : 5000)
+    // o que é para mim fica mais tempo na tela (menos no celular, onde cobre parte do card)
+    const t = setTimeout(() => onFechar(alertas[0].id), alertas[0].tipo === 'conquista' ? 6000 : paraMim(alertas[0]) ? (celular ? 10000 : 20000) : 5000)
     return () => clearTimeout(t)
-  }, [alertas, onFechar, pausado]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [alertas, onFechar, pausado, celular]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!alertas.length) return null
   // celular: um aviso por vez (não cobre a tela); computador: até 3
@@ -22,8 +22,7 @@ export function Alertas({ alertas, mapas, onFechar, onAbrir, celular, eu }) {
   const extras = alertas.length - visiveis
   return (
     <div
-      className="pointer-events-none fixed right-3 z-[60] flex w-[min(92vw,360px)] flex-col gap-2 md:right-4 md:top-16"
-      style={celular ? { top: 'calc(3.75rem + env(safe-area-inset-top))' } : undefined}
+      className="pilha-avisos pointer-events-none fixed z-[60] flex flex-col gap-2"
       aria-live="polite"
       role="status"
       onMouseEnter={() => setPausado(true)}
@@ -50,7 +49,7 @@ export function Alertas({ alertas, mapas, onFechar, onAbrir, celular, eu }) {
               <button onClick={() => onAbrir(a)} className={`min-w-0 flex-1 text-left text-sm leading-snug ${a.nivel === 'atencao' ? 'text-amber-900' : 'text-red-900'}`}>
                 <b className="block">Suas entregas</b>
                 {a.texto}
-                <span className={`mt-1 block text-xs font-semibold ${a.nivel === 'atencao' ? 'text-amber-800' : 'text-red-700'}`}>{verbo} para ver as suas demandas →</span>
+                <span className={`mt-1 block text-xs font-semibold ${a.nivel === 'atencao' ? 'text-amber-800' : 'text-red-700'}`}>{verbo} para ver{celular ? '' : ' as suas demandas'} →</span>
               </button>
               <button onClick={() => onFechar(a.id)} className={`${fechar} ${a.nivel === 'atencao' ? 'text-amber-800 hover:bg-amber-100' : 'text-red-700 hover:bg-red-100'}`} aria-label="Fechar aviso">
                 ✕

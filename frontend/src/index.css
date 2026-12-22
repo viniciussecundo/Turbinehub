@@ -192,6 +192,14 @@ html, .overflow-y-auto, .overflow-x-auto { scroll-behavior: smooth; }
 .item-entrar { animation: item-entrar .42s var(--suave) backwards; animation-delay: calc(min(var(--i, 0), 12) * 35ms); }
 .aviso-entrar { animation: aviso-entrar .4s var(--suave) backwards; }
 
+/* Pop-ups: embaixo, para não tapar o topo (abas, busca, "+ Novo"). No celular ficam ao lado do botão "+".
+   Com uma janela aberta sobem, porque ali embaixo fica o "Salvar". */
+.pilha-avisos { right: 1rem; bottom: 1rem; width: 360px; }
+@media (max-width: 767px) {
+  .pilha-avisos { left: .75rem; right: 5.25rem; bottom: calc(4.5rem + env(safe-area-inset-bottom)); width: auto; }
+}
+body:has([aria-modal='true']) .pilha-avisos { top: calc(3.75rem + env(safe-area-inset-top)); bottom: auto; left: auto; right: .75rem; width: min(92vw, 360px); }
+
 /* toque: cards e linhas afundam um pouquinho ao tocar */
 [role='button'] { transition: transform .18s var(--suave), box-shadow .18s, background-color .15s; }
 [role='button']:active { transform: scale(.985); }

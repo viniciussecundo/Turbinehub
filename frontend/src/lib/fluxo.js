@@ -1,8 +1,8 @@
-import { concluido, ehSocial, trafegoDe } from './trafego'
+import { concluido, ehSocial, encerrado, trafegoDe } from './trafego'
 // Fluxo de produção de um conteúdo: etapas em ordem, cada uma com uma pessoa.
 // Quem termina "entrega" e o bastão passa para a próxima etapa. Depois da última,
 // o responsável pelo post revisa e agenda. Fonte única dessas regras no front.
-import { diasUteisAntes } from './prazo'
+import { diasUteisAntes, urgencia, urgenciaData } from './prazo'
 import { hojeISO } from './constants'
 
 // Etapas sugeridas por formato (o texto vira a "tarefa" de cada etapa)
@@ -127,4 +127,18 @@ export function prazoDaVez(c) {
   if (!comData.length) return pub
   const d = comData[0].entrega
   return { tipo: 'etapa', data: d, etapas: comData.filter((e) => e.entrega === d) }
+}
+
+// Urgência do prazo que importa agora (o mesmo do card): etapa na vez → aprovação → publicação.
+// Fonte única: card, Lista, contador do topo, filtro de prazo e etapas do Kanban no celular.
+export function urgenciaDaVez(c) {
+  const p = prazoDaVez(c)
+  return p.tipo === 'publicacao' ? urgencia(c) : urgenciaData(p.data)
+}
+
+// 'atrasado' | 'hoje' | ... para contar e filtrar. O que já está agendado e publica hoje também é "para hoje".
+export function nivelPrazo(c) {
+  if (encerrado(c)) return ''
+  if (c.status === 'agendado' && c.data_publicacao === hojeISO()) return 'hoje'
+  return urgenciaDaVez(c)?.nivel || ''
 }

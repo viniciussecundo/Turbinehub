@@ -4,8 +4,8 @@ import { dataCurta, hojeISO } from '../lib/constants'
 import { Avatar, PilhaAvatares } from './ui'
 import { participantes } from '../lib/prazo'
 import { tipoArquivo } from '../lib/arquivos'
-import { ESTILO_URGENCIA, urgencia, urgenciaData } from '../lib/prazo'
-import { estadoFluxo, prazoDaVez, quemFaz } from '../lib/fluxo'
+import { ESTILO_URGENCIA, urgenciaData } from '../lib/prazo'
+import { estadoFluxo, prazoDaVez, quemFaz, urgenciaDaVez } from '../lib/fluxo'
 import { etapaTrafego, trafegoDe } from '../lib/trafego'
 
 // travado = quem não é o responsável pelo post não arrasta (evita mover sem querer)
@@ -23,7 +23,7 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
   const nomeDe = (e) => usuarios[e.perfil]?.nome?.split(' ')[0] || 'alguém'
   const quemPrazo =
     prazo.tipo === 'etapa' ? prazo.etapas.map((e) => `${nomeDe(e)}${e.tarefa ? ` · ${e.tarefa}` : ''}`).join(' + ') : prazo.tipo === 'revisao' ? (trafegoDe(c)?.anuncio ? 'aprovar a peça' : 'aprovar e agendar') : ''
-  const urg = prazo.tipo === 'publicacao' ? urgencia(c) : urgenciaData(prazo.data)
+  const urg = urgenciaDaVez(c)
   const ICONE_PRAZO = { etapa: '📦', revisao: '🔍', publicacao: '📅' }
   const tituloPrazo =
     prazo.tipo === 'etapa'
@@ -94,8 +94,8 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
           {compacto && arteUrl && <span className="mr-1" title="Tem arte">🖼️</span>}
           {c.titulo}
         </p>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs [&>span]:whitespace-nowrap">
             {prazo.data && (
               <span
                 className={`rounded-md px-1.5 py-0.5 font-medium ${
@@ -151,9 +151,9 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
                     {e.tarefa ? <span className="font-normal text-slate-500"> · {e.tarefa}</span> : null}
                   </span>
                   <span className={`shrink-0 rounded-md px-1.5 py-0.5 font-medium ${cor}`}>
-                    {e.feito ? '✓ ' : '📦 '}
+                    {e.feito ? '✓ ' : u?.nivel === 'atrasado' ? '⚠️ ' : '📦 '}
                     {e.entrega === hoje ? 'hoje' : dataCurta(e.entrega)}
-                    {u?.nivel === 'atrasado' && ' · atrasada'}
+                    {u?.nivel === 'atrasado' && <span className="sr-only"> atrasada</span>}
                   </span>
                 </li>
               )

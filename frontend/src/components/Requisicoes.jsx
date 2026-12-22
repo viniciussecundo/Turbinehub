@@ -7,7 +7,7 @@ import { Avatar } from './ui'
 import { trafegoDe } from '../lib/trafego'
 
 export function Requisicoes({ itens, trafego = [], eu, mapas, onAceitar, onAprovarTrafego, onVer }) {
-  const [aberto, setAberto] = useState(true)
+  const [aberto, setAberto] = useState(false) // fechado = uma linha só, para o quadro não descer
   const [aceitando, setAceitando] = useState(null)
   const total = itens.length + trafego.length
   if (!total) return null
@@ -30,9 +30,12 @@ export function Requisicoes({ itens, trafego = [], eu, mapas, onAceitar, onAprov
       >
         <span className="text-sm font-bold text-indigo-800">
           📥 {total === 1 ? '1 requisição nova para você' : `${total} requisições novas para você`}
-          <span className="ml-1 font-normal text-slate-600">· {itens.length ? 'aceite para começar' : 'aprove para o tráfego'}</span>
+          <span className="ml-1 font-normal text-slate-600 max-md:hidden">· {itens.length ? 'aceite para começar' : 'aprove para o tráfego'}</span>
         </span>
-        <span className={`text-xs text-slate-500 transition ${aberto ? 'rotate-180' : ''}`}>▾</span>
+        <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-indigo-700">
+          {aberto ? 'Fechar' : 'Ver'}
+          <span aria-hidden="true" className={`text-xs transition ${aberto ? 'rotate-180' : ''}`}>▾</span>
+        </span>
       </button>
       {aberto && (
         <ul className="scroll-x flex gap-2 overflow-x-auto px-3 pb-3">
