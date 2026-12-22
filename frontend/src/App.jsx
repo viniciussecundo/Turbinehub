@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './lib/api'
-import { ehCEO, hojeISO, pode, statusNome } from './lib/constants'
+import { ehCEO, pode, statusNome } from './lib/constants'
 import { Kanban } from './components/Kanban'
 import { Calendario } from './components/Calendario'
 import { Lista } from './components/Lista'
@@ -17,7 +17,8 @@ import { Financeiro } from './components/Financeiro'
 import { Equipe } from './components/Equipe'
 import { Agenda } from './components/Agenda'
 import { Alertas } from './components/Alertas'
-import { ehMinha, participantes, urgencia, urgenciaPara, aguardandoMeuAceite } from './lib/prazo'
+import { ehMinha, participantes, urgenciaPara, aguardandoMeuAceite } from './lib/prazo'
+import { nivelPrazo } from './lib/fluxo'
 import { PERIODOS, noPeriodo } from './lib/periodo'
 import { useTema } from './lib/tema'
 import { MetaSemana, SequenciaLogin } from './components/Gamificacao'
@@ -115,7 +116,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     try {
       p = JSON.parse(localStorage.getItem('turbine-periodo') || '{}')
     } catch {}
-    return { cliente: '', responsavel: '', meus: false, busca: '', periodo: p.periodo || 'tudo', de: p.de || '', ate: p.ate || '' }
+    return { cliente: '', responsavel: '', meus: false, prazo: '', busca: '', periodo: p.periodo || 'tudo', de: p.de || '', ate: p.ate || '' }
   })
   useEffect(() => {
     try {
@@ -127,12 +128,14 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   const [destaque, setDestaque] = useState(null) // atividade aberta a partir de um aviso
   const brilhoTimer = useRef(null)
   const [brilho, setBrilho] = useState(null) // card que brilha no quadro ao tocar numa atividade do feed
-  // no computador o feed fica fixo do lado; dá para minimizar (lembra a escolha neste navegador)
+  // no computador o feed fica fixo do lado; dá para minimizar (lembra a escolha neste navegador).
+  // Sem escolha ainda: em notebook começa minimizado, para as 5 etapas do Kanban caberem na tela.
   const [feedMinimizado, setFeedMinimizado] = useState(() => {
     try {
-      return localStorage.getItem('turbine-feed-min') === '1'
+      const salvo = localStorage.getItem('turbine-feed-min')
+      return salvo ? salvo === '1' : window.innerWidth < 1600
     } catch {
-      return false
+      return window.innerWidth < 1600
     }
   })
   const minimizarFeed = (v) => {
@@ -277,19 +280,37 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         (!filtros.cliente || c.cliente === filtros.cliente) &&
         (!filtros.responsavel || c.responsavel === filtros.responsavel) &&
         (!filtros.meus || ehMinha(c, sessao.id)) &&
+        (!filtros.prazo || nivelPrazo(c) === filtros.prazo) &&
         noPeriodo(c, filtros.periodo, filtros.de, filtros.ate) &&
         (!b || c.titulo.toLowerCase().includes(b) || c.legenda?.toLowerCase().includes(b)),
     )
   }, [dados.conteudos, filtros, sessao.id])
 
   const resumo = useMemo(() => {
-    const hoje = hojeISO()
+    // mesmo prazo que aparece no card (etapa na vez → aprovação → publicação)
+    const niveis = dados.conteudos.map(nivelPrazo)
     return {
-      hoje: dados.conteudos.filter((c) => c.data_publicacao === hoje && !encerrado(c)).length,
-      atrasados: dados.conteudos.filter((c) => urgencia(c)?.nivel === 'atrasado').length,
+      hoje: niveis.filter((n) => n === 'hoje').length,
+      atrasados: niveis.filter((n) => n === 'atrasado').length,
       meus: dados.conteudos.filter((c) => ehMinha(c, sessao.id) && !encerrado(c)).length,
     }
   }, [dados.conteudos, sessao.id])
+
+  // tocar em "para hoje"/"atrasados" mostra só esses (limpa os outros filtros para a lista bater com o número); tocar de novo volta
+  const filtrarPrazo = (nivel) => {
+    if (filtros.prazo !== nivel && visao === 'trafego') setVisao('kanban')
+    setFiltros((f) => (f.prazo === nivel ? { ...f, prazo: '' } : { ...f, busca: '', cliente: '', responsavel: '', meus: false, periodo: 'tudo', de: '', ate: '', prazo: nivel }))
+  }
+  const botaoPrazo = (nivel, n, texto, cor) => (
+    <button
+      onClick={() => filtrarPrazo(nivel)}
+      disabled={!n && filtros.prazo !== nivel}
+      aria-pressed={filtros.prazo === nivel}
+      className={`alvo-texto rounded ${filtros.prazo === nivel ? 'bg-ink-900 px-1.5 text-white' : n ? 'underline decoration-slate-400 underline-offset-2 hover:text-slate-800' : ''}`}
+    >
+      <b className={n && filtros.prazo !== nivel ? cor : ''}>{n}</b> {texto}
+    </button>
+  )
 
   // aviso rápido embaixo; um aviso novo reinicia o tempo (antes o cronômetro do anterior apagava o novo)
   const avisoTimer = useRef(null)
@@ -595,9 +616,9 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           <input type="date" value={filtros.ate} onChange={(e) => setFiltros((f) => ({ ...f, ate: e.target.value }))} className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" aria-label="Até" />
         </div>
       )}
-      {(filtros.periodo !== 'tudo' || filtros.cliente || filtros.responsavel || filtros.meus) && (
+      {(filtros.periodo !== 'tudo' || filtros.cliente || filtros.responsavel || filtros.meus || filtros.prazo) && (
         <button
-          onClick={() => setFiltros((f) => ({ ...f, cliente: '', responsavel: '', meus: false, periodo: 'tudo', de: '', ate: '' }))}
+          onClick={() => setFiltros((f) => ({ ...f, cliente: '', responsavel: '', meus: false, prazo: '', periodo: 'tudo', de: '', ate: '' }))}
           className="col-span-2 px-2 py-1.5 text-sm text-slate-500 underline hover:text-slate-800 md:col-span-1"
         >
           Limpar filtros
@@ -711,7 +732,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
             carregar()
           }}
           onVerConteudos={(cliente) => {
-            setFiltros((f) => ({ ...f, cliente }))
+            setFiltros((f) => ({ ...f, cliente, prazo: '' }))
             setModulo('conteudos')
           }}
           verContratos={pode(sessao, 'financeiro')}
@@ -772,10 +793,10 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
               <div>
                 <h2 className="hidden font-display text-2xl font-extrabold tracking-tight text-slate-900 md:block">Conteúdos</h2>
                 <p className="text-sm text-slate-500">
-                  <b className="text-amber-600">{resumo.hoje}</b> para hoje · <b className={resumo.atrasados ? 'text-red-600' : ''}>{resumo.atrasados}</b> atrasados ·{' '}
+                  {botaoPrazo('hoje', resumo.hoje, 'para hoje', 'text-amber-700')} · {botaoPrazo('atrasado', resumo.atrasados, resumo.atrasados === 1 ? 'atrasado' : 'atrasados', 'text-red-600')} ·{' '}
                   <b>{resumo.meus}</b> comigo
                   {filtrados.length !== dados.conteudos.length && (
-                    <span className="ml-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">
+                    <span className="ml-1 inline-block whitespace-nowrap rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">
                       Mostrando {filtrados.length} de {dados.conteudos.length}
                     </span>
                   )}
@@ -823,7 +844,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
                 className={`relative flex items-center gap-1.5 rounded-lg border px-3 text-sm font-medium ${filtrosAbertos ? 'border-ink-900 bg-ink-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`}
               >
                 {ICONES.filtro} Filtros
-                {(filtros.cliente || filtros.responsavel || filtros.meus || filtros.periodo !== 'tudo') && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-sky-600 ring-2 ring-slate-100" />}
+                {(filtros.cliente || filtros.responsavel || filtros.meus || filtros.prazo || filtros.periodo !== 'tudo') && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-sky-600 ring-2 ring-slate-100" />}
               </button>
             </div>
             <div className="hidden gap-2 md:flex md:flex-wrap">
@@ -841,7 +862,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           <Requisicoes itens={requisicoes} trafego={pedidosTrafego} eu={sessao.id} mapas={mapas} onAceitar={aceitar} onAprovarTrafego={aprovarTrafego} onVer={abrir} />
           <div onScroll={aoRolar} className={`min-h-0 flex-1 overflow-y-auto ${visao === 'kanban' ? '' : 'max-md:pb-24'}`}>
             <div key={visao} className="area-entrar h-full">
-            {visao === 'kanban' && <Kanban conteudos={filtrados.filter((c) => !anuncioForaDoKanban(c))} mapas={mapas} compacto={compacto} eu={sessao.id} ceo={Boolean(sessao.ceo)} brilho={brilho} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
+            {visao === 'kanban' && <Kanban conteudos={filtrados.filter((c) => !anuncioForaDoKanban(c))} mapas={mapas} compacto={compacto} eu={sessao.id} ceo={Boolean(sessao.ceo)} brilho={brilho} prazo={filtros.prazo} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
             {visao === 'calendario' && <Calendario conteudos={filtrados.filter((c) => !ehAnuncio(c))} mapas={mapas} onOpen={abrir} onNovoData={(data_publicacao) => novo({ data_publicacao })} />}
             {visao === 'lista' && <Lista conteudos={filtrados} mapas={mapas} onOpen={abrir} />}
             {visao === 'trafego' && (
@@ -903,7 +924,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
               const c = dados.conteudos.find((x) => x.id === id)
               if (!c) return notificar('Esse post não existe mais.')
               setVisao('kanban')
-              if (!filtrados.some((x) => x.id === id)) setFiltros((f) => ({ ...f, busca: '', cliente: '', responsavel: '', meus: false, periodo: 'tudo' }))
+              if (!filtrados.some((x) => x.id === id)) setFiltros((f) => ({ ...f, busca: '', cliente: '', responsavel: '', meus: false, prazo: '', periodo: 'tudo' }))
               setFeedAberto(false)
               setBrilho(null)
               setTimeout(() => setBrilho(id), 0)
@@ -951,12 +972,12 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           fecharAlerta(a.id)
           if (a.tipo === 'lembrete') {
             setModulo('conteudos')
-            setFiltros((f) => ({ ...f, meus: true }))
+            setFiltros((f) => ({ ...f, meus: true, prazo: '' }))
             return
           }
           // vai direto para a atividade no feed "Atividade da equipe"
           setModulo('conteudos')
-          minimizarFeed(false)
+          setFeedMinimizado(false) // só agora: não muda a preferência salva
           setFeedAberto(true)
           setDestaque(null)
           setTimeout(() => setDestaque(a.id), 0)
@@ -972,7 +993,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         <div
           key={aviso}
           className="aviso-entrar fixed bottom-4 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-full bg-ink-900 px-4 py-2 text-center text-sm text-white shadow-lg"
-          style={celular ? { bottom: 'calc(5.5rem + env(safe-area-inset-bottom))' } : undefined}
+          style={celular ? (alertas.length ? { top: 'calc(4rem + env(safe-area-inset-top))', bottom: 'auto' } : { bottom: 'calc(5.5rem + env(safe-area-inset-bottom))' }) : undefined}
         >
           {aviso}
         </div>

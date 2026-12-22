@@ -1,7 +1,7 @@
 import { STATUS, dataCurta } from '../lib/constants'
 import { Avatar, PilhaAvatares, clicavel } from './ui'
-import { estadoFluxo, quemFaz } from '../lib/fluxo'
-import { ESTILO_URGENCIA, participantes, urgencia } from '../lib/prazo'
+import { estadoFluxo, prazoDaVez, quemFaz, urgenciaDaVez } from '../lib/fluxo'
+import { ESTILO_URGENCIA, participantes } from '../lib/prazo'
 
 // "Com quem" está o post agora (fluxo de produção)
 function comQuem(c, mapas) {
@@ -12,11 +12,23 @@ function comQuem(c, mapas) {
   return `▶ ${nomes.join(' + ') || '—'} (${f.feitas}/${f.total})`
 }
 
+// Selo do prazo que importa agora (o mesmo do card do Kanban)
+const NOME_PRAZO = { etapa: 'Entrega da etapa', revisao: 'Prazo para aprovar', publicacao: 'Publicação' }
+function SeloPrazo({ c }) {
+  const u = urgenciaDaVez(c)
+  if (!u) return null
+  const p = prazoDaVez(c)
+  return (
+    <span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-semibold ${ESTILO_URGENCIA[u.nivel].selo}`} title={`${NOME_PRAZO[p.tipo]}: ${dataCurta(p.data)}`}>
+      {u.rotulo.replace(/^[^\p{L}\d]+/u, '')}
+    </span>
+  )
+}
+
 // Celular: um cartão por post (a tabela não cabe numa tela de 390 px)
 function CartaoLista({ c, mapas, onOpen, i = 0 }) {
   const st = STATUS.find((s) => s.id === c.status)
   const cli = mapas.clientes[c.cliente]
-  const u = urgencia(c)
   const cor = (mapas.usuarios[quemFaz(c)] || mapas.usuarios[c.responsavel])?.cor || '#94a3b8'
   const quem = comQuem(c, mapas)
   return (
@@ -36,8 +48,8 @@ function CartaoLista({ c, mapas, onOpen, i = 0 }) {
           <span className={`h-2 w-2 rounded-full ${st?.cor}`} /> {st?.nome}
         </span>
         {c.formato && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">{c.formato}</span>}
-        {u && <span className={`rounded px-1.5 py-0.5 font-semibold ${ESTILO_URGENCIA[u.nivel].selo}`}>{u.rotulo.replace(/^[^\p{L}\d]+/u, '')}</span>}
         {quem !== '—' && <span className="text-slate-700">{quem}</span>}
+        <SeloPrazo c={c} />
         <span className="ml-auto"><PilhaAvatares usuarios={participantes(c).map((p) => mapas.usuarios[p])} max={4} /></span>
       </div>
     </div>
@@ -80,11 +92,7 @@ export function Lista({ conteudos, mapas, onOpen }) {
                 >
                   <td className="whitespace-nowrap px-4 py-2.5 text-slate-600" style={{ boxShadow: `inset 4px 0 0 ${(mapas.usuarios[quemFaz(c)] || mapas.usuarios[c.responsavel])?.cor || '#94a3b8'}` }}>
                     {dataCurta(c.data_publicacao) || '—'}
-                    {urgencia(c) && (
-                      <span className={`ml-2 rounded px-1.5 py-0.5 text-xs font-semibold ${ESTILO_URGENCIA[urgencia(c).nivel].selo}`}>
-                        {urgencia(c).rotulo.replace(/^[^\p{L}\d]+/u, '')}
-                      </span>
-                    )}
+                    {prazoDaVez(c).tipo === 'publicacao' && <span className="ml-2"><SeloPrazo c={c} /></span>}
                   </td>
                   <td className="px-4 py-2.5 font-medium">
                     <span className="flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: cli?.cor || '#94a3b8' }} />{cli?.empresa}</span>
@@ -98,6 +106,8 @@ export function Lista({ conteudos, mapas, onOpen }) {
                   </td>
                   <td className="px-4 py-2.5 text-slate-700">
                     {comQuem(c, mapas)}
+                    {/* o prazo da etapa/aprovação fica ao lado de quem está com o post; o da publicação, na coluna Data */}
+                    {prazoDaVez(c).tipo !== 'publicacao' && <span className="mt-1 block"><SeloPrazo c={c} /></span>}
                   </td>
                   <td className="px-4 py-2.5">
                     <span className="flex items-center gap-2"><Avatar usuario={mapas.usuarios[c.responsavel]} /> {mapas.usuarios[c.responsavel]?.nome}</span>

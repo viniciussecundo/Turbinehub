@@ -15,7 +15,8 @@ const D = process.env.SAIDA || require('os').tmpdir()
   }
   const bia = await abrir('Bia', '987654')
   const lara = await abrir('Lara', '2468')
-  // minimizar o feed: some o painel e fica a barrinha lateral
+  // notebook: o feed começa minimizado (as 5 etapas do Kanban cabem); dá para abrir e minimizar de novo
+  await bia.getByRole('button', { name: 'Mostrar a atividade da equipe' }).click()
   await bia.getByRole('button', { name: 'Minimizar a atividade da equipe' }).click()
   await bia.getByRole('button', { name: 'Mostrar a atividade da equipe' }).waitFor()
   console.log('feed minimizado:', !(await bia.getByRole('heading', { name: 'Atividade da equipe' }).isVisible()))
@@ -52,6 +53,8 @@ const D = process.env.SAIDA || require('os').tmpdir()
   console.log('quem não é responsável não consegue arrastar:', st === 'ideia')
   // o responsável arrasta normalmente: Bia move o post dela
   const meu = bia.locator('[data-card]', { hasText: 'Encarte da semana' })
+  await meu.scrollIntoViewIfNeeded() // o card que brilhou pode ter rolado o quadro
+  await bia.waitForTimeout(600)
   const b1 = await meu.boundingBox(); const b2 = await bia.getByText('Arraste um card para cá').first().boundingBox()
   await bia.mouse.move(b1.x + 40, b1.y + 20); await bia.mouse.down()
   await bia.mouse.move(b2.x + 40, b2.y + 10, { steps: 12 }); await bia.mouse.up()
