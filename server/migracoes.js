@@ -388,4 +388,14 @@ export const MIGRACOES = [
         ('trafego', 'Tráfego pago', '#22c55e', '["conteudos","clientes"]', 0, 3, datetime('now'), datetime('now'))`,
     ],
   },
+  {
+    id: '0017_capas',
+    sql: [
+      // Capa = miniatura JPEG leve de cada arquivo (feita no aparelho de quem envia); é o que o quadro mostra
+      `ALTER TABLE conteudos ADD COLUMN capa_arte TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE conteudos ADD COLUMN capa_resultado TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE conteudos ADD COLUMN capa_bruto TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE anexos ADD COLUMN capa TEXT NOT NULL DEFAULT ''`,
+    ],
+  },
 ]

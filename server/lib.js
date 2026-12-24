@@ -156,22 +156,40 @@ export async function lerCorpo(c) {
 export const MIME_IMAGEM = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 export const MIME_DOC = [...MIME_IMAGEM, 'image/heic', 'application/pdf']
 export const MIME_VIDEO = ['video/mp4', 'video/quicktime', 'video/webm']
-export const MIME_MIDIA = [...MIME_IMAGEM, ...MIME_VIDEO]
-export const MIME_BRUTO = [
-  ...MIME_MIDIA, 'image/heic', 'application/pdf', 'application/zip', 'application/x-zip-compressed',
+// O que entra nas caixas dos Conteúdos (bruto, resultado e arte final): mídia, PDF, áudio e pacotes ZIP/RAR
+export const MIME_CAIXA = [
+  ...MIME_IMAGEM, ...MIME_VIDEO, 'image/heic', 'image/heif', 'application/pdf', 'application/zip', 'application/vnd.rar',
   'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/wav', 'audio/x-wav', 'audio/aac', 'audio/ogg',
 ]
+// Cada navegador chama o mesmo arquivo de um jeito (o Windows manda RAR e até ZIP sem tipo): acerta pelo apelido ou pela extensão
+const APELIDOS = {
+  'application/x-zip-compressed': 'application/zip', 'application/x-zip': 'application/zip', 'multipart/x-zip': 'application/zip',
+  'application/x-rar-compressed': 'application/vnd.rar', 'application/x-rar': 'application/vnd.rar', 'application/rar': 'application/vnd.rar',
+  'video/x-m4v': 'video/mp4',
+}
+const POR_EXTENSAO = {
+  zip: 'application/zip', rar: 'application/vnd.rar', heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
+}
+export function tipoReal(mime, nome) {
+  const t = String(mime || '').split(';')[0].trim().toLowerCase()
+  if (t && t !== 'application/octet-stream') return APELIDOS[t] || t
+  return POR_EXTENSAO[String(nome || '').split('.').pop().toLowerCase()] || t
+}
+
 // O Cloudflare aceita até 100 MB por envio; arquivos maiores vão pelo link do Drive
 export const MAX_MIDIA_MB = 95
 
 export async function salvarArquivo(r2, pasta, id, arquivo, { tipos, maxMB }) {
   if (!(arquivo instanceof File) || !arquivo.size) return null
   if (!r2) throw erro(500, 'Armazenamento de arquivos não está ligado ao projeto (binding "ARQUIVOS").')
-  if (!tipos.includes(arquivo.type)) throw erro(400, 'Tipo de arquivo não aceito.')
+  const tipo = tipoReal(arquivo.type, arquivo.name)
+  if (!tipos.includes(tipo)) throw erro(400, 'Tipo de arquivo não aceito.')
   if (arquivo.size > maxMB * 1024 * 1024) throw erro(400, `Arquivo maior que ${maxMB} MB.`)
   const nome = (arquivo.name || 'arquivo').replace(/[^\w.-]+/g, '_').slice(-80)
   const key = `${pasta}/${id}/${Date.now()}-${nome}`
-  await r2.put(key, await arquivo.arrayBuffer(), { httpMetadata: { contentType: arquivo.type } })
+  await r2.put(key, await arquivo.arrayBuffer(), { httpMetadata: { contentType: tipo } })
   return key
 }
 
@@ -179,7 +197,7 @@ export async function salvarArquivo(r2, pasta, id, arquivo, { tipos, maxMB }) {
 // memória do Worker (limite de 128 MB) — um vídeo de 90 MB num formulário podia derrubar o envio.
 export async function receberArquivo(r2, pasta, id, req, nomeOriginal, { tipos, maxMB }) {
   if (!r2) throw erro(500, 'Armazenamento de arquivos não está ligado ao projeto (binding "ARQUIVOS").')
-  const tipo = (req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+  const tipo = tipoReal(req.headers.get('content-type'), nomeOriginal)
   if (!tipos.includes(tipo)) throw erro(400, 'Tipo de arquivo não aceito.')
   const tamanho = Number(req.headers.get('content-length'))
   if (!req.body || !Number.isInteger(tamanho) || tamanho <= 0) throw erro(400, 'Escolha um arquivo.')

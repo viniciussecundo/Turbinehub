@@ -558,7 +558,7 @@ export const demoStore = {
     const dados = { ...data }
     for (const k of ['arte', 'bruto', 'resultado']) {
       if (dados[k] instanceof File) dados[k] = await paraDataURL(dados[k])
-      else if (dados[`remover_${k}`] === 'true') dados[k] = ''
+      else if (dados[`remover_${k}`] === 'true') dados[k] = dados[`capa_${k}`] = ''
       else delete dados[k]
       delete dados[`remover_${k}`]
     }
@@ -632,9 +632,6 @@ export const demoStore = {
     for (const e of db.eventos || []) if (e.conteudo === id) e.conteudo = ''
     persist()
   },
-  arteUrl(conteudo) {
-    return conteudo.arte || ''
-  },
   arquivoUrl(conteudo, campo) {
     return conteudo?.[campo] || ''
   },
@@ -642,6 +639,7 @@ export const demoStore = {
     const c = db.conteudos.find((x) => x.id === id)
     if (!c) throw new Error('Conteúdo não encontrado.')
     c[campo] = await paraDataURL(arquivo)
+    c[`capa_${campo}`] = ''
     persist()
     return { ...c }
   },
@@ -661,6 +659,23 @@ export const demoStore = {
   },
   anexoUrl(_c, a) {
     return a?.src || ''
+  },
+  // capas: guardadas junto (a demonstração não tem servidor)
+  capaUrl: (c, campo) => c?.[`capa_${campo}`] || '',
+  capaAnexoUrl: (_c, a) => a?.capa || '',
+  async enviarCapa(c, campo, capa) {
+    const r = db.conteudos.find((x) => x.id === c.id)
+    if (!r || r[campo] !== c[campo]) throw new Error('Este arquivo já foi trocado.')
+    r[`capa_${campo}`] = await paraDataURL(capa)
+    persist()
+    return { capa: r[`capa_${campo}`] }
+  },
+  async enviarCapaAnexo(id, aid, capa) {
+    const a = db.conteudos.find((x) => x.id === id)?.anexos?.find((x) => x.id === aid)
+    if (!a) throw new Error('Arquivo não encontrado.')
+    a.capa = await paraDataURL(capa)
+    persist()
+    return { ...a }
   },
   // 🚀 Tráfego (mesmas regras do servidor, sem a checagem de tags)
   async mandarTrafego(id, { perfil, canais = [], verba = '', recado = '' }) {
