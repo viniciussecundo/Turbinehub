@@ -11,7 +11,7 @@ import { Hono } from 'hono'
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
 import { HTTPException } from 'hono/http-exception'
 import {
-  AREAS, MAX_CEOS, SESSAO_DIAS, MIME_DOC, MIME_IMAGEM, MIME_MIDIA, MIME_BRUTO, MAX_MIDIA_MB,
+  AREAS, MAX_CEOS, SESSAO_DIAS, MIME_DOC, MIME_IMAGEM, MIME_CAIXA, MAX_MIDIA_MB,
   agora, assinar, bumpVersao, codigoValido, confereCodigo, erro, garantirBanco, hashCodigo,
   json, lerCorpo, limpar, novoId, receberArquivo, salvarArquivo, servirArquivo, verificar,
 } from './lib.js'
@@ -490,11 +490,11 @@ app.get('/tudo', async (c) => {
     pode('agenda')
       ? db.prepare("SELECT * FROM eventos WHERE escopo = 'equipe' OR dono = ?1 OR autor = ?1 ORDER BY data, hora").bind(c.get('perfil').id).all()
       : { results: [] },
-    pode('conteudos') ? db.prepare('SELECT id, conteudo, campo, nome, tipo, tamanho, autor, created FROM anexos ORDER BY created').all() : { results: [] },
+    pode('conteudos') ? db.prepare('SELECT id, conteudo, campo, nome, tipo, tamanho, autor, created, capa FROM anexos ORDER BY created').all() : { results: [] },
     pode('conteudos') ? db.prepare('SELECT * FROM campanhas ORDER BY created DESC').all() : { results: [] },
   ])
   const porConteudo = {}
-  for (const a of anexos.results) (porConteudo[a.conteudo] ||= []).push(a)
+  for (const a of anexos.results) (porConteudo[a.conteudo] ||= []).push(saidaAnexo(a))
   return c.json({
     versao: versao?.valor || 0,
     perfil: { ...publico(c.get('perfil')), permissoes: perms },
@@ -579,9 +579,9 @@ const SPEC_CONTEUDO = {
 
 // Arquivos da demanda: arte final, material bruto e resultado (editado)
 const ARQ_CONTEUDO = {
-  arte: { pasta: 'artes', tipos: MIME_MIDIA },
-  bruto: { pasta: 'brutos', tipos: MIME_BRUTO },
-  resultado: { pasta: 'resultados', tipos: MIME_MIDIA },
+  arte: { pasta: 'artes', tipos: MIME_CAIXA },
+  bruto: { pasta: 'brutos', tipos: MIME_CAIXA },
+  resultado: { pasta: 'resultados', tipos: MIME_CAIXA },
 }
 
 // Fluxo de produção: [{ id, perfil, tarefa, feito, entrega, aceito, entregue, nota, ajuste }] em ORDEM.
@@ -662,6 +662,9 @@ function lerTrafego(txt) {
 }
 // Formato de saída de um conteúdo (JSONs já abertos)
 const saidaConteudo = (x) => ({ ...x, envolvidos: typeof x.envolvidos === 'string' ? json(x.envolvidos) : x.envolvidos, trafego: lerTrafego(typeof x.trafego === 'string' ? x.trafego : JSON.stringify(x.trafego || '')) })
+
+// Arquivo extra como o site recebe: sem a chave do armazenamento; da capa vai só o nome (serve de versão na URL)
+const saidaAnexo = ({ chave: _k, ...a }) => ({ ...a, capa: a.capa ? a.capa.split('/').pop() : '' })
 
 async function lerConteudo(c) {
   const atual = await c.env.DB.prepare('SELECT * FROM conteudos WHERE id = ?').bind(c.req.param('id')).first()
@@ -774,12 +777,17 @@ async function salvarConteudo(c, id) {
     const novo = await salvarArquivo(c.env.ARQUIVOS, cfg.pasta, reg.id, body[campo], { tipos: cfg.tipos, maxMB: MAX_MIDIA_MB })
     if (novo) reg[campo] = novo
     else if (String(body[`remover_${campo}`] || '') === 'true') reg[campo] = ''
-    if (atual?.[campo] && atual[campo] !== reg[campo]) antigos.push(atual[campo])
+    if (atual?.[campo] && atual[campo] !== reg[campo]) {
+      antigos.push(atual[campo])
+      // a capa era do arquivo que saiu
+      if (atual[`capa_${campo}`]) antigos.push(atual[`capa_${campo}`])
+      reg[`capa_${campo}`] = ''
+    }
   }
 
   const cols = Object.keys(SPEC_CONTEUDO)
     .filter((k) => !id || k in d)
-    .concat(Object.keys(ARQ_CONTEUDO).filter((k) => !id || reg[k] !== atual[k]), 'updated', ...(id && !temEnvolvidos ? [] : ['envolvidos']), ...(id ? [] : ['id', 'created']))
+    .concat(Object.keys(ARQ_CONTEUDO).filter((k) => !id || reg[k] !== atual[k]).flatMap((k) => (id ? [k, `capa_${k}`] : [k])), 'updated', ...(id && !temEnvolvidos ? [] : ['envolvidos']), ...(id ? [] : ['id', 'created']))
   const sql = id
     ? `UPDATE conteudos SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`
     : `INSERT INTO conteudos (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
@@ -813,7 +821,7 @@ app.delete('/conteudos/:id', async (c) => {
   const db = c.env.DB
   const atual = await db.prepare('SELECT * FROM conteudos WHERE id = ?').bind(c.req.param('id')).first()
   if (!atual) throw erro(404, 'Conteúdo não encontrado.')
-  const extras = await db.prepare('SELECT chave FROM anexos WHERE conteudo = ?').bind(atual.id).all()
+  const extras = await db.prepare('SELECT chave, capa FROM anexos WHERE conteudo = ?').bind(atual.id).all()
   await db.batch([
     db.prepare('DELETE FROM conteudos WHERE id = ?').bind(atual.id),
     db.prepare('DELETE FROM comentarios WHERE conteudo = ?').bind(atual.id),
@@ -821,8 +829,9 @@ app.delete('/conteudos/:id', async (c) => {
     db.prepare("UPDATE eventos SET conteudo = '' WHERE conteudo = ?").bind(atual.id),
     bumpVersao(db),
   ])
-  for (const campo of Object.keys(ARQ_CONTEUDO)) if (atual[campo]) await c.env.ARQUIVOS?.delete(atual[campo])
-  for (const a of extras.results) await c.env.ARQUIVOS?.delete(a.chave)
+  // tudo de uma vez (o R2 aceita até 1000 chaves por pedido)
+  const chaves = [...Object.keys(ARQ_CONTEUDO).flatMap((k) => [atual[k], atual[`capa_${k}`]]), ...extras.results.flatMap((a) => [a.chave, a.capa])].filter(Boolean)
+  if (chaves.length) await c.env.ARQUIVOS?.delete(chaves)
   return c.body(null, 204)
 })
 
@@ -856,9 +865,37 @@ app.post('/conteudos/:id/arquivo/:campo', async (c) => {
     throw erro(404, 'Conteúdo não encontrado.')
   }
   const t = agora()
-  await db.batch([db.prepare(`UPDATE conteudos SET ${campo} = ?, updated = ? WHERE id = ?`).bind(novo.chave, t, id), bumpVersao(db)])
-  if (atual[campo]) await c.env.ARQUIVOS.delete(atual[campo])
-  return c.json(saidaConteudo({ ...atual, [campo]: novo.chave, updated: t }))
+  await db.batch([db.prepare(`UPDATE conteudos SET ${campo} = ?, capa_${campo} = '', updated = ? WHERE id = ?`).bind(novo.chave, t, id), bumpVersao(db)])
+  const velhos = [atual[campo], atual[`capa_${campo}`]].filter(Boolean)
+  if (velhos.length) await c.env.ARQUIVOS.delete(velhos)
+  return c.json(saidaConteudo({ ...atual, [campo]: novo.chave, [`capa_${campo}`]: '', updated: t }))
+})
+
+// Capa (miniatura JPEG) de um arquivo. Quem faz é o navegador; aqui só guarda ao lado do arquivo.
+// ?de= é o arquivo que a pessoa tinha na tela: se já trocaram o arquivo, a capa velha é recusada.
+const LIMITE_CAPA = { tipos: ['image/jpeg'], maxMB: 0.5 }
+app.post('/conteudos/:id/capa/:campo', async (c) => {
+  exigir(c, 'conteudos')
+  const db = c.env.DB
+  const campo = c.req.param('campo')
+  if (!Object.hasOwn(ARQ_CONTEUDO, campo)) throw erro(400, 'Caixa de arquivo inválida.')
+  const atual = await lerConteudo(c)
+  if (!atual[campo] || atual[campo].split('/').pop() !== c.req.query('de')) throw erro(409, 'Este arquivo já foi trocado.')
+  const { chave } = await receberArquivo(c.env.ARQUIVOS, 'capas', atual.id, c.req.raw, `capa-${campo}.jpg`, LIMITE_CAPA)
+  const [r] = await db.batch([db.prepare(`UPDATE conteudos SET capa_${campo} = ? WHERE id = ? AND ${campo} = ?`).bind(chave, atual.id, atual[campo]), bumpVersao(db)])
+  if (!r.meta.changes) {
+    await c.env.ARQUIVOS.delete(chave)
+    throw erro(409, 'Este arquivo já foi trocado.')
+  }
+  if (atual[`capa_${campo}`]) await c.env.ARQUIVOS.delete(atual[`capa_${campo}`])
+  return c.json({ capa: chave })
+})
+app.get('/conteudos/:id/capa/:campo', async (c) => {
+  exigir(c, 'conteudos')
+  const campo = c.req.param('campo')
+  if (!Object.hasOwn(ARQ_CONTEUDO, campo)) throw erro(404, 'Não encontrado.')
+  const r = await c.env.DB.prepare(`SELECT capa_${campo} AS k FROM conteudos WHERE id = ?`).bind(c.req.param('id')).first()
+  return servirArquivo(c.env.ARQUIVOS, r?.k)
 })
 
 // Arquivos extras de uma caixa (várias mídias por caixa). Sobe UM arquivo por envio:
@@ -906,8 +943,7 @@ app.post('/conteudos/:id/anexos', async (c) => {
     db.prepare('UPDATE conteudos SET updated = ? WHERE id = ?').bind(reg.created, atual.id),
     bumpVersao(db),
   ])
-  const { chave: _k, ...publicoAnexo } = reg
-  return c.json(publicoAnexo)
+  return c.json(saidaAnexo(reg))
 })
 
 app.get('/conteudos/:id/anexos/:aid', async (c) => {
@@ -916,13 +952,33 @@ app.get('/conteudos/:id/anexos/:aid', async (c) => {
   return servirArquivo(c.env.ARQUIVOS, r?.chave, c.req.header('range'))
 })
 
+app.post('/conteudos/:id/anexos/:aid/capa', async (c) => {
+  exigir(c, 'conteudos')
+  const db = c.env.DB
+  const r = await db.prepare('SELECT * FROM anexos WHERE id = ? AND conteudo = ?').bind(c.req.param('aid'), c.req.param('id')).first()
+  if (!r) throw erro(404, 'Arquivo não encontrado.')
+  const { chave } = await receberArquivo(c.env.ARQUIVOS, 'capas', r.conteudo, c.req.raw, `capa-${r.id}.jpg`, LIMITE_CAPA)
+  const [u] = await db.batch([db.prepare('UPDATE anexos SET capa = ? WHERE id = ?').bind(chave, r.id), bumpVersao(db)])
+  if (!u.meta.changes) {
+    await c.env.ARQUIVOS.delete(chave)
+    throw erro(404, 'Arquivo não encontrado.')
+  }
+  if (r.capa) await c.env.ARQUIVOS.delete(r.capa)
+  return c.json(saidaAnexo({ ...r, capa: chave }))
+})
+app.get('/conteudos/:id/anexos/:aid/capa', async (c) => {
+  exigir(c, 'conteudos')
+  const r = await c.env.DB.prepare('SELECT capa FROM anexos WHERE id = ? AND conteudo = ?').bind(c.req.param('aid'), c.req.param('id')).first()
+  return servirArquivo(c.env.ARQUIVOS, r?.capa)
+})
+
 app.delete('/conteudos/:id/anexos/:aid', async (c) => {
   exigir(c, 'conteudos')
   const db = c.env.DB
   const r = await db.prepare('SELECT * FROM anexos WHERE id = ? AND conteudo = ?').bind(c.req.param('aid'), c.req.param('id')).first()
   if (!r) throw erro(404, 'Arquivo não encontrado.')
   await db.batch([db.prepare('DELETE FROM anexos WHERE id = ?').bind(r.id), bumpVersao(db)])
-  await c.env.ARQUIVOS?.delete(r.chave)
+  await c.env.ARQUIVOS?.delete([r.chave, r.capa].filter(Boolean))
   return c.body(null, 204)
 })
 

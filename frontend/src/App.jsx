@@ -19,6 +19,7 @@ import { Agenda } from './components/Agenda'
 import { Alertas } from './components/Alertas'
 import { ehMinha, participantes, urgenciaPara, aguardandoMeuAceite } from './lib/prazo'
 import { nivelPrazo } from './lib/fluxo'
+import { capaDoPost } from './lib/midias'
 import { PERIODOS, noPeriodo } from './lib/periodo'
 import { useTema } from './lib/tema'
 import { MetaSemana, SequenciaLogin } from './components/Gamificacao'
@@ -268,7 +269,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
       clientes: Object.fromEntries(dados.clientes.map((c) => [c.id, c])),
       usuarios: Object.fromEntries(dados.usuarios.map((u) => [u.id, u])),
       comentarios: dados.comentarios,
-      arteUrl: (c) => api.arteUrl(c),
+      midia: capaDoPost,
     }),
     [dados],
   )
@@ -955,6 +956,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         onDevolver={devolver}
         onAprovar={aprovar}
         onTrafego={trafego}
+        onCapas={carregar}
         campanhas={dados.campanhas}
         onAgendar={pode(sessao, 'agenda') ? agendarDoConteudo : undefined}
         conteudos={dados.conteudos}

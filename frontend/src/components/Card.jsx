@@ -3,14 +3,15 @@ import { useDraggable } from '@dnd-kit/core'
 import { dataCurta, hojeISO } from '../lib/constants'
 import { Avatar, PilhaAvatares } from './ui'
 import { participantes } from '../lib/prazo'
-import { tipoArquivo } from '../lib/arquivos'
+import { iconeArquivo } from '../lib/arquivos'
+import { Miniatura } from './Visor'
 import { ESTILO_URGENCIA, urgenciaData } from '../lib/prazo'
 import { estadoFluxo, prazoDaVez, quemFaz, urgenciaDaVez } from '../lib/fluxo'
 import { etapaTrafego, trafegoDe } from '../lib/trafego'
 
 // travado = quem não é o responsável pelo post não arrasta (evita mover sem querer)
 // brilho = card destacado a partir do feed de atividade
-export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, usuarios = {}, onOpen, overlay = false, semArrastar = false, compacto = false, travado = false, brilho = false }) {
+export function CardConteudo({ c, cliente, responsavel, comentarios, midia, usuarios = {}, onOpen, overlay = false, semArrastar = false, compacto = false, travado = false, brilho = false }) {
   const parado = overlay || semArrastar || travado
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: c.id, disabled: parado })
   const ref = useRef(null)
@@ -70,18 +71,17 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
       )}
       {/* filete à esquerda = cor de quem faz o conteúdo (mesma regra do Calendário) */}
       <span className="absolute inset-y-0 left-0 w-1" style={{ background: (usuarios[quemFaz(c)] || responsavel)?.cor || '#94a3b8' }} title={`Responsável: ${(usuarios[quemFaz(c)] || responsavel)?.nome || '—'}`} />
-      {arteUrl && !compacto &&
-        (tipoArquivo(c.arte) === 'video' ? (
-          <video
-            src={arteUrl.startsWith('data:') ? arteUrl : `${arteUrl}#t=0.1`}
-            muted
-            playsInline
-            preload="metadata"
-            className={`pointer-events-none w-full bg-black object-cover ${semArrastar ? 'h-40' : 'h-28'}`}
-          />
-        ) : (
-          <img src={arteUrl} alt="" loading="lazy" className={`w-full object-cover ${semArrastar ? 'h-40' : 'h-28'}`} draggable={false} />
-        ))}
+      {midia && !compacto && (
+        <div className={`relative w-full ${midia.capa || midia.tipo !== 'outro' ? (semArrastar ? 'h-40' : 'h-28') : 'h-20'}`}>
+          <Miniatura midia={midia} />
+          {/* o que é a capa: vídeo, de qual caixa veio (quando ainda não é a arte final) e quantos arquivos a mais */}
+          <span className="absolute bottom-1.5 right-1.5 flex gap-1 text-xs font-semibold text-white">
+            {midia.tipo === 'video' && <span className="rounded bg-black/70 px-1.5 py-0.5">🎬 Vídeo</span>}
+            {midia.campo !== 'arte' && <span className="rounded bg-black/70 px-1.5 py-0.5">{midia.caixa}</span>}
+            {midia.total > 1 && <span className="rounded bg-black/70 px-1.5 py-0.5" title={`${midia.total} arquivos neste post`}>+{midia.total - 1}</span>}
+          </span>
+        </div>
+      )}
       <div className={compacto ? 'space-y-1 px-3 py-2 pl-4' : 'space-y-2 p-3 pl-4'}>
         <div className="flex items-center justify-between gap-2">
           <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
@@ -91,7 +91,7 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, arteUrl, us
           <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">{c.formato}</span>
         </div>
         <p className={`text-sm font-medium leading-snug text-slate-900 ${compacto ? 'line-clamp-1' : ''}`}>
-          {compacto && arteUrl && <span className="mr-1" title="Tem arte">🖼️</span>}
+          {compacto && midia && <span className="mr-1" title={`Tem arquivo: ${midia.nome}`}>{iconeArquivo(midia.nome)}</span>}
           {c.titulo}
         </p>
         <div className="flex items-center justify-between gap-2">

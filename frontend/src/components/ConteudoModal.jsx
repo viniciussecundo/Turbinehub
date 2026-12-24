@@ -4,6 +4,8 @@ import { CORES_CLIENTE, FORMATOS, STATUS, tempoAtras } from '../lib/constants'
 import { Avatar, Campo, Modal, inputCls, focoAuto, animarEntrada } from './ui'
 import { ArquivoBox } from './ArquivoBox'
 import { CAMPOS_ARQUIVO, MAX_MB } from '../lib/arquivos'
+import { completarCapas, gerarCapa } from '../lib/capa'
+import { midiasDoPost } from '../lib/midias'
 import { FluxoEtapas } from './FluxoEtapas'
 import { TrafegoBloco } from './TrafegoBloco'
 import { ehSocial } from '../lib/trafego'
@@ -36,7 +38,7 @@ const semArquivos = { arte: null, bruto: null, resultado: null }
 const semRemocao = { arte: false, bruto: false, resultado: false }
 const semExtras = { arte: [], bruto: [], resultado: [] }
 
-export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, conteudos = [], eventos = [], sessao, mapas, onClose, onSalvo, onExcluir, onAceitar, onEntregar, onDevolver, onAprovar, onAgendar, onTrafego, campanhas = [] }) {
+export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, conteudos = [], eventos = [], sessao, mapas, onClose, onSalvo, onExcluir, onAceitar, onEntregar, onDevolver, onAprovar, onAgendar, onTrafego, onCapas, campanhas = [] }) {
   const editando = Boolean(conteudo?.id)
   const [jaPronto, setJaPronto] = useState(false)
   const [form, setForm] = useState(vazio())
@@ -75,6 +77,12 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
     setAba('resumo')
     if (conteudo?.id) api.listComentarios(conteudo.id).then(setComentarios)
     else setComentarios([])
+    // arquivos de antes das capas: faz as que faltam em segundo plano enquanto a ficha está aberta
+    let continua = aberto && Boolean(conteudo?.id)
+    if (continua) completarCapas(conteudo, () => continua).then((n) => n && onCapas?.())
+    return () => {
+      continua = false
+    }
   }, [aberto, conteudo, padrao, sessao?.id]) // eslint-disable-line react-hooks/exhaustive-deps -- recarregar a tela troca o objeto da sessão; não pode apagar o que está sendo editado
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
@@ -126,8 +134,19 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
         const [k, f, principal] = fila[i]
         setProgresso(`Enviando ${i + 1} de ${fila.length}…`)
         try {
+          let anexo
           if (principal) salvo = await api.enviarArquivo(salvo.id, k, f)
-          else anexos = [...anexos, await api.addAnexo(salvo.id, k, f)]
+          else {
+            anexo = await api.addAnexo(salvo.id, k, f)
+            anexos = [...anexos, anexo]
+          }
+          // a capa é um extra: se não der para fazer (ou a internet cair), o arquivo já está salvo
+          const capa = await gerarCapa(f)
+          if (capa && principal) salvo = { ...salvo, [`capa_${k}`]: await api.enviarCapa(salvo, k, capa).then((r) => r.capa, () => '') }
+          else if (capa) {
+            const comCapa = await api.enviarCapaAnexo(salvo.id, anexo.id, capa).catch(() => anexo)
+            anexos = anexos.map((a) => (a.id === anexo.id ? comCapa : a))
+          }
         } catch (err) {
           // o que já subiu sai da fila; o resto fica para tentar de novo
           const subiram = fila.slice(0, i)
@@ -174,11 +193,10 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
     setComentarios(await api.listComentarios(conteudo.id))
   }
 
-  const urlDe = (campo) => (conteudo?.id && conteudo[campo] ? api.arquivoUrl(conteudo, campo) : '')
+  const midias = midiasDoPost(conteudo)
   const caixa = (campo) => ({
     arquivo: arquivos[campo],
-    atualUrl: urlDe(campo),
-    removido: remover[campo],
+    atual: remover[campo] ? null : midias.find((m) => m.chave === campo) || null,
     // vários de uma vez: o 1º vira o principal (se a caixa está vazia) e os outros entram como extras; trocar = só o principal
     onEscolher: (fs, trocar = false) => {
       const vazia = !arquivos[campo] && (!conteudo?.[campo] || remover[campo])
@@ -189,7 +207,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
         if (!trocar && resto.length) setExtras((ex) => ({ ...ex, [campo]: [...ex[campo], ...resto] }))
       } else setExtras((ex) => ({ ...ex, [campo]: [...ex[campo], ...fs] }))
     },
-    extras: (conteudo?.anexos || []).filter((a) => a.campo === campo && !tirarAnexos.includes(a.id)).map((a) => ({ ...a, url: api.anexoUrl(conteudo, a) })),
+    extras: midias.filter((m) => m.anexo && m.campo === campo && !tirarAnexos.includes(m.chave)).map((m) => ({ ...m, tamanho: m.anexo.tamanho })),
     novos: extras[campo],
     onTirarExtra: (aid) => setTirarAnexos((t) => [...t, aid]),
     onTirarNovo: (i) => setExtras((ex) => ({ ...ex, [campo]: ex[campo].filter((_, k) => k !== i) })),
@@ -395,7 +413,6 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
               titulo="Material bruto"
               dica="Para a equipe trabalhar"
               icone="🎞️"
-              aceita="image/*,video/*,audio/*,.pdf,.zip"
               {...caixa('bruto')}
               link={form.link_bruto}
               onLink={(v) => setForm((f) => ({ ...f, link_bruto: v }))}
@@ -404,14 +421,13 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
               titulo="Resultado (editado)"
               dica="Vídeo/arte pronto para aprovar"
               icone="🎬"
-              aceita="image/*,video/*"
               {...caixa('resultado')}
               link={form.link_resultado}
               onLink={(v) => setForm((f) => ({ ...f, link_resultado: v }))}
             />
-            <ArquivoBox titulo="Arte final" dica="O que vai ser postado (aparece no card)" icone="🖼️" aceita="image/*,video/*" {...caixa('arte')} />
+            <ArquivoBox titulo="Arte final" dica="O que vai ser postado (vira a capa do card)" icone="🖼️" {...caixa('arte')} />
           </div>
-          <p className="mt-2 text-xs text-slate-500">Pode mandar vários arquivos em cada caixa (até {MAX_MB} MB cada; eles sobem um por vez). Vídeos maiores: suba no Drive e cole o link.</p>
+          <p className="mt-2 text-xs text-slate-500">Pode mandar vários arquivos em cada caixa, inclusive ZIP e RAR (até {MAX_MB} MB cada; eles sobem um por vez). Toque na prévia para ver em tela cheia. Vídeos maiores: suba no Drive e cole o link.</p>
         </div>
 
         <Campo label="Pasta do Google Drive (geral)">

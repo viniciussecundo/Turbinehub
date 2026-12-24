@@ -136,6 +136,14 @@ export const cfStore = {
   addAnexo: (id, campo, arquivo) => req(`/conteudos/${id}/anexos?campo=${campo}&nome=${encodeURIComponent(arquivo.name)}`, { metodo: 'POST', corpo: arquivo }),
   deleteAnexo: (id, aid) => req(`/conteudos/${id}/anexos/${aid}`, { metodo: 'DELETE' }),
   anexoUrl: (c, a) => `/api/conteudos/${c.id}/anexos/${a.id}`,
+  // capa (miniatura) de cada arquivo: feita no aparelho (lib/capa.js)
+  capaUrl(c, campo) {
+    const k = c?.[`capa_${campo}`]
+    return k ? `/api/conteudos/${c.id}/capa/${campo}?v=${encodeURIComponent(k.split('/').pop())}` : ''
+  },
+  capaAnexoUrl: (c, a) => (a.capa ? `/api/conteudos/${c.id}/anexos/${a.id}/capa?v=${encodeURIComponent(a.capa)}` : ''),
+  enviarCapa: (c, campo, capa) => req(`/conteudos/${c.id}/capa/${campo}?de=${encodeURIComponent(c[campo].split('/').pop())}`, { metodo: 'POST', corpo: capa }),
+  enviarCapaAnexo: (id, aid, capa) => req(`/conteudos/${id}/anexos/${aid}/capa`, { metodo: 'POST', corpo: capa }),
   // 🚀 Tráfego (ramal opcional)
   mandarTrafego: (id, dados) => req(`/conteudos/${id}/trafego`, { metodo: 'POST', corpo: dados }),
   tirarTrafego: (id) => req(`/conteudos/${id}/trafego`, { metodo: 'DELETE' }),
@@ -143,9 +151,6 @@ export const cfStore = {
   pedirPeca: (dados) => req('/anuncios', { metodo: 'POST', corpo: dados }),
   saveCampanha: (dados, id) => req(id ? `/campanhas/${id}` : '/campanhas', { metodo: id ? 'PATCH' : 'POST', corpo: dados }),
   deleteCampanha: (id) => req(`/campanhas/${id}`, { metodo: 'DELETE' }),
-  arteUrl(c) {
-    return this.arquivoUrl(c, 'arte')
-  },
   listComentarios: (conteudoId) => req(`/conteudos/${conteudoId}/comentarios`),
   addComentario: (conteudoId, texto) => req(`/conteudos/${conteudoId}/comentarios`, { metodo: 'POST', corpo: { texto } }),
   async logAtividade({ acao, descricao, conteudo, para = [], privada = false }) {

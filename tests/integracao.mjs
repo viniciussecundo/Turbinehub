@@ -723,6 +723,36 @@ for (const t of ['social', 'trafego']) ok((await sBia.status(`/api/tags/${t}`, {
   const outroCampo = await sBia.ok(`/api/conteudos/${post.id}`, { metodo: 'PATCH', corpo: { legenda: 'oi' } })
   ok(outroCampo.arte === p1a.dados.arte, 'salvar outro campo não mexe no arquivo')
 
+  // ZIP e RAR entram nas três caixas, mesmo quando o navegador não diz o tipo
+  for (const campo of ['bruto', 'resultado', 'arte']) {
+    const z = await puro(`/api/conteudos/${post.id}/anexos?campo=${campo}&nome=fotos.zip`, new Uint8Array(40), campo === 'arte' ? 'application/x-zip-compressed' : 'application/octet-stream')
+    ok(z.status === 200 && z.dados.tipo === 'application/zip', `ZIP entra em ${campo}`)
+  }
+  ok((await puro(`/api/conteudos/${post.id}/anexos?campo=arte&nome=artes.RAR`, new Uint8Array(40), 'application/octet-stream')).dados.tipo === 'application/vnd.rar', 'RAR sem tipo é reconhecido pela extensão')
+  ok((await puro(`/api/conteudos/${post.id}/anexos?campo=arte&nome=virus.exe`, new Uint8Array(40), 'application/octet-stream')).status === 400, 'outro arquivo sem tipo continua recusado')
+  ok((await puro(`/api/conteudos/${post.id}/anexos?campo=arte&nome=pagina.zip`, new Uint8Array(40), 'text/html')).status === 400, 'extensão .zip não disfarça outro tipo')
+
+  // capas (miniaturas)
+  const versaoArte = p1a.dados.arte.split('/').pop()
+  const cap = await puro(`/api/conteudos/${post.id}/capa/arte?de=${versaoArte}`, new Uint8Array(120).fill(5), 'image/jpeg')
+  ok(cap.status === 200 && cap.dados.capa.startsWith('capas/'), 'capa do arquivo principal guardada')
+  ok((await sBia.req(`/api/conteudos/${post.id}/capa/arte`)).dados.byteLength === 120, 'e abre')
+  ok((await anon.status(`/api/conteudos/${post.id}/capa/arte`)) === 401, 'capa não abre sem login')
+  ok((await puro(`/api/conteudos/${post.id}/capa/arte?de=outro.png`, new Uint8Array(9), 'image/jpeg')).status === 409, 'capa de um arquivo que já foi trocado é recusada')
+  ok((await puro(`/api/conteudos/${post.id}/capa/arte?de=${versaoArte}`, new Uint8Array(9), 'image/png')).status === 400, 'capa só em JPEG')
+  ok((await puro(`/api/conteudos/${post.id}/capa/arte?de=${versaoArte}`, new Uint8Array(600 * 1024), 'image/jpeg')).status === 400, 'capa pesada é recusada')
+  ok((await puro(`/api/conteudos/${post.id}/capa/titulo?de=x`, new Uint8Array(9), 'image/jpeg')).status === 400, 'capa só das caixas de arquivo')
+  const capX = await puro(`/api/conteudos/${post.id}/anexos/${pv.dados.id}/capa`, new Uint8Array(80), 'image/jpeg')
+  ok(capX.status === 200 && capX.dados.capa && !capX.dados.capa.includes('/') && !('chave' in capX.dados), 'capa de arquivo extra guardada')
+  const comCapas = (await sBia.ok('/api/tudo')).conteudos.find((x) => x.id === post.id)
+  ok(comCapas.capa_arte === cap.dados.capa && comCapas.anexos.find((a) => a.id === pv.dados.id).capa === capX.dados.capa, 'capas chegam na carga da tela')
+  ok((await sBia.req(`/api/conteudos/${post.id}/anexos/${pv.dados.id}/capa`)).dados.byteLength === 80, 'capa do extra abre')
+  const trocada = await puro(`/api/conteudos/${post.id}/arquivo/arte?nome=nova.png`, new Uint8Array(30), 'image/png')
+  ok(trocada.dados.capa_arte === '' && (await sBia.status(`/api/conteudos/${post.id}/capa/arte`)) === 404, 'trocar o arquivo descarta a capa antiga')
+  await puro(`/api/conteudos/${post.id}/capa/arte?de=${trocada.dados.arte.split('/').pop()}`, new Uint8Array(30), 'image/jpeg')
+  const semArte = await sBia.ok(`/api/conteudos/${post.id}`, { metodo: 'PATCH', corpo: { remover_arte: 'true' } })
+  ok(semArte.arte === '' && semArte.capa_arte === '' && (await sBia.status(`/api/conteudos/${post.id}/capa/arte`)) === 404, 'remover o arquivo também')
+
   await sBia.ok(`/api/conteudos/${post.id}`, { metodo: 'DELETE' })
   const solto = (await sBia.ok('/api/tudo')).eventos.find((x) => x.id === ev.id)
   ok(solto && solto.conteudo === '', 'excluir o post solta o compromisso da agenda')

@@ -140,7 +140,7 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = f
     cliente: mapas.clientes[c.cliente],
     responsavel: mapas.usuarios[c.responsavel],
     comentarios: mapas.comentarios[c.id] || 0,
-    arteUrl: mapas.arteUrl(c),
+    midia: mapas.midia(c),
     usuarios: mapas.usuarios,
     onOpen,
     compacto,

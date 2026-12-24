@@ -113,7 +113,7 @@ export function TrafegoQuadro({ conteudos, campanhas = [], clientes = [], usuari
                             responsavel={mapas.usuarios[c.responsavel]}
                             usuarios={mapas.usuarios}
                             comentarios={mapas.comentarios?.[c.id] || 0}
-                            arteUrl={mapas.arteUrl(c)}
+                            midia={mapas.midia(c)}
                             onOpen={() => onOpen(c)}
                             semArrastar
                             compacto
