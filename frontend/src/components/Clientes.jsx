@@ -45,7 +45,7 @@ function Atalho({ href, children, titulo }) {
   )
 }
 
-export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onVerConteudos, verContratos, onIrFinanceiro }) {
+export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onVerConteudos, onPdf, verContratos, onIrFinanceiro }) {
   const [busca, setBusca] = useState('')
   const [status, setStatus] = useState('Ativo')
   const [modal, setModal] = useState(null) // null | {} | cliente
@@ -160,6 +160,18 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
                   <Atalho href={linkWhats(c.whatsapp)} titulo={c.contato_nome}>WhatsApp</Atalho>
                   <Atalho href={linkInsta(c.instagram)}>Instagram</Atalho>
                   <Atalho href={c.link_drive} titulo="Pasta de mídias no Google Drive">📁 Drive</Atalho>
+                  {onPdf && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onPdf(c.id)
+                      }}
+                      aria-label={`PDF para ${c.empresa}`}
+                      className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200"
+                    >
+                      📄 PDF
+                    </button>
+                  )}
                 </div>
               </div>
             )
