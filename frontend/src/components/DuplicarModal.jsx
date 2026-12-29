@@ -17,7 +17,7 @@ export function DuplicarModal({ pedido, clientes, onDuplicar, onClose, onPronto 
   }, [pedido])
 
   const outros = clientes.filter((x) => x.id !== c?.cliente && (x.status || 'Ativo') === 'Ativo').sort((a, b) => a.empresa.localeCompare(b.empresa, 'pt-BR'))
-  const n = midiasDoPost(c).length
+  const n = midiasDoPost(c).filter((m) => !m.removido).length
   const nomeDe = (id) => clientes.find((x) => x.id === id)?.empresa
   const fechar = () => !andamento && onClose()
 

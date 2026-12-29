@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ACEITA, MAX_MB, tamanho, tipoArquivo } from '../lib/arquivos'
+import { dataCurta } from '../lib/constants'
 import { inputCls } from './ui'
 import { Miniatura, Visor } from './Visor'
 
@@ -60,7 +61,11 @@ function VisorDaCaixa({ itens, inicio, onFechar }) {
 
 // Caixa de envio de arquivo: toque para escolher ou arraste, com prévia (tocar abre em tela cheia) e link do Drive opcional
 // atual = arquivo principal já enviado; extras = arquivos a mais já enviados (ver lib/midias.js); novos = Files ainda no aparelho
-export function ArquivoBox({ titulo, dica, icone, arquivo, atual, onEscolher, onRemover, link, onLink, extras = [], novos = [], onTirarExtra, onTirarNovo }) {
+export function ArquivoBox({ titulo, dica, icone, arquivo, atual: enviado, onEscolher, onRemover, link, onLink, extras: todosExtras = [], novos = [], onTirarExtra, onTirarNovo }) {
+  // o que a limpeza automática já tirou vira só um aviso com a capa
+  const removidos = [enviado, ...todosExtras].filter((m) => m?.removido)
+  const atual = enviado?.removido ? null : enviado
+  const extras = todosExtras.filter((m) => !m.removido)
   const [arrastando, setArrastando] = useState(false)
   const [vendo, setVendo] = useState(null)
   const blob = useBlob(arquivo)
@@ -161,6 +166,19 @@ export function ArquivoBox({ titulo, dica, icone, arquivo, atual, onEscolher, on
           ＋ Adicionar mais{total > 1 ? ` (${total})` : ''}
           <input type="file" multiple accept={ACEITA} className="hidden" onChange={(e) => { escolher(e.target.files); e.target.value = '' }} />
         </label>
+      )}
+
+      {removidos.length > 0 && (
+        <ul className="mt-2 space-y-2" aria-label={`Arquivos removidos de ${titulo}`}>
+          {removidos.map((m) => (
+            <li key={m.chave} className="flex items-center gap-2 rounded-lg bg-slate-50 p-2 text-xs text-slate-600">
+              {m.capa && <span className="h-12 w-12 shrink-0 overflow-hidden rounded"><Miniatura midia={m} /></span>}
+              <span className="min-w-0 break-words">
+                🗑️ <b className="break-all">{m.nome}</b>{m.tamanho ? ` (${tamanho(m.tamanho)})` : ''} foi removido em {dataCurta(m.removido)} para liberar espaço.
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
 
       {onLink && (

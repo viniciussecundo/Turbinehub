@@ -398,4 +398,16 @@ export const MIGRACOES = [
       `ALTER TABLE anexos ADD COLUMN capa TEXT NOT NULL DEFAULT ''`,
     ],
   },
+  {
+    id: '0018_limpeza',
+    sql: [
+      // 🗑️ Limpeza automática: guardar = 📌 para sempre; limpar_desde = de quando conta o prazo;
+      // removidos = o que já saiu de cada caixa, em JSON {campo: {nome, tamanho, em}}
+      `ALTER TABLE conteudos ADD COLUMN guardar INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE conteudos ADD COLUMN limpar_desde TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE conteudos ADD COLUMN removidos TEXT NOT NULL DEFAULT ''`,
+      // extra que já saiu: a linha fica (nome, tamanho, capa) com a chave vazia
+      `ALTER TABLE anexos ADD COLUMN removido_em TEXT NOT NULL DEFAULT ''`,
+    ],
+  },
 ]

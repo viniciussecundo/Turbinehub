@@ -131,6 +131,10 @@ export const cfStore = {
   arquivoUrl(c, campo) {
     return c?.[campo] ? `/api/conteudos/${c.id}/arquivo/${campo}?v=${encodeURIComponent(c[campo].split('/').pop())}` : ''
   },
+  // 🗑️ limpeza automática: 📌 guardar (todos); espaço e confirmação (CEO)
+  guardarArquivos: (id, guardar) => req(`/conteudos/${id}/guardar`, { metodo: 'POST', corpo: { guardar } }),
+  getLimpeza: () => req('/limpeza'),
+  limparArquivos: (dados) => req('/limpeza', { metodo: 'POST', corpo: dados }),
   // cópia da demanda para outro cliente (um por vez)
   duplicarConteudo: (id, dados) => req(`/conteudos/${id}/duplicar`, { metodo: 'POST', corpo: dados }),
   deleteConteudo: (id) => req(`/conteudos/${id}`, { metodo: 'DELETE' }),

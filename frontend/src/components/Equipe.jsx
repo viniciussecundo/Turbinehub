@@ -23,7 +23,7 @@ function Areas({ lista, vazio = 'Nenhuma área' }) {
   )
 }
 
-export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessaoExpirada }) {
+export function Equipe({ sessao, usuarios, tags, armazenamento, notificar, onAlterado, onSessaoExpirada }) {
   const souCEO = ehCEO(sessao)
   const [modalTag, setModalTag] = useState(null) // null | {} | tag
   const [modalMembro, setModalMembro] = useState(null)
@@ -64,6 +64,7 @@ export function Equipe({ sessao, usuarios, tags, notificar, onAlterado, onSessao
             ⬇ Baixar backup dos dados
           </button>
         )}
+        {armazenamento}
       </div>
 
       <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-4 pb-6 sm:px-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">

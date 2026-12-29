@@ -788,6 +788,67 @@ for (const t of ['social', 'trafego']) ok((await sBia.status(`/api/tags/${t}`, {
     for (const x of [cp, pc, pc2]) await sBia.ok(`/api/conteudos/${x.id}`, { metodo: 'DELETE' })
   }
 
+  // limpeza automática de arquivos (60 dias depois da publicação)
+  {
+    const mais = (n) => new Date(Date.now() - 3 * 3600e3 + n * 86400e3).toISOString().slice(0, 10)
+    const madrugada = (n) => fetch(`${BASE}/cdn-cgi/handler/scheduled?cron=17+6+*+*+*&time=${Date.now() + n * 86400e3}`).then((r) => r.text())
+    const cli = post.cliente
+    const novoPost = async (titulo, dados = {}) => {
+      const x = await sBia.ok('/api/conteudos', { metodo: 'POST', corpo: { titulo, cliente: cli } })
+      await puro(`/api/conteudos/${x.id}/arquivo/arte?nome=arte.png`, new Uint8Array(80).fill(5), 'image/png')
+      const a = await puro(`/api/conteudos/${x.id}/anexos?campo=bruto&nome=bruto.zip`, new Uint8Array([0x50, 0x4b, 3, 4, ...new Uint8Array(60)]), 'application/zip')
+      ok(a.status < 300, `${titulo}: arquivos enviados`)
+      return sBia.ok(`/api/conteudos/${x.id}`, { metodo: 'PATCH', corpo: { status: 'postado', ...dados } })
+    }
+    const ver = async (id) => (await sBia.ok('/api/tudo')).conteudos.find((x) => x.id === id)
+    const temArte = async (id) => (await sBia.status(`/api/conteudos/${id}/arquivo/arte`)) === 200
+    const velho = await novoPost('Velho', { data_publicacao: '2020-01-10' })
+    const fixo = await novoPost('Fixado')
+    const rascunho = await novoPost('Rascunho', { status: 'criacao', data_publicacao: '2020-01-10' })
+    const noAr = await novoPost('Com anúncio')
+    const bia = (await sBia.ok('/api/tudo')).perfil
+    await sBia.ok(`/api/conteudos/${noAr.id}/trafego`, { metodo: 'POST', corpo: { perfil: bia.id, canais: ['Meta Ads'] } })
+    await puro(`/api/conteudos/${velho.id}/capa/arte?de=${(await ver(velho.id)).arte.split('/').pop()}`, new Uint8Array(30), 'image/jpeg')
+    ok((await sBia.ok(`/api/conteudos/${fixo.id}/guardar`, { metodo: 'POST', corpo: { guardar: true } })).guardar === true, '📌 guardar para sempre')
+
+    const info = await sBia.ok('/api/limpeza')
+    ok(info.ligada === '' && info.bytes > 0 && info.limite === 10e9 && info.lista.length === 0, 'limpeza começa desligada; publicar atrasado não encurta o prazo')
+    await madrugada(400)
+    ok(await temArte(velho.id), 'desligada: a rotina da madrugada não apaga nada')
+    const l61 = (await sBia.ok(`/api/limpeza?hoje=${mais(61)}`)).lista
+    ok(l61.some((x) => x.id === velho.id && x.arquivos === 2 && x.bytes === 144), 'depois de 60 dias entra na lista, com o tamanho')
+    ok(![fixo, rascunho, noAr].some((p) => l61.some((x) => x.id === p.id)), 'fixado, não publicado e com anúncio ficam fora da lista')
+    ok(!(await sBia.ok(`/api/limpeza?hoje=${mais(59)}`)).lista.some((x) => x.id === velho.id), 'com 59 dias ainda não')
+    ok((await sAna.status('/api/limpeza')) === 403 && (await sAna.status('/api/limpeza', { metodo: 'POST', corpo: { ligar: true } })) === 403, 'só CEO vê o espaço e liga a limpeza')
+    ok((await anon.status(`/api/conteudos/${velho.id}/guardar`, { metodo: 'POST', corpo: { guardar: true } })) === 401, 'sem login não fixa')
+
+    const r = await sBia.ok(`/api/limpeza?hoje=${mais(61)}`, { metodo: 'POST', corpo: { ligar: true, ids: [velho.id, fixo.id, rascunho.id, noAr.id] } })
+    ok(r.limpos === 1 && r.ligada === mais(61), 'CEO confirma: limpa só o que pode e liga a rotina')
+    const v = await ver(velho.id)
+    ok(!(await temArte(velho.id)) && (await sBia.status(`/api/conteudos/${velho.id}/anexos/${v.anexos[0].id}`)) === 404, 'os arquivos saíram')
+    ok(v.arte === '' && v.removidos.arte.nome === 'arte.png' && v.removidos.arte.tamanho === 80 && v.removidos.arte.em === mais(61) && v.anexos[0].removido_em === mais(61) && v.anexos[0].nome === 'bruto.zip', 'o histórico diz qual arquivo saiu e quando')
+    ok((await sBia.status(`/api/conteudos/${velho.id}/capa/arte`)) === 200, 'a capa continua')
+    ok((await temArte(fixo.id)) && (await temArte(rascunho.id)) && (await temArte(noAr.id)), 'os outros não foram tocados')
+
+    // soltar o 📌 dá 7 dias; a rotina respeita
+    await sBia.ok(`/api/conteudos/${fixo.id}/guardar?hoje=${mais(100)}`, { metodo: 'POST', corpo: { guardar: false } })
+    await madrugada(105)
+    ok(await temArte(fixo.id), 'solto do 📌: ainda fica 7 dias')
+    await madrugada(107)
+    ok(!(await temArte(fixo.id)), 'e a rotina da madrugada limpa sozinha depois')
+    await madrugada(400)
+    ok((await temArte(rascunho.id)) && (await temArte(noAr.id)), 'não publicado e anúncio em andamento nunca saem')
+
+    // arquivo novo no lugar do que saiu
+    await puro(`/api/conteudos/${velho.id}/arquivo/arte?nome=nova.png`, new Uint8Array(90).fill(6), 'image/png')
+    const nv = await ver(velho.id)
+    ok(nv.arte && !nv.removidos.arte && !nv.capa_arte, 'arquivo novo substitui o aviso de removido')
+    await sBia.ok('/api/limpeza', { metodo: 'POST', corpo: { ligar: false } })
+    await madrugada(900)
+    ok((await temArte(velho.id)) && (await sBia.ok('/api/tudo')).limpeza === '', 'pausada, a rotina para')
+    for (const x of [velho, fixo, rascunho, noAr]) await sBia.ok(`/api/conteudos/${x.id}`, { metodo: 'DELETE' })
+  }
+
   await sBia.ok(`/api/conteudos/${post.id}`, { metodo: 'DELETE' })
   const solto = (await sBia.ok('/api/tudo')).eventos.find((x) => x.id === ev.id)
   ok(solto && solto.conteudo === '', 'excluir o post solta o compromisso da agenda')

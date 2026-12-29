@@ -15,5 +15,7 @@
   },
   "d1_databases": [{ "binding": "DB", "database_name": "turbinehub" }],
   "r2_buckets": [{ "binding": "ARQUIVOS", "bucket_name": "turbinehub" }],
+  // limpeza automática de arquivos: todo dia às 3h17 de Brasília (o horário aqui é UTC)
+  "triggers": { "crons": ["17 6 * * *"] },
   "observability": { "enabled": true }
 }

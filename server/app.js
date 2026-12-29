@@ -16,6 +16,8 @@ import {
   json, lerCorpo, limpar, novoId, receberArquivo, salvarArquivo, servirArquivo, verificar,
 } from './lib.js'
 import { lerDinheiro } from '../frontend/src/lib/dinheiro.js'
+import { DIAS_AVISO, DIAS_LIMPEZA, LIMITE_GRATIS, somarDias } from '../frontend/src/lib/limpeza.js'
+import { POR_VEZ, anexosDe, diaBR, gravarLimpeza, limparPosts, limpezaLigada, postsVencidos } from './limpeza.js'
 
 const app = new Hono().basePath('/api')
 
@@ -472,7 +474,7 @@ app.get('/tudo', async (c) => {
   const pode = (a) => perms.includes(a)
   // lida ANTES dos dados: se alguém gravar no meio da leitura, a próxima checagem percebe e recarrega
   const versao = await db.prepare("SELECT valor FROM meta WHERE chave = 'versao'").first()
-  const [perfis, tags, clientes, conteudos, atividades, comentarios, eventos, anexos, campanhas] = await Promise.all([
+  const [perfis, tags, clientes, conteudos, atividades, comentarios, eventos, anexos, campanhas, limpeza] = await Promise.all([
     db.prepare('SELECT * FROM perfis ORDER BY created').all(),
     listarTags(db),
     pode('clientes')
@@ -490,8 +492,9 @@ app.get('/tudo', async (c) => {
     pode('agenda')
       ? db.prepare("SELECT * FROM eventos WHERE escopo = 'equipe' OR dono = ?1 OR autor = ?1 ORDER BY data, hora").bind(c.get('perfil').id).all()
       : { results: [] },
-    pode('conteudos') ? db.prepare('SELECT id, conteudo, campo, nome, tipo, tamanho, autor, created, capa FROM anexos ORDER BY created').all() : { results: [] },
+    pode('conteudos') ? db.prepare('SELECT id, conteudo, campo, nome, tipo, tamanho, autor, created, capa, removido_em FROM anexos ORDER BY created').all() : { results: [] },
     pode('conteudos') ? db.prepare('SELECT * FROM campanhas ORDER BY created DESC').all() : { results: [] },
+    limpezaLigada(db),
   ])
   const porConteudo = {}
   for (const a of anexos.results) (porConteudo[a.conteudo] ||= []).push(saidaAnexo(a))
@@ -506,6 +509,7 @@ app.get('/tudo', async (c) => {
     comentarios: Object.fromEntries(comentarios.results.map((r) => [r.conteudo, r.n])),
     eventos: eventos.results,
     campanhas: campanhas.results.map(saidaCampanha),
+    limpeza,
   })
 })
 
@@ -661,7 +665,7 @@ function lerTrafego(txt) {
   return t && typeof t === 'object' && !Array.isArray(t) && t.status ? t : null
 }
 // Formato de saída de um conteúdo (JSONs já abertos)
-const saidaConteudo = (x) => ({ ...x, envolvidos: typeof x.envolvidos === 'string' ? json(x.envolvidos) : x.envolvidos, trafego: lerTrafego(typeof x.trafego === 'string' ? x.trafego : JSON.stringify(x.trafego || '')) })
+const saidaConteudo = (x) => ({ ...x, guardar: Boolean(x.guardar), removidos: typeof x.removidos === 'string' ? json(x.removidos, {}) : x.removidos || {}, envolvidos: typeof x.envolvidos === 'string' ? json(x.envolvidos) : x.envolvidos, trafego: lerTrafego(typeof x.trafego === 'string' ? x.trafego : JSON.stringify(x.trafego || '')) })
 
 // Arquivo extra como o site recebe: sem a chave do armazenamento; da capa vai só o nome (serve de versão na URL)
 const saidaAnexo = ({ chave: _k, ...a }) => ({ ...a, capa: a.capa ? a.capa.split('/').pop() : '' })
@@ -744,6 +748,12 @@ app.post('/conteudos/:id/devolver', async (c) => {
   return c.json(await gravarFluxo(c, atual, lista, t ? JSON.stringify(t) : atual.trafego || ''))
 })
 
+// chegou arquivo novo na caixa: some o aviso de "foi removido"
+const semRemovido = (txt, campo) => {
+  const { [campo]: _r, ...resto } = json(txt, {})
+  return JSON.stringify(resto)
+}
+
 async function salvarConteudo(c, id) {
   exigir(c, 'conteudos')
   const db = c.env.DB
@@ -777,17 +787,22 @@ async function salvarConteudo(c, id) {
     const novo = await salvarArquivo(c.env.ARQUIVOS, cfg.pasta, reg.id, body[campo], { tipos: cfg.tipos, maxMB: MAX_MIDIA_MB })
     if (novo) reg[campo] = novo
     else if (String(body[`remover_${campo}`] || '') === 'true') reg[campo] = ''
-    if (atual?.[campo] && atual[campo] !== reg[campo]) {
-      antigos.push(atual[campo])
+    if (atual && atual[campo] !== reg[campo]) {
       // a capa era do arquivo que saiu
-      if (atual[`capa_${campo}`]) antigos.push(atual[`capa_${campo}`])
+      antigos.push(...[atual[campo], atual[`capa_${campo}`]].filter(Boolean))
       reg[`capa_${campo}`] = ''
     }
+    if (novo && atual) {
+      reg.limpar_desde = diaBR()
+      reg.removidos = semRemovido(reg.removidos, campo)
+    }
   }
+  // o prazo da limpeza automática conta de quando virou Postado (ou da data de publicação, se for depois)
+  if (reg.status === 'postado' && atual?.status !== 'postado') reg.limpar_desde = diaBR()
 
   const cols = Object.keys(SPEC_CONTEUDO)
     .filter((k) => !id || k in d)
-    .concat(Object.keys(ARQ_CONTEUDO).filter((k) => !id || reg[k] !== atual[k]).flatMap((k) => (id ? [k, `capa_${k}`] : [k])), 'updated', ...(id && !temEnvolvidos ? [] : ['envolvidos']), ...(id ? [] : ['id', 'created']))
+    .concat(Object.keys(ARQ_CONTEUDO).filter((k) => !id || reg[k] !== atual[k]).flatMap((k) => (id ? [k, `capa_${k}`] : [k])), 'updated', ...['limpar_desde', 'removidos'].filter((k) => reg[k] !== undefined && reg[k] !== atual?.[k]), ...(id && !temEnvolvidos ? [] : ['envolvidos']), ...(id ? [] : ['id', 'created']))
   const sql = id
     ? `UPDATE conteudos SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`
     : `INSERT INTO conteudos (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
@@ -865,10 +880,11 @@ app.post('/conteudos/:id/arquivo/:campo', async (c) => {
     throw erro(404, 'Conteúdo não encontrado.')
   }
   const t = agora()
-  await db.batch([db.prepare(`UPDATE conteudos SET ${campo} = ?, capa_${campo} = '', updated = ? WHERE id = ?`).bind(novo.chave, t, id), bumpVersao(db)])
+  const removidos = semRemovido(atual.removidos, campo)
+  await db.batch([db.prepare(`UPDATE conteudos SET ${campo} = ?, capa_${campo} = '', removidos = ?, limpar_desde = ?, updated = ? WHERE id = ?`).bind(novo.chave, removidos, diaBR(), t, id), bumpVersao(db)])
   const velhos = [atual[campo], atual[`capa_${campo}`]].filter(Boolean)
   if (velhos.length) await c.env.ARQUIVOS.delete(velhos)
-  return c.json(saidaConteudo({ ...atual, [campo]: novo.chave, [`capa_${campo}`]: '', updated: t }))
+  return c.json(saidaConteudo({ ...atual, [campo]: novo.chave, [`capa_${campo}`]: '', removidos, limpar_desde: diaBR(), updated: t }))
 })
 
 // Capa (miniatura JPEG) de um arquivo. Quem faz é o navegador; aqui só guarda ao lado do arquivo.
@@ -912,7 +928,7 @@ app.post('/conteudos/:id/anexos', async (c) => {
   const cfg = Object.hasOwn(ARQ_CONTEUDO, campo) ? ARQ_CONTEUDO[campo] : null
   if (!cfg) throw erro(400, 'Caixa de arquivo inválida.')
   if (formulario && (!(body.arquivo instanceof File) || !body.arquivo.size)) throw erro(400, 'Escolha um arquivo.')
-  const n = await db.prepare('SELECT COUNT(*) AS n FROM anexos WHERE conteudo = ?').bind(atual.id).first()
+  const n = await db.prepare('SELECT COUNT(*) AS n FROM anexos WHERE conteudo = ? AND chave != \'\'').bind(atual.id).first()
   if ((n?.n || 0) >= MAX_ANEXOS) throw erro(400, `No máximo ${MAX_ANEXOS} arquivos extras por demanda. Use a pasta do Drive.`)
   const limites = { tipos: cfg.tipos, maxMB: MAX_MIDIA_MB }
   const arq = formulario
@@ -940,7 +956,7 @@ app.post('/conteudos/:id/anexos', async (c) => {
     db.prepare('INSERT INTO anexos (id, conteudo, campo, chave, nome, tipo, tamanho, autor, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(
       reg.id, reg.conteudo, reg.campo, reg.chave, reg.nome, reg.tipo, reg.tamanho, reg.autor, reg.created,
     ),
-    db.prepare('UPDATE conteudos SET updated = ? WHERE id = ?').bind(reg.created, atual.id),
+    db.prepare('UPDATE conteudos SET updated = ?, limpar_desde = ? WHERE id = ?').bind(reg.created, diaBR(), atual.id),
     bumpVersao(db),
   ])
   return c.json(saidaAnexo(reg))
@@ -1117,6 +1133,70 @@ app.post('/anuncios', async (c) => {
   const cols = Object.keys(reg)
   await db.batch([db.prepare(`INSERT INTO conteudos (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...cols.map((k) => reg[k])), bumpVersao(db)])
   return c.json(saidaConteudo(reg))
+})
+
+// ---------------------------------------------------------------------------
+// 🗑️ Limpeza automática de arquivos (a rotina diária está em server/limpeza.js)
+// ---------------------------------------------------------------------------
+// nos testes dá para "viajar no tempo" com ?hoje=; em produção DEV_LOGIN não existe
+const hojeDe = (c) => (c.env.DEV_LOGIN === '1' && /^\d{4}-\d\d-\d\d$/.test(c.req.query('hoje') || '') ? c.req.query('hoje') : diaBR())
+
+// 📌 Guardar para sempre (qualquer pessoa). Ao soltar, os arquivos ainda ficam pelo menos 7 dias
+app.post('/conteudos/:id/guardar', async (c) => {
+  exigir(c, 'conteudos')
+  const db = c.env.DB
+  const atual = await lerConteudo(c)
+  const guardar = (await lerCorpo(c)).guardar === true ? 1 : 0
+  const folga = somarDias(hojeDe(c), DIAS_AVISO - DIAS_LIMPEZA)
+  const limpar_desde = !guardar && atual.guardar && folga > atual.limpar_desde ? folga : atual.limpar_desde
+  await db.batch([db.prepare('UPDATE conteudos SET guardar = ?, limpar_desde = ? WHERE id = ?').bind(guardar, limpar_desde, atual.id), bumpVersao(db)])
+  return c.json(saidaConteudo({ ...atual, guardar, limpar_desde }))
+})
+
+// Espaço usado e o que já pode sair (só CEOs)
+app.get('/limpeza', async (c) => {
+  exigirCEO(c)
+  const db = c.env.DB
+  const tamanhos = new Map()
+  let bytes = 0
+  let cursor
+  for (let i = 0; i < 20; i++) {
+    const l = await c.env.ARQUIVOS.list({ cursor })
+    for (const o of l.objects) {
+      bytes += o.size
+      tamanhos.set(o.key, o.size)
+    }
+    if (!l.truncated) break
+    cursor = l.cursor
+  }
+  const posts = await postsVencidos(db, hojeDe(c))
+  const extras = await anexosDe(db, posts)
+  return c.json({
+    ligada: await limpezaLigada(db),
+    bytes,
+    limite: LIMITE_GRATIS,
+    por_vez: POR_VEZ,
+    lista: posts.map((p) => {
+      const chaves = [...Object.keys(ARQ_CONTEUDO).map((k) => p[k]), ...extras.filter((a) => a.conteudo === p.id).map((a) => a.chave)].filter(Boolean)
+      return { id: p.id, arquivos: chaves.length, bytes: chaves.reduce((s, k) => s + (tamanhos.get(k) || 0), 0) }
+    }),
+  })
+})
+
+// CEO viu a lista e confirmou: limpa só os posts da lista que ele viu (em lotes) e liga a rotina diária. {ligar: false} pausa
+app.post('/limpeza', async (c) => {
+  exigirCEO(c)
+  const db = c.env.DB
+  const body = await lerCorpo(c)
+  const hoje = hojeDe(c)
+  const ids = Array.isArray(body.ids) ? body.ids.slice(0, POR_VEZ) : []
+  if (typeof body.ligar === 'boolean') {
+    const antes = await limpezaLigada(db)
+    if (body.ligar !== Boolean(antes)) await db.batch([gravarLimpeza(db, body.ligar ? hoje : ''), bumpVersao(db)])
+  }
+  const posts = ids.length ? (await postsVencidos(db, hoje)).filter((p) => ids.includes(p.id)) : []
+  const limpos = posts.length ? await limparPosts(c.env, posts, hoje) : 0
+  return c.json({ limpos, ligada: await limpezaLigada(db) })
 })
 
 // ⧉ Duplicar uma demanda para outro cliente: igual à original, mas começa do zero (Ideia, nada entregue, sem link do post).
