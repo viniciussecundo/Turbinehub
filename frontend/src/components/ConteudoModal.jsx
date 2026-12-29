@@ -38,7 +38,7 @@ const semArquivos = { arte: null, bruto: null, resultado: null }
 const semRemocao = { arte: false, bruto: false, resultado: false }
 const semExtras = { arte: [], bruto: [], resultado: [] }
 
-export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, conteudos = [], eventos = [], sessao, mapas, onClose, onSalvo, onExcluir, onAceitar, onEntregar, onDevolver, onAprovar, onAgendar, onTrafego, onCapas, campanhas = [] }) {
+export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, conteudos = [], eventos = [], sessao, mapas, onClose, onSalvo, onExcluir, onAceitar, onEntregar, onDevolver, onAprovar, onAgendar, onTrafego, onDuplicar, onCapas, campanhas = [] }) {
   const editando = Boolean(conteudo?.id)
   const [jaPronto, setJaPronto] = useState(false)
   const [form, setForm] = useState(vazio())
@@ -167,6 +167,11 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
       setProgresso('')
     }
   }
+
+  // algo na ficha que ainda não foi salvo (a cópia sai da versão salva)
+  const temMudanca = () =>
+    (base.current && CAMPOS_FORM.some((k) => !igual(k, form[k], base.current[k]))) ||
+    tirarAnexos.length > 0 || CAMPOS_ARQUIVO.some((k) => arquivos[k] || remover[k] || extras[k].length)
 
   async function criarCliente() {
     if (!novoCliente?.trim()) return
@@ -468,9 +473,16 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
                 <button type="button" onClick={() => setConfirmarExclusao(false)} className="text-slate-500 hover:underline">Não</button>
               </span>
             ) : (
-              <button type="button" onClick={() => setConfirmarExclusao(true)} className="text-sm text-red-600 hover:underline">
-                Excluir
-              </button>
+              <span className="flex items-center gap-4">
+                <button type="button" onClick={() => setConfirmarExclusao(true)} className="text-sm text-red-600 hover:underline">
+                  Excluir
+                </button>
+                {onDuplicar && (
+                  <button type="button" disabled={salvando} onClick={() => onDuplicar(conteudo, temMudanca())} className="text-sm font-medium text-slate-700 hover:underline disabled:opacity-60">
+                    Duplicar
+                  </button>
+                )}
+              </span>
             )
           ) : <span />}
           <div className="flex gap-2">

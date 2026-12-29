@@ -5,6 +5,7 @@ import { Kanban } from './components/Kanban'
 import { Calendario } from './components/Calendario'
 import { Lista } from './components/Lista'
 import { ConteudoModal } from './components/ConteudoModal'
+import { DuplicarModal } from './components/DuplicarModal'
 import { Atividade } from './components/Atividade'
 import { Requisicoes } from './components/Requisicoes'
 import { TrafegoQuadro } from './components/TrafegoQuadro'
@@ -522,6 +523,15 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     emSegundoPlano(...registros)
   }
 
+  // ⧉ copia a demanda para outro cliente; devolve a cópia (o DuplicarModal chama uma vez por cliente)
+  const [duplicando, setDuplicando] = useState(null)
+  async function duplicar(c, cliente, arquivos) {
+    const copia = await api.duplicarConteudo(c.id, { cliente, arquivos })
+    trocarLocal(copia)
+    emSegundoPlano(api.logAtividade({ acao: `duplicou para ${mapas.clientes[cliente]?.empresa || 'outro cliente'}`.slice(0, 80), descricao: copia.titulo, conteudo: copia.id, para: participantes(copia).filter((p) => p !== sessao.id) }))
+    return copia
+  }
+
   async function excluir(c) {
     setModal({ aberto: false, conteudo: null, padrao: {} })
     setDados((d) => ({
@@ -948,7 +958,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         clientes={dados.clientes}
         sessao={sessao}
         mapas={mapas}
-        onClose={() => setModal({ aberto: false, conteudo: null, padrao: {} })}
+        onClose={() => !duplicando && setModal({ aberto: false, conteudo: null, padrao: {} })}
         onSalvo={aoSalvar}
         onExcluir={excluir}
         onAceitar={aceitar}
@@ -957,11 +967,13 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         onAprovar={aprovar}
         onTrafego={trafego}
         onCapas={carregar}
+        onDuplicar={(conteudo, mudou) => setDuplicando({ conteudo, mudou })}
         campanhas={dados.campanhas}
         onAgendar={pode(sessao, 'agenda') ? agendarDoConteudo : undefined}
         conteudos={dados.conteudos}
         eventos={dados.eventos}
       />
+      <DuplicarModal pedido={duplicando} clientes={dados.clientes} onDuplicar={duplicar} onClose={() => setDuplicando(null)} onPronto={notificar} />
       </ProtegeErro>
 
       <Alertas

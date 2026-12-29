@@ -1119,6 +1119,81 @@ app.post('/anuncios', async (c) => {
   return c.json(saidaConteudo(reg))
 })
 
+// ⧉ Duplicar uma demanda para outro cliente: igual à original, mas começa do zero (Ideia, nada entregue, sem link do post).
+// Um cliente por pedido (a tela manda um de cada vez). Os arquivos são copiados: apagar um post não mexe no outro.
+app.post('/conteudos/:id/duplicar', async (c) => {
+  exigir(c, 'conteudos')
+  const db = c.env.DB
+  const eu = c.get('perfil')
+  const atual = await lerConteudo(c)
+  const body = await lerCorpo(c)
+  const cliente = String(body.cliente || '')
+  if (!cliente || !(await db.prepare('SELECT id FROM clientes WHERE id = ?').bind(cliente).first())) throw erro(400, 'Escolha o cliente da cópia.')
+  const antes = lerTrafego(atual.trafego)
+  if (antes?.anuncio && !ehTrafego(eu)) throw erro(403, 'Só quem tem a tag Tráfego pago (ou um CEO) duplica peças para anúncio.')
+  const pessoas = new Map((await db.prepare('SELECT id, ceo, tags FROM perfis').all()).results.map((p) => [p.id, p]))
+  const t = agora()
+  // data que já passou não vai: a cópia nasceria atrasada (hoje no horário de Brasília)
+  const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)
+  const futura = (d) => (d && d >= hoje ? d : '')
+  const etapas = json(atual.envolvidos)
+    .filter((e) => pessoas.has(e?.perfil))
+    .map((e, i) => ({
+      id: novoId(), perfil: e.perfil, tarefa: e.tarefa || '', feito: false, entrega: futura(e.entrega), aceito: e.perfil === eu.id ? t : '',
+      entregue: '', nota: '', ajuste: '', paralelo: i > 0 && Boolean(e.paralelo),
+    }))
+  const posta = pessoas.get(atual.responsavel)
+  const id = novoId()
+  const reg = {
+    id, titulo: atual.titulo, cliente, formato: atual.formato, status: 'ideia', data_publicacao: futura(atual.data_publicacao), legenda: atual.legenda || '',
+    responsavel: antes?.anuncio ? (posta && ehTrafego(posta) ? posta.id : eu.id) : posta && ehSocial(posta) ? posta.id : '',
+    link_drive: atual.link_drive || '', link_canva: atual.link_canva || '', link_bruto: atual.link_bruto || '', link_resultado: atual.link_resultado || '',
+    envolvidos: JSON.stringify(etapas), trafego: '', arte: '', bruto: '', resultado: '', capa_arte: '', capa_bruto: '', capa_resultado: '', created: t, updated: t,
+  }
+  // peça de anúncio continua peça de anúncio, em produção; a campanha é do outro cliente, então não vai
+  if (antes?.anuncio) {
+    reg.trafego = JSON.stringify({
+      status: 'producao', anuncio: true, perfil: reg.responsavel, canais: antes.canais || [], verba: '', recado: '', objetivo: antes.objetivo || '', campanha: '',
+      pedido_por: eu.id, pedido_em: t, ajuste: '', aprovado_em: '', no_ar_em: '', encerrado_em: '', link: '', inicio: '', fim: '',
+    })
+  }
+  const r2 = c.env.ARQUIVOS
+  const copiadas = []
+  const copiar = async (chave) => {
+    const obj = chave ? await r2.get(chave) : null
+    if (!obj) return ''
+    const nova = `${chave.split('/')[0]}/${id}/${chave.split('/').pop()}`
+    await r2.put(nova, obj.body, { httpMetadata: obj.httpMetadata })
+    copiadas.push(nova)
+    return nova
+  }
+  const extras = []
+  try {
+    if (body.arquivos === true && r2) {
+      for (const campo of Object.keys(ARQ_CONTEUDO)) {
+        reg[campo] = await copiar(atual[campo])
+        if (reg[campo]) reg[`capa_${campo}`] = await copiar(atual[`capa_${campo}`])
+      }
+      const { results } = await db.prepare('SELECT * FROM anexos WHERE conteudo = ? ORDER BY created').bind(atual.id).all()
+      for (const a of results) {
+        const chave = await copiar(a.chave)
+        if (chave) extras.push({ ...a, id: novoId(), conteudo: id, chave, capa: await copiar(a.capa) })
+      }
+    }
+    const inserir = (tabela, x) => {
+      const cols = Object.keys(x)
+      return db.prepare(`INSERT INTO ${tabela} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...cols.map((k) => x[k]))
+    }
+    await db.batch([inserir('conteudos', reg), ...extras.map((a) => inserir('anexos', a)), bumpVersao(db)])
+  } catch (e) {
+    // não deixa arquivo solto no armazenamento
+    if (copiadas.length) await r2.delete(copiadas).catch(() => {})
+    console.error(e)
+    throw erro(500, 'Não deu para copiar os arquivos. Tente de novo ou duplique sem eles.')
+  }
+  return c.json({ ...saidaConteudo(reg), anexos: extras.map(saidaAnexo) })
+})
+
 // 🎯 Campanhas do tráfego (organizar: nome, cliente, objetivo, canais, verba, datas, situação, peças)
 const SPEC_CAMPANHA = {
   nome: { tipo: 'texto', max: 120, obrigatorio: true, nome: 'Nome da campanha' },

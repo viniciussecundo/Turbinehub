@@ -736,6 +736,26 @@ export const demoStore = {
     persist()
     return c
   },
+  async duplicarConteudo(id, { cliente, arquivos }) {
+    const o = db.conteudos.find((x) => x.id === id)
+    if (!o) throw new Error('Conteúdo não encontrado.')
+    if (!cliente) throw new Error('Escolha o cliente da cópia.')
+    const t = agora()
+    const hoje = hojeISO()
+    const futura = (d) => (d && d >= hoje ? d : '')
+    const semArquivos = Object.fromEntries(['arte', 'bruto', 'resultado'].flatMap((k) => [[k, ''], [`capa_${k}`, '']]))
+    const c = {
+      ...o, ...(arquivos ? {} : semArquivos), id: uid(), cliente, status: 'ideia', link_post: '', data_publicacao: futura(o.data_publicacao), created: t, updated: t,
+      envolvidos: (o.envolvidos || []).map((e) => ({ ...e, id: uid(), feito: false, entrega: futura(e.entrega), aceito: e.perfil === me() ? t : '', entregue: '', nota: '', ajuste: '' })),
+      anexos: arquivos ? (o.anexos || []).map((a) => ({ ...a, id: uid() })) : [],
+      trafego: o.trafego?.anuncio
+        ? { ...o.trafego, status: 'producao', verba: '', recado: '', campanha: '', pedido_por: me(), pedido_em: t, ajuste: '', aprovado_em: '', no_ar_em: '', encerrado_em: '', link: '', inicio: '', fim: '' }
+        : null,
+    }
+    db.conteudos.push(c)
+    persist()
+    return c
+  },
   async saveCampanha(dados, id) {
     db.campanhas ||= []
     if (!id && !String(dados.nome || '').trim()) throw new Error('Preencha o campo "Nome da campanha".')
