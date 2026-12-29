@@ -131,6 +131,8 @@ export const cfStore = {
   arquivoUrl(c, campo) {
     return c?.[campo] ? `/api/conteudos/${c.id}/arquivo/${campo}?v=${encodeURIComponent(c[campo].split('/').pop())}` : ''
   },
+  // cópia da demanda para outro cliente (um por vez)
+  duplicarConteudo: (id, dados) => req(`/conteudos/${id}/duplicar`, { metodo: 'POST', corpo: dados }),
   deleteConteudo: (id) => req(`/conteudos/${id}`, { metodo: 'DELETE' }),
   // arquivos extras de cada caixa (sobem um por vez)
   addAnexo: (id, campo, arquivo) => req(`/conteudos/${id}/anexos?campo=${campo}&nome=${encodeURIComponent(arquivo.name)}`, { metodo: 'POST', corpo: arquivo }),

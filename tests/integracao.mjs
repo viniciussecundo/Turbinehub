@@ -753,6 +753,41 @@ for (const t of ['social', 'trafego']) ok((await sBia.status(`/api/tags/${t}`, {
   const semArte = await sBia.ok(`/api/conteudos/${post.id}`, { metodo: 'PATCH', corpo: { remover_arte: 'true' } })
   ok(semArte.arte === '' && semArte.capa_arte === '' && (await sBia.status(`/api/conteudos/${post.id}/capa/arte`)) === 404, 'remover o arquivo também')
 
+  // duplicar para outro cliente
+  {
+    const outro = await sBia.ok('/api/clientes', { metodo: 'POST', corpo: { empresa: 'Cliente da cópia' } })
+    const bia = (await sBia.ok('/api/tudo')).perfil
+    await puro(`/api/conteudos/${post.id}/arquivo/arte?nome=final.png`, new Uint8Array(70).fill(4), 'image/png')
+    const o0 = await sBia.ok(`/api/conteudos/${post.id}`, { metodo: 'PATCH', corpo: { data_publicacao: '2099-05-10', legenda: 'Oferta!', link_post: 'https://instagram.com/p/x', envolvidos: [{ perfil: bia.id, tarefa: 'Arte', entrega: '2099-05-08' }, { perfil: bia.id, tarefa: 'Legenda', entrega: '2020-01-01' }] } })
+    await sBia.ok(`/api/conteudos/${post.id}/entregar`, { metodo: 'POST', corpo: { etapa: o0.envolvidos[0].id } })
+    await puro(`/api/conteudos/${post.id}/capa/arte?de=${o0.arte.split('/').pop()}`, new Uint8Array(30), 'image/jpeg')
+    const orig = (await sBia.ok('/api/tudo')).conteudos.find((x) => x.id === post.id)
+    const dup = (corpo, id = post.id) => ({ url: `/api/conteudos/${id}/duplicar`, op: { metodo: 'POST', corpo } })
+    const faz = async (d) => sBia.ok(d.url, d.op)
+    const cp = await faz(dup({ cliente: outro.id, arquivos: true }))
+    ok(cp.id !== orig.id && cp.cliente === outro.id && cp.titulo === orig.titulo && cp.legenda === 'Oferta!' && cp.formato === orig.formato && cp.data_publicacao === '2099-05-10', 'cópia igual, só muda o cliente')
+    ok(cp.status === 'ideia' && !cp.link_post && cp.envolvidos.length === 2 && cp.envolvidos.every((e) => !e.feito && !e.entregue) && !cp.envolvidos.some((e) => orig.envolvidos.some((x) => x.id === e.id)), 'cópia começa do zero (etapas por fazer, sem link do post)')
+    ok(cp.envolvidos[0].entrega === '2099-05-08' && cp.envolvidos[1].entrega === '', 'prazo que já passou fica em branco na cópia')
+    ok(cp.arte && cp.arte !== orig.arte && cp.capa_arte && cp.anexos.length === orig.anexos.length && cp.anexos.length > 0 && !('chave' in cp.anexos[0]), 'arquivos, extras e capa vão junto')
+    const naTela = (await sBia.ok('/api/tudo')).conteudos.find((x) => x.id === cp.id)
+    ok(naTela.anexos.length === orig.anexos.length && naTela.arte === cp.arte, 'cópia aparece na carga da tela')
+    const grandeCp = cp.anexos.find((a) => a.nome === 'video.mp4')
+    ok((await sBia.req(`/api/conteudos/${cp.id}/anexos/${grandeCp.id}`)).dados.byteLength === grande.length, 'vídeo de 90 MB copiado inteiro')
+    const sem = await faz(dup({ cliente: outro.id }))
+    ok(!sem.arte && !sem.capa_arte && sem.anexos.length === 0, 'dá para duplicar sem os arquivos')
+    ok((await sBia.ok('/api/tudo')).conteudos.find((x) => x.id === post.id).envolvidos[0].feito, 'a original não muda')
+    ok((await sBia.status(`/api/conteudos/${post.id}/duplicar`, { metodo: 'POST', corpo: { cliente: 'nada' } })) === 400, 'cliente que não existe é recusado')
+    ok((await sBia.status('/api/conteudos/nada/duplicar', { metodo: 'POST', corpo: { cliente: outro.id } })) === 404, 'demanda que não existe também')
+    ok((await anon.status(`/api/conteudos/${post.id}/duplicar`, { metodo: 'POST', corpo: { cliente: outro.id } })) === 401, 'sem login não duplica')
+    await sBia.ok(`/api/conteudos/${sem.id}`, { metodo: 'DELETE' })
+    ok((await sBia.req(`/api/conteudos/${cp.id}/arquivo/arte`)).dados.byteLength === 70, 'apagar uma cópia não mexe na outra')
+    // peça de anúncio
+    const pc = await sBia.ok('/api/anuncios', { metodo: 'POST', corpo: { titulo: 'Peça X', cliente: outro.id, prazo: '2099-06-01', perfil: bia.id, canais: ['Meta Ads'] } })
+    const pc2 = await faz(dup({ cliente: post.cliente }, pc.id))
+    ok(pc2.trafego.anuncio && pc2.trafego.status === 'producao' && pc2.trafego.canais[0] === 'Meta Ads' && pc2.responsavel === bia.id && pc2.cliente === post.cliente, 'peça de anúncio duplicada continua peça de anúncio')
+    for (const x of [cp, pc, pc2]) await sBia.ok(`/api/conteudos/${x.id}`, { metodo: 'DELETE' })
+  }
+
   await sBia.ok(`/api/conteudos/${post.id}`, { metodo: 'DELETE' })
   const solto = (await sBia.ok('/api/tudo')).eventos.find((x) => x.id === ev.id)
   ok(solto && solto.conteudo === '', 'excluir o post solta o compromisso da agenda')
