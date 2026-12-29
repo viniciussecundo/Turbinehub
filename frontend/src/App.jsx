@@ -6,6 +6,7 @@ import { Calendario } from './components/Calendario'
 import { Lista } from './components/Lista'
 import { ConteudoModal } from './components/ConteudoModal'
 import { DuplicarModal } from './components/DuplicarModal'
+import { Armazenamento, AvisoLimpeza } from './components/Limpeza'
 import { Atividade } from './components/Atividade'
 import { Requisicoes } from './components/Requisicoes'
 import { TrafegoQuadro } from './components/TrafegoQuadro'
@@ -90,7 +91,7 @@ export default function App() {
 }
 
 function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
-  const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], tags: [], atividades: [], comentarios: {}, eventos: [], campanhas: [] })
+  const [dados, setDados] = useState({ conteudos: [], clientes: [], usuarios: [], tags: [], atividades: [], comentarios: {}, eventos: [], campanhas: [], limpeza: '' })
   const [carregado, setCarregado] = useState(false) // até a 1ª carga mostra o esqueleto
   const liberados = MODULOS.filter((m) => m.pronto && (!m.area || pode(sessao, m.area)))
   // a área aberta fica no endereço (#agenda...): recarregar volta para ela e o "voltar" do celular troca de área
@@ -222,8 +223,8 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
 
   const carregar = useCallback(async () => {
     try {
-      const { perfil, conteudos, clientes, usuarios, tags, atividades, comentarios, eventos = [], campanhas = [] } = await api.carregarTudo()
-      setDados({ conteudos, clientes, usuarios, tags, atividades, comentarios, eventos, campanhas })
+      const { perfil, conteudos, clientes, usuarios, tags, atividades, comentarios, eventos = [], campanhas = [], limpeza = '' } = await api.carregarTudo()
+      setDados({ conteudos, clientes, usuarios, tags, atividades, comentarios, eventos, campanhas, limpeza })
       if (vistos.current) {
         const novas = atividades.filter((a) => !vistos.current.has(a.id) && a.autor !== eu.current).reverse()
         if (novas.length) setAlertas((l) => [...l, ...novas].slice(-8))
@@ -523,6 +524,18 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     emSegundoPlano(...registros)
   }
 
+  // 📌 guardar os arquivos para sempre (fora da limpeza automática); devolve se deu certo
+  async function guardarArquivos(c, guardar) {
+    try {
+      trocarLocal(await api.guardarArquivos(c.id, guardar))
+      notificar(guardar ? '📌 Arquivos guardados para sempre' : 'Os arquivos voltaram para a limpeza automática')
+      return true
+    } catch (err) {
+      notificar(err?.message || 'Não deu para guardar agora.')
+      return false
+    }
+  }
+
   // ⧉ copia a demanda para outro cliente; devolve a cópia (o DuplicarModal chama uma vez por cliente)
   const [duplicando, setDuplicando] = useState(null)
   async function duplicar(c, cliente, arquivos) {
@@ -778,6 +791,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           sessao={sessao}
           usuarios={dados.usuarios}
           tags={dados.tags}
+          armazenamento={sessao.ceo && <Armazenamento conteudos={dados.conteudos} mapas={mapas} notificar={notificar} onGuardar={guardarArquivos} onAlterado={carregar} />}
           notificar={notificar}
           onAlterado={carregar}
           onSessaoExpirada={onTrocarPerfil}
@@ -871,6 +885,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           </div>
 
           <Requisicoes itens={requisicoes} trafego={pedidosTrafego} eu={sessao.id} mapas={mapas} onAceitar={aceitar} onAprovarTrafego={aprovarTrafego} onVer={abrir} />
+          <AvisoLimpeza conteudos={dados.conteudos} mapas={mapas} ligadaEm={dados.limpeza} onGuardar={guardarArquivos} />
           <div onScroll={aoRolar} className={`min-h-0 flex-1 overflow-y-auto ${visao === 'kanban' ? '' : 'max-md:pb-24'}`}>
             <div key={visao} className="area-entrar h-full">
             {visao === 'kanban' && <Kanban conteudos={filtrados.filter((c) => !anuncioForaDoKanban(c))} mapas={mapas} compacto={compacto} eu={sessao.id} ceo={Boolean(sessao.ceo)} brilho={brilho} prazo={filtros.prazo} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
@@ -967,6 +982,8 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         onAprovar={aprovar}
         onTrafego={trafego}
         onCapas={carregar}
+        onGuardar={guardarArquivos}
+        limpeza={dados.limpeza}
         onDuplicar={(conteudo, mudou) => setDuplicando({ conteudo, mudou })}
         campanhas={dados.campanhas}
         onAgendar={pode(sessao, 'agenda') ? agendarDoConteudo : undefined}

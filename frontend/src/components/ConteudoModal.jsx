@@ -4,6 +4,7 @@ import { CORES_CLIENTE, FORMATOS, STATUS, tempoAtras } from '../lib/constants'
 import { Avatar, Campo, Modal, inputCls, focoAuto, animarEntrada } from './ui'
 import { ArquivoBox } from './ArquivoBox'
 import { CAMPOS_ARQUIVO, MAX_MB } from '../lib/arquivos'
+import { GuardarArquivos } from './Limpeza'
 import { completarCapas, gerarCapa } from '../lib/capa'
 import { midiasDoPost } from '../lib/midias'
 import { FluxoEtapas } from './FluxoEtapas'
@@ -38,7 +39,7 @@ const semArquivos = { arte: null, bruto: null, resultado: null }
 const semRemocao = { arte: false, bruto: false, resultado: false }
 const semExtras = { arte: [], bruto: [], resultado: [] }
 
-export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, conteudos = [], eventos = [], sessao, mapas, onClose, onSalvo, onExcluir, onAceitar, onEntregar, onDevolver, onAprovar, onAgendar, onTrafego, onDuplicar, onCapas, campanhas = [] }) {
+export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, conteudos = [], eventos = [], sessao, mapas, onClose, onSalvo, onExcluir, onAceitar, onEntregar, onDevolver, onAprovar, onAgendar, onTrafego, onDuplicar, onCapas, onGuardar, limpeza = '', campanhas = [] }) {
   const editando = Boolean(conteudo?.id)
   const [jaPronto, setJaPronto] = useState(false)
   const [form, setForm] = useState(vazio())
@@ -434,6 +435,8 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
           </div>
           <p className="mt-2 text-xs text-slate-500">Pode mandar vários arquivos em cada caixa, inclusive ZIP e RAR (até {MAX_MB} MB cada; eles sobem um por vez). Toque na prévia para ver em tela cheia. Vídeos maiores: suba no Drive e cole o link.</p>
         </div>
+
+        {editando && <GuardarArquivos conteudo={conteudo} ligadaEm={limpeza} onGuardar={onGuardar} />}
 
         <Campo label="Pasta do Google Drive (geral)">
           <input className={inputCls} value={form.link_drive} onChange={set('link_drive')} placeholder="https://drive.google.com/…" />

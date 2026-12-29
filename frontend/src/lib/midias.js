@@ -9,15 +9,18 @@ export const CAIXAS = [
   ['bruto', 'Bruto'],
 ]
 
+// removido = dia em que a limpeza automática tirou o arquivo (sobram o nome, o tamanho e a capa)
 export function midiasDoPost(c) {
   if (!c?.id) return []
   return CAIXAS.flatMap(([campo, caixa]) => [
     ...(c[campo]
       ? [{ chave: campo, campo, caixa, ref: c[campo], nome: nomeArquivo(c[campo]), tipo: tipoArquivo(c[campo]), url: api.arquivoUrl(c, campo), capa: api.capaUrl(c, campo) }]
-      : []),
+      : c.removidos?.[campo]
+        ? [{ chave: campo, campo, caixa, nome: c.removidos[campo].nome, tamanho: c.removidos[campo].tamanho, tipo: tipoArquivo(c.removidos[campo].nome), url: '', capa: api.capaUrl({ ...c, [campo]: 'x' }, campo), removido: c.removidos[campo].em }]
+        : []),
     ...(c.anexos || [])
       .filter((a) => a.campo === campo)
-      .map((a) => ({ chave: a.id, campo, caixa, anexo: a, nome: a.nome, tipo: tipoArquivo(a.nome), url: api.anexoUrl(c, a), capa: api.capaAnexoUrl(c, a) })),
+      .map((a) => ({ chave: a.id, campo, caixa, anexo: a, nome: a.nome, tipo: tipoArquivo(a.nome), url: a.removido_em ? '' : api.anexoUrl(c, a), capa: api.capaAnexoUrl(c, a), tamanho: a.tamanho, removido: a.removido_em || '' })),
   ])
 }
 

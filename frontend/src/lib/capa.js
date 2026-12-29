@@ -94,7 +94,7 @@ export async function completarCapas(c, continua) {
   let feitas = 0
   for (const m of midiasDoPost(c)) {
     if (!continua()) break
-    if (m.capa || m.tipo === 'outro' || jaTentou.has(m.url)) continue
+    if (m.capa || m.removido || m.tipo === 'outro' || jaTentou.has(m.url)) continue
     jaTentou.add(m.url)
     const capa = await gerarCapa(m.url, m.tipo)
     if (!capa) continue

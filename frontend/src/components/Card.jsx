@@ -77,6 +77,7 @@ export function CardConteudo({ c, cliente, responsavel, comentarios, midia, usua
           {/* o que é a capa: vídeo, de qual caixa veio (quando ainda não é a arte final) e quantos arquivos a mais */}
           <span className="absolute bottom-1.5 right-1.5 flex gap-1 text-xs font-semibold text-white">
             {midia.tipo === 'video' && <span className="rounded bg-black/70 px-1.5 py-0.5">🎬 Vídeo</span>}
+            {midia.removido && <span className="rounded bg-black/70 px-1.5 py-0.5" title="O arquivo já foi removido para liberar espaço; ficou a capa">🗑️ Só a capa</span>}
             {midia.campo !== 'arte' && <span className="rounded bg-black/70 px-1.5 py-0.5">{midia.caixa}</span>}
             {midia.total > 1 && <span className="rounded bg-black/70 px-1.5 py-0.5" title={`${midia.total} arquivos neste post`}>+{midia.total - 1}</span>}
           </span>

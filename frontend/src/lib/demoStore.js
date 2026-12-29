@@ -309,6 +309,7 @@ export const demoStore = {
       tags: await this.listTags(),
       clientes: tem('clientes') ? await this.listClientes() : tem('conteudos') || tem('agenda') || tem('financeiro') ? (await this.listClientes()).map(({ id, empresa, cor, status }) => ({ id, empresa, cor, status })) : [],
       conteudos: tem('conteudos') ? db.conteudos : [],
+      limpeza: db.limpeza || '',
       atividades: tem('conteudos') ? await this.listAtividades(100) : [],
       comentarios: tem('conteudos') ? comentarios : {},
       campanhas: tem('conteudos') ? [...(db.campanhas || [])].sort((a, b) => b.created.localeCompare(a.created)) : [],
@@ -735,6 +736,24 @@ export const demoStore = {
     db.conteudos.push(c)
     persist()
     return c
+  },
+  // 🗑️ limpeza automática: na demonstração só o 📌 funciona de verdade
+  async guardarArquivos(id, guardar) {
+    const c = db.conteudos.find((x) => x.id === id)
+    if (!c) throw new Error('Conteúdo não encontrado.')
+    c.guardar = guardar
+    persist()
+    return c
+  },
+  async getLimpeza() {
+    exigirCEO()
+    return { ligada: db.limpeza || '', bytes: 0, limite: 10e9, por_vez: 15, lista: [] }
+  },
+  async limparArquivos({ ligar }) {
+    exigirCEO()
+    db.limpeza = ligar ? hojeISO() : ''
+    persist()
+    return { limpos: 0, ligada: db.limpeza }
   },
   async duplicarConteudo(id, { cliente, arquivos }) {
     const o = db.conteudos.find((x) => x.id === id)
