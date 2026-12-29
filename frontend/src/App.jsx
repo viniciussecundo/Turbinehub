@@ -6,6 +6,7 @@ import { Calendario } from './components/Calendario'
 import { Lista } from './components/Lista'
 import { ConteudoModal } from './components/ConteudoModal'
 import { DuplicarModal } from './components/DuplicarModal'
+import { PdfCliente } from './components/PdfCliente'
 import { Armazenamento, AvisoLimpeza } from './components/Limpeza'
 import { Atividade } from './components/Atividade'
 import { Requisicoes } from './components/Requisicoes'
@@ -536,6 +537,8 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
     }
   }
 
+  const [pdfPedido, setPdfPedido] = useState(null) // 📄 PDF para o cliente: {cliente}
+
   // ⧉ copia a demanda para outro cliente; devolve a cópia (o DuplicarModal chama uma vez por cliente)
   const [duplicando, setDuplicando] = useState(null)
   async function duplicar(c, cliente, arquivos) {
@@ -759,6 +762,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
             setFiltros((f) => ({ ...f, cliente, prazo: '' }))
             setModulo('conteudos')
           }}
+          onPdf={pode(sessao, 'conteudos') ? (cliente) => setPdfPedido({ cliente }) : null}
           verContratos={pode(sessao, 'financeiro')}
           onIrFinanceiro={() => setModulo('financeiro')}
         />
@@ -851,6 +855,13 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
                     {compacto ? '▤ Compacto' : '▦ Compacto'}
                   </button>
                 )}
+                <button
+                  onClick={() => setPdfPedido({ cliente: filtros.cliente })}
+                  className="hidden rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 md:block"
+                  title="Planejamento ou relatório em PDF para mandar ao cliente"
+                >
+                  📄 PDF
+                </button>
                 <button onClick={() => novo()} className="hidden rounded-lg bg-turbo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-turbo-700 md:block">
                   + Novo
                 </button>
@@ -870,6 +881,9 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
               >
                 {ICONES.filtro} Filtros
                 {(filtros.cliente || filtros.responsavel || filtros.meus || filtros.prazo || filtros.periodo !== 'tudo') && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-sky-600 ring-2 ring-slate-100" />}
+              </button>
+              <button onClick={() => setPdfPedido({ cliente: filtros.cliente })} aria-label="PDF para o cliente" className="rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700">
+                PDF
               </button>
             </div>
             <div className="hidden gap-2 md:flex md:flex-wrap">
@@ -989,6 +1003,14 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         onAgendar={pode(sessao, 'agenda') ? agendarDoConteudo : undefined}
         conteudos={dados.conteudos}
         eventos={dados.eventos}
+      />
+      <PdfCliente
+        pedido={pdfPedido}
+        clientes={dados.clientes}
+        conteudos={dados.conteudos}
+        notificar={notificar}
+        onClose={() => setPdfPedido(null)}
+        onEnviado={(cliente, tipo) => emSegundoPlano(api.logAtividade({ acao: tipo === 'publicados' ? 'gerou o PDF de publicados de' : 'gerou o PDF do planejamento de', descricao: cliente.empresa, conteudo: null }))}
       />
       <DuplicarModal pedido={duplicando} clientes={dados.clientes} onDuplicar={duplicar} onClose={() => setDuplicando(null)} onPronto={notificar} />
       </ProtegeErro>
