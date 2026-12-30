@@ -230,7 +230,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
   const navegar = (n) => setMes(({ y, m }) => ({ y: m + n < 0 ? y - 1 : m + n > 11 ? y + 1 : y, m: (m + n + 12) % 12 }))
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="pagina flex min-h-0 flex-1 flex-col">
       <div className="space-y-3 px-4 pb-3 pt-3 sm:px-6 md:pt-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex w-full flex-col gap-2 md:w-auto">
@@ -284,7 +284,7 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28 sm:px-6 md:pb-6">
+      <div className="pagina-lista min-h-0 flex-1 overflow-y-auto px-4 pb-28 sm:px-6 md:pb-6">
         {visao === 'proximos' && (
           <div className="max-w-3xl space-y-4">
             {quem === 'minha' && <SeloEntregas seq={sequenciaEntregas(conteudos, sessao.id)} />}
@@ -312,9 +312,9 @@ export function Agenda({ sessao, eventos, conteudos, clientes, usuarios, mapas, 
           <>
             <div className="mb-3 flex items-center gap-2">
               <button onClick={() => navegar(-1)} className="rounded-lg bg-white px-3 py-1.5 text-sm shadow-sm hover:bg-slate-50" aria-label="Mês anterior">‹</button>
-              <h3 className="min-w-40 text-center font-semibold">{MESES[mes.m]} {mes.y}</h3>
+              <h3 className="min-w-40 text-center font-semibold max-[359px]:min-w-0 max-[359px]:flex-1">{MESES[mes.m]} {mes.y}</h3>
               <button onClick={() => navegar(1)} className="rounded-lg bg-white px-3 py-1.5 text-sm shadow-sm hover:bg-slate-50" aria-label="Próximo mês">›</button>
-              <button onClick={() => setMes({ y: h.getFullYear(), m: h.getMonth() })} className="ml-2 text-sm text-sky-700 hover:underline">Hoje</button>
+              <button onClick={() => setMes({ y: h.getFullYear(), m: h.getMonth() })} className="text-sm text-sky-700 hover:underline sm:ml-2">Hoje</button>
             </div>
             <div className="grid grid-cols-7 gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200">
               {DIAS.map((d) => (

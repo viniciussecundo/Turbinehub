@@ -60,11 +60,11 @@ export function Lista({ conteudos, mapas, onOpen }) {
   const ordenados = [...conteudos].sort((a, b) => (a.data_publicacao || '9').localeCompare(b.data_publicacao || '9'))
   return (
     <div className="px-4 pb-6 sm:px-6">
-      <div className="space-y-2 md:hidden">
+      <div className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:hidden">
         {ordenados.map((c, i) => <CartaoLista key={c.id} c={c} mapas={mapas} onOpen={onOpen} i={i} />)}
-        {ordenados.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nenhum conteúdo com esses filtros.</p>}
+        {ordenados.length === 0 && <p className="col-span-full py-10 text-center text-sm text-slate-500">Nenhum conteúdo com esses filtros.</p>}
       </div>
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white max-md:hidden">
+      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white max-lg:hidden">
         <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
             <tr>

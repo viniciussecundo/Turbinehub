@@ -47,6 +47,8 @@ function KanbanCelular({ conteudos, props, onMover, eu, ceo, brilho, prazo }) {
     if (id === etapa) return
     setLado(STATUS.findIndex((s) => s.id === id) > STATUS.findIndex((s) => s.id === etapa) ? 'da-direita' : 'da-esquerda')
     setEtapaBruta(id)
+    // a etapa nova começa do primeiro card, não do meio
+    chips.current?.closest('.overflow-y-auto')?.scrollTo({ top: 0, behavior: 'instant' })
     vibrar('leve')
   }
   // o chip da etapa escolhida rola até ficar visível
@@ -56,6 +58,8 @@ function KanbanCelular({ conteudos, props, onMover, eu, ceo, brilho, prazo }) {
   // deslizar o dedo para o lado troca de etapa
   const toque = useRef(null)
   const inicioToque = (e) => {
+    // a fileira de etapas rola de lado sozinha: arrastar nela não troca de etapa
+    if (e.target.closest('.scroll-x')) return (toque.current = null)
     const t = e.touches[0]
     toque.current = { x: t.clientX, y: t.clientY, t: Date.now() }
   }
@@ -164,7 +168,7 @@ export function Kanban({ conteudos, mapas, onMover, onOpen, onNovo, compacto = f
         if (c && (!c.responsavel || c.responsavel === eu || ceo) && e.over && e.over.id !== c.status) onMover(c, e.over.id)
       }}
     >
-      <div className="flex h-full flex-col">
+      <div className="flex h-full flex-col" data-kanban>
       <div className="scroll-x flex min-h-0 flex-1 snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-4 sm:scroll-px-6 sm:px-6">
         {STATUS.map((s) => {
           const itens = conteudos

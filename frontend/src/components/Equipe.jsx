@@ -44,7 +44,7 @@ export function Equipe({ sessao, usuarios, tags, armazenamento, notificar, onAlt
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="pagina flex min-h-0 flex-1 flex-col">
       <div className="px-4 pb-3 pt-3 sm:px-6 md:pt-4">
         <h2 className="hidden font-display text-2xl font-extrabold tracking-tight text-slate-900 md:block">Equipe e tags</h2>
         <p className="text-sm text-slate-500">
@@ -67,7 +67,7 @@ export function Equipe({ sessao, usuarios, tags, armazenamento, notificar, onAlt
         {armazenamento}
       </div>
 
-      <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-4 pb-6 sm:px-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="pagina-lista grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto px-4 pb-6 sm:px-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         {/* Tags */}
         <section className="space-y-2">
           <div className="flex items-center justify-between">

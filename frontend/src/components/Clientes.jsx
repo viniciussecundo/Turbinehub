@@ -81,7 +81,7 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
   const contagem = (s) => clientes.filter((c) => (c.status || 'Ativo') === s).length
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="pagina flex min-h-0 flex-1 flex-col">
       <div className="space-y-3 px-4 pb-3 pt-3 sm:px-6 md:pt-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -112,9 +112,9 @@ export function Clientes({ clientes, conteudos, usuarios, mapas, onAlterado, onV
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28 sm:px-6 md:pb-6">
+      <div className="pagina-lista min-h-0 flex-1 overflow-y-auto px-4 pb-28 sm:px-6 md:pb-6">
         {lista.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nenhum cliente aqui.</p>}
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {lista.map((c) => {
             const info = porCliente[c.id] || { pendentes: 0 }
             const resp = mapas.usuarios[c.responsavel]

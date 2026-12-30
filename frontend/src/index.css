@@ -32,14 +32,33 @@ h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0
 .tabular-nums, [class*="tabular-nums"] { font-variant-numeric: tabular-nums; }
 .scroll-x { scrollbar-width: thin; }
 
+/* Celular e tela baixa (iPhone deitado): a área inteira rola junto. Com o cabeçalho preso
+   sobrava só uma fresta para rolar (112 px no Financeiro de um iPhone; 24 px com ele deitado).
+   .pagina = raiz da área · .pagina-lista = a parte que no computador rola sozinha. */
+@media (max-width: 767px), (max-height: 599px) {
+  .pagina { overflow-y: auto; }
+  .pagina > * { flex-shrink: 0; }
+  .pagina > .pagina-lista { flex: none; overflow: visible; min-height: auto; }
+}
+/* Conteúdos no celular em pé já recolhe o topo ao rolar; só em tela baixa e larga rola tudo */
+@media (min-width: 768px) and (max-height: 599px) {
+  .pagina-conteudos { overflow-y: auto; }
+  .pagina-conteudos > * { flex-shrink: 0; }
+  .pagina-conteudos > .pagina-lista { flex: none; overflow: visible; min-height: auto; }
+  .pagina-conteudos > .pagina-lista > div { height: auto; }
+  .pagina-conteudos [data-kanban] { height: max(18rem, calc(100dvh - 5rem)); }
+}
+
 /* Celular */
 /* o puxar-para-atualizar do navegador recarregaria o app inteiro; usamos o nosso (lib/gestos.js) */
 body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
 .scroll-x::-webkit-scrollbar { display: none; }
 @media (max-width: 767px) {
-  /* 16px evita o zoom automático do iPhone ao tocar num campo */
-  input, select, textarea { font-size: 16px !important; }
   .scroll-x { scrollbar-width: none; }
+}
+/* vale para qualquer tela de toque: iPad e iPhone deitado também davam zoom */
+@media (max-width: 767px), (pointer: coarse) {
+  input, select, textarea { font-size: 16px !important; }
 }
 @keyframes entrar { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 

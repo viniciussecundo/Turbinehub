@@ -157,13 +157,19 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   const aoRolar = (e) => {
     if (!celular) return
     const el = e.currentTarget
-    const y = el.scrollTop
-    // parallax: o resumo sobe mais devagar que a lista e vai sumindo
-    topoRef.current?.style.setProperty('--p', Math.min(y / 140, 1).toFixed(3))
+    const folga = el.scrollHeight - el.clientHeight
+    // o "quique" do iPhone passa do começo/fim da lista: não conta como rolagem
+    const y = Math.max(0, Math.min(el.scrollTop, folga))
     const dy = y - ultimaRolagem.current
-    // lista curta: esconder o topo faria a tela "pular" sem parar
-    if (y < 24 || el.scrollHeight - el.clientHeight < 240) setTopoOculto(false)
-    else if (dy > 12) setTopoOculto(true)
+    const podeRecolher = folga > (topoRef.current?.offsetHeight || 0) + 160
+    // parallax: o resumo sobe mais devagar que a lista e vai sumindo (só quando desce;
+    // ao voltar ele reaparece inteiro, não apagado)
+    if (y < 24 || dy < -12 || !podeRecolher) topoRef.current?.style.setProperty('--p', '0')
+    else if (dy > 0) topoRef.current?.style.setProperty('--p', Math.min(y / 140, 1).toFixed(3))
+    // lista curta: esconder o topo aumenta a lista, acaba a rolagem, o topo volta… e fica piscando.
+    // Só esconde se ainda sobrar bastante para rolar depois que ele sumir.
+    if (y < 24) setTopoOculto(false)
+    else if (dy > 12 && podeRecolher) setTopoOculto(true)
     else if (dy < -12) setTopoOculto(false)
     if (Math.abs(dy) > 12 || y < 24) ultimaRolagem.current = y
   }
@@ -655,12 +661,12 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
   )
 
   return (
-    <div className="flex h-[100dvh] flex-col">
+    <div className="flex h-[100dvh] flex-col pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {/* Topo */}
       <header className="tema-fixo shrink-0 bg-ink-950 text-white" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         {/* Celular: barra compacta com o nome da área */}
         <div className="flex h-14 items-center gap-1 px-3 md:hidden">
-          <button onClick={irInicio} className="alvo-texto mr-1.5 rounded-md text-lg font-black tracking-tight" aria-label="Turbine Hub: voltar ao início" title="Início">
+          <button onClick={irInicio} className="alvo-texto mr-1.5 rounded-md text-lg font-black tracking-tight max-[359px]:hidden" aria-label="Turbine Hub: voltar ao início" title="Início">
             T<span className="text-turbo-500">H</span>
           </button>
           <h1 className="flex-1 truncate text-lg font-extrabold tracking-tight">{MODULOS.find((m) => m.id === modulo)?.nome}</h1>
@@ -677,7 +683,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
         </div>
 
         {/* Computador: menu completo */}
-        <div className="hidden items-center gap-4 px-6 py-3 md:flex">
+        <div className="hidden items-center gap-2 px-4 py-3 md:flex lg:gap-4 lg:px-6">
           <h1>
             <button onClick={irInicio} className="rounded-md text-lg font-black tracking-tight hover:opacity-80" title="Voltar ao início">
               TURBINE <span className="text-turbo-500">HUB</span>
@@ -689,7 +695,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
                 key={m.id}
                 onClick={() => setModulo(m.id)}
                 aria-current={modulo === m.id ? 'page' : undefined}
-                className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${modulo === m.id ? 'bg-white/15 font-semibold text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}
+                className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm lg:px-3 ${modulo === m.id ? 'bg-white/15 font-semibold text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}
               >
                 {m.nome}
               </button>
@@ -707,7 +713,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
           {botaoTema()}
           <button onClick={onTrocarPerfil} className="flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm text-slate-300 hover:bg-white/10 hover:text-white" title="Trocar de perfil">
             <Avatar usuario={sessao} size="md" />
-            <span>
+            <span className="max-lg:hidden">
               {sessao.nome} <span className="text-slate-500">·</span> Trocar
             </span>
           </button>
@@ -814,7 +820,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
 
       {modulo === 'conteudos' && (
       <div className="flex min-h-0 flex-1">
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main className="pagina-conteudos flex min-w-0 flex-1 flex-col">
           {/* Cabeçalho do módulo */}
           <div className={celular ? `topo-recolhe ${topoOculto ? 'recolhido' : ''}` : ''} inert={celular && topoOculto}>
           <div ref={topoRef} className={`space-y-2.5 px-4 pb-3 pt-3 sm:px-6 md:space-y-3 md:pt-4 ${celular ? 'parallax' : ''}`}>
@@ -839,7 +845,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
                       key={id}
                       onClick={() => setVisao(id)}
                       aria-pressed={visao === id}
-                      className={`flex-1 rounded-md px-3 py-2 text-sm md:flex-none md:py-1.5 ${visao === id ? 'bg-ink-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                      className={`flex-1 rounded-md px-1.5 py-2 text-sm max-[359px]:px-0 max-[359px]:text-xs md:flex-none md:px-3 md:py-1.5 ${visao === id ? 'bg-ink-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
                     >
                       {id === 'trafego' ? <><span aria-hidden="true" className="max-md:hidden">🚀 </span>Tráfego</> : nome}
                     </button>
@@ -900,7 +906,7 @@ function Hub({ sessao, onTrocarPerfil, onPerfilAtualizado, onSessaoExpirada }) {
 
           <Requisicoes itens={requisicoes} trafego={pedidosTrafego} eu={sessao.id} mapas={mapas} onAceitar={aceitar} onAprovarTrafego={aprovarTrafego} onVer={abrir} />
           <AvisoLimpeza conteudos={dados.conteudos} mapas={mapas} ligadaEm={dados.limpeza} onGuardar={guardarArquivos} />
-          <div onScroll={aoRolar} className={`min-h-0 flex-1 overflow-y-auto ${visao === 'kanban' ? '' : 'max-md:pb-24'}`}>
+          <div onScroll={aoRolar} className={`pagina-lista min-h-0 flex-1 overflow-y-auto ${visao === 'kanban' ? '' : 'max-md:pb-24'}`}>
             <div key={visao} className="area-entrar h-full">
             {visao === 'kanban' && <Kanban conteudos={filtrados.filter((c) => !anuncioForaDoKanban(c))} mapas={mapas} compacto={compacto} eu={sessao.id} ceo={Boolean(sessao.ceo)} brilho={brilho} prazo={filtros.prazo} onMover={mover} onOpen={abrir} onNovo={(status) => novo({ status })} />}
             {visao === 'calendario' && <Calendario conteudos={filtrados.filter((c) => !ehAnuncio(c))} mapas={mapas} onOpen={abrir} onNovoData={(data_publicacao) => novo({ data_publicacao })} />}

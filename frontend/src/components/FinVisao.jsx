@@ -47,7 +47,7 @@ export function VisaoGeral({ r, mes, mapas, onAbrirContrato, onIrPara, onConfig 
   const semContratos = r.ativos.length === 0
 
   return (
-    <div className="grid items-start gap-3 lg:grid-cols-3">
+    <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-3">
       {semContratos && (
         <div className="rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm lg:col-span-3">
           <p className="font-semibold text-sky-800">Comece cadastrando os contratos</p>

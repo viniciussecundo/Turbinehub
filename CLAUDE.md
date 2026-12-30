@@ -202,6 +202,10 @@ Ao criar migração: testar o **upgrade de um banco antigo** (ver seção 7) al�
   e tudo "escorregava" para o lado (dez/2026). Use `flex-wrap`/`min-w-0`; o `index.css` tem `overflow-x: clip` como rede de segurança.
   Teste: `document.documentElement.scrollWidth === innerWidth` no iPhone 13.
 - A área aberta fica no endereço (`#conteudos`, `#agenda`…) e no histórico: use sempre `setModulo()` do `App.jsx`.
+- **Rolagem no celular** (30/12/2026): no celular e em tela baixa (iPhone deitado) **a área inteira rola junto**, cabeçalho incluído.
+  Toda área nova usa `.pagina` na raiz e `.pagina-lista` na parte que rola no computador (regra no `index.css`). Nunca deixar bloco
+  alto preso acima da lista (o Financeiro tinha 112 px de rolagem num iPhone). Grades sempre com `grid-cols-1` de base, senão um
+  nome comprido alarga a tela por dentro. Conferir também 320 px, 844×390 (deitado) e 768 px (iPad em pé).
 - **Toque (Fase 4)**: no celular todo botão/campo tem no mínimo 44 px (regra global no `index.css`, só em telas de toque).
   Exceções: `alvo-livre` (itens miúdos de grade, ex. chips do mês na Agenda) e `alvo-texto` (botão-texto no meio da frase: ganha
   área de toque invisível sem mudar o desenho, ex. × da etiqueta, "ajustar"). Texto nunca abaixo de 12 px (`text-xs`).
@@ -328,6 +332,8 @@ sh tests/rodar-tudo.sh # integração (100+ verificações) + testes de navegado
   prévia em tela cheia e ZIP/RAR. 2ª entrega = **limpeza automática** (29/12/2026): 60 dias, 📌, aviso de 7 dias, 1ª limpeza só com CEO conferindo. O plano grátis do D1 aceita 50 consultas por execução, por isso 15 posts por vez.
 - **Duplicar demanda** (29/12/2026; pedido: "duplicar post só mudando o cliente"; ideia do Trello/Notion).
 - **PDF para o cliente** (29/12/2026; pedido: "compartilhar o relatório em PDF… passar o planejamento mais facilmente"; ideias de mLabs/Etus e do compartilhar do celular). Sem métricas do Instagram (alcance, curtidas): exigiria integração com a Meta ou digitar à mão.
+- **Varredura de telas** (30/12/2026; pedido: "problemas ao scrollar no iPhone"): área inteira rolando no celular, topo de Conteúdos
+  sem piscar/aparecer apagado, menu do topo sem encavalar no iPad, Lista em cartões abaixo de 1024 px.
 - Financeiro × estratégia (dez/2026): o usuário mandou a política da agência (faturamento R$ 4.200, despesas R$ 810:
   funcionária 500, ChatGPT 100, Claude Code 120, DAS 90; sobra ÷ 13,33% por sócio, 30% reserva, 30% reinvestimento; pagar
   despesas antes, manter reserva, dia fixo de retirada, revisar % a cada 3 meses). Decisões dele: base = previsto para

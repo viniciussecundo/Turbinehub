@@ -262,7 +262,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
           </button>
         ))}
       </div>
-      <form ref={formRef} onSubmit={salvar} className={`grid gap-4 p-5 sm:grid-cols-2 ${aba === 'conversa' ? 'max-md:hidden' : ''}`}>
+      <form ref={formRef} onSubmit={salvar} className={`grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 ${aba === 'conversa' ? 'max-md:hidden' : ''}`}>
         <div className={so('resumo')}>
         <Campo label="Título *" className="sm:col-span-2">
           <input className={inputCls} value={form.titulo} onChange={set('titulo')} placeholder="Ex.: Ofertas de fim de semana" autoFocus={focoAuto && (!editando)} />
@@ -466,7 +466,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
 
         {/* barra de ações: no celular fica presa embaixo da tela */}
         <div
-          className="flex items-center justify-between gap-2 sm:col-span-2 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-5 max-md:-mb-5 max-md:border-t max-md:border-slate-200 bg-white max-md:px-5 max-md:py-3"
+          className="flex items-center justify-between gap-2 sm:col-span-2 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-5 max-md:-mb-5 max-md:border-t max-md:border-slate-200 bg-white max-md:px-5 max-md:py-3 max-[359px]:!px-3"
         >
           {editando ? (
             confirmarExclusao ? (
@@ -476,7 +476,7 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
                 <button type="button" onClick={() => setConfirmarExclusao(false)} className="text-slate-500 hover:underline">Não</button>
               </span>
             ) : (
-              <span className="flex items-center gap-4">
+              <span className="flex items-center gap-4 max-[359px]:gap-1">
                 <button type="button" onClick={() => setConfirmarExclusao(true)} className="text-sm text-red-600 hover:underline">
                   Excluir
                 </button>
@@ -488,9 +488,9 @@ export function ConteudoModal({ aberto, conteudo, padrao, usuarios, clientes, co
               </span>
             )
           ) : <span />}
-          <div className="flex gap-2">
-            <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-100">Cancelar</button>
-            <button disabled={salvando} className="rounded-lg bg-turbo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-700 disabled:opacity-60">
+          <div className="flex gap-2 max-[359px]:gap-1">
+            <button type="button" onClick={onClose} className="rounded-lg max-[359px]:!px-2 px-4 py-2 text-sm text-slate-600 hover:bg-slate-100">Cancelar</button>
+            <button disabled={salvando} className="rounded-lg bg-turbo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-turbo-700 disabled:opacity-60 max-[359px]:!px-3">
               {salvando ? progresso || 'Salvando…' : 'Salvar'}
             </button>
           </div>
